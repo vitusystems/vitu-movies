@@ -17,6 +17,7 @@ import AdminDashboard from "@/pages/admin/dashboard";
 import AdminMovies from "@/pages/admin/movies";
 import AdminSubscriptions from "@/pages/admin/subscriptions";
 import AdminUsers from "@/pages/admin/users";
+import AdminPayments from "@/pages/admin/payments";
 
 const queryClient = new QueryClient();
 
@@ -129,6 +130,7 @@ function Router() {
       <Route path="/admin/movies" component={AdminMovies} />
       <Route path="/admin/subscriptions" component={AdminSubscriptions} />
       <Route path="/admin/users" component={AdminUsers} />
+      <Route path="/admin/payments" component={AdminPayments} />
 
       <Route component={NotFound} />
     </Switch>

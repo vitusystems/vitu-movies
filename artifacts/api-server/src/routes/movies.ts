@@ -111,7 +111,9 @@ function formatMovie(movie: typeof moviesTable.$inferSelect) {
     rating: movie.rating,
     isFree: movie.isFree,
     isFeatured: movie.isFeatured,
+    isSeries: movie.isSeries,
     duration: movie.duration,
+    seasons: movie.seasons ?? null,
     createdAt: movie.createdAt.toISOString(),
   };
 }

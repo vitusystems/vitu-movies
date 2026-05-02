@@ -112,7 +112,6 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
           <div className="flex gap-6">
             <Link href="/subscribe" className="text-sm text-muted-foreground hover:text-primary">Plans</Link>
-            <Link href="/admin" className="text-sm text-muted-foreground hover:text-primary">Admin</Link>
           </div>
         </div>
       </footer>

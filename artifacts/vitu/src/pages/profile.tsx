@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useUser, Show } from "@clerk/react";
 import { Redirect } from "wouter";
 import { Layout } from "@/components/layout";
@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { Crown, Camera, Save, Mail, Phone } from "lucide-react";
+import { Crown, Camera, Save, Mail } from "lucide-react";
 import { motion } from "framer-motion";
 
 export default function Profile() {
@@ -31,9 +31,9 @@ function ProfileContent() {
   const { toast } = useToast();
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [avatarUrl, setAvatarUrl] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (user) {
@@ -42,26 +42,32 @@ function ProfileContent() {
     }
   }, [user]);
 
+  const handleAvatarClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !user) return;
+    setIsUploadingAvatar(true);
+    try {
+      await user.setProfileImage({ file });
+      toast({ title: "Profile picture updated!" });
+    } catch {
+      toast({ title: "Failed to upload photo", variant: "destructive" });
+    } finally {
+      setIsUploadingAvatar(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
   const handleSaveProfile = async () => {
     if (!user) return;
     setIsSaving(true);
     try {
       await user.update({ firstName, lastName });
-      if (avatarUrl.trim()) {
-        try {
-          const res = await fetch(avatarUrl.trim());
-          const blob = await res.blob();
-          const file = new File([blob], "avatar.jpg", { type: blob.type });
-          await user.setProfileImage({ file });
-          setAvatarUrl("");
-        } catch {
-          toast({ title: "Avatar URL fetch failed — profile name saved.", variant: "destructive" });
-          setIsSaving(false);
-          return;
-        }
-      }
       toast({ title: "Profile updated successfully" });
-    } catch (err) {
+    } catch {
       toast({ title: "Failed to update profile", variant: "destructive" });
     } finally {
       setIsSaving(false);
@@ -99,14 +105,13 @@ function ProfileContent() {
             <p className="text-muted-foreground mt-1">Manage your account settings and preferences</p>
           </div>
 
-          {/* Profile Card */}
           <Card className="border-border/50 bg-card">
             <CardHeader>
               <CardTitle>Account Info</CardTitle>
               <CardDescription>Update your name and profile picture</CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
-              {/* Avatar */}
+              {/* Avatar with file upload */}
               <div className="flex items-center gap-5">
                 <div className="relative">
                   <Avatar className="h-20 w-20 border-2 border-primary/30 shadow-[0_0_20px_rgba(74,222,128,0.15)]">
@@ -115,14 +120,29 @@ function ProfileContent() {
                       {initials}
                     </AvatarFallback>
                   </Avatar>
-                  <div className="absolute -bottom-1 -right-1 bg-primary rounded-full p-1">
+                  <button
+                    onClick={handleAvatarClick}
+                    disabled={isUploadingAvatar}
+                    className="absolute -bottom-1 -right-1 bg-primary rounded-full p-1.5 hover:bg-primary/90 transition-colors disabled:opacity-60"
+                    title="Change profile photo"
+                  >
                     <Camera size={12} className="text-primary-foreground" />
-                  </div>
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={handleFileChange}
+                  />
                 </div>
                 <div className="flex-1">
                   <p className="font-semibold text-lg">{displayName}</p>
                   <p className="text-sm text-muted-foreground flex items-center gap-1">
                     <Mail size={12} /> {email}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {isUploadingAvatar ? "Uploading..." : "Click the camera icon to change your photo"}
                   </p>
                 </div>
               </div>
@@ -149,19 +169,6 @@ function ProfileContent() {
                     placeholder="Last name"
                   />
                 </div>
-              </div>
-
-              {/* Avatar URL */}
-              <div className="space-y-2">
-                <Label htmlFor="avatarUrl">Profile Picture URL</Label>
-                <Input
-                  id="avatarUrl"
-                  value={avatarUrl}
-                  onChange={(e) => setAvatarUrl(e.target.value)}
-                  className="bg-background"
-                  placeholder="https://... paste an image URL to update your avatar"
-                />
-                <p className="text-xs text-muted-foreground">Paste a direct image URL to update your profile picture</p>
               </div>
 
               <Button

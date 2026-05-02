@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useListMovies, useCreateMovie, useUpdateMovie, useDeleteMovie, useListGenres } from "@workspace/api-client-react";
+import { useListMovies, useCreateMovie, useUpdateMovie, useDeleteMovie } from "@workspace/api-client-react";
 import { AdminLayout } from "@/components/admin-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,10 +8,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, Edit, Trash2, Search, Check, X } from "lucide-react";
+import { Plus, Edit, Trash2, Search, PlusCircle, Minus, ChevronDown, ChevronUp } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { useQueryClient } from "@tanstack/react-query";
+
+interface Episode { ep: number; title: string; url: string; }
+interface Season { season: number; episodes: Episode[]; }
+
+const defaultEpisode = (ep: number): Episode => ({ ep, title: "", url: "" });
+const defaultSeason = (season: number): Season => ({ season, episodes: [defaultEpisode(1)] });
 
 export default function AdminMovies() {
   const [search, setSearch] = useState("");
@@ -27,47 +33,84 @@ export default function AdminMovies() {
   const deleteMutation = useDeleteMovie();
 
   const defaultMovieForm = {
-    title: "",
-    description: "",
-    imageUrl: "",
-    videoUrl: "",
-    genre: "",
-    year: new Date().getFullYear(),
-    rating: "PG",
-    duration: "120 min",
-    isFree: false,
-    isFeatured: false
+    title: "", description: "", imageUrl: "", videoUrl: "",
+    genre: "", year: new Date().getFullYear(), rating: "PG",
+    duration: "120 min", isFree: false, isFeatured: false,
+    isSeries: false, seasons: [] as Season[],
   };
 
   const [formData, setFormData] = useState(defaultMovieForm);
+  const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
+
+  // Seasons helpers
+  const addSeason = () => {
+    const next = formData.seasons.length + 1;
+    setFormData({ ...formData, seasons: [...formData.seasons, defaultSeason(next)] });
+    setExpandedSeason(next);
+  };
+
+  const removeSeason = (seasonNum: number) => {
+    const updated = formData.seasons
+      .filter((s) => s.season !== seasonNum)
+      .map((s, i) => ({ ...s, season: i + 1 }));
+    setFormData({ ...formData, seasons: updated });
+  };
+
+  const addEpisode = (seasonNum: number) => {
+    const updated = formData.seasons.map((s) => {
+      if (s.season !== seasonNum) return s;
+      const next = s.episodes.length + 1;
+      return { ...s, episodes: [...s.episodes, defaultEpisode(next)] };
+    });
+    setFormData({ ...formData, seasons: updated });
+  };
+
+  const removeEpisode = (seasonNum: number, epNum: number) => {
+    const updated = formData.seasons.map((s) => {
+      if (s.season !== seasonNum) return s;
+      const eps = s.episodes.filter((e) => e.ep !== epNum).map((e, i) => ({ ...e, ep: i + 1 }));
+      return { ...s, episodes: eps };
+    });
+    setFormData({ ...formData, seasons: updated });
+  };
+
+  const updateEpisode = (seasonNum: number, epNum: number, field: keyof Episode, value: string) => {
+    const updated = formData.seasons.map((s) => {
+      if (s.season !== seasonNum) return s;
+      return {
+        ...s,
+        episodes: s.episodes.map((e) => e.ep === epNum ? { ...e, [field]: value } : e),
+      };
+    });
+    setFormData({ ...formData, seasons: updated });
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await createMutation.mutateAsync({ data: formData });
+      const payload: any = { ...formData };
+      if (!formData.isSeries) { payload.seasons = null; }
+      await createMutation.mutateAsync({ data: payload });
       setIsCreateOpen(false);
       setFormData(defaultMovieForm);
       toast({ title: "Movie created successfully" });
       queryClient.invalidateQueries({ queryKey: ["/api/movies"] });
-    } catch (error) {
+    } catch {
       toast({ title: "Failed to create movie", variant: "destructive" });
     }
   };
 
   const handleEditOpen = (movie: any) => {
     setFormData({
-      title: movie.title,
-      description: movie.description,
-      imageUrl: movie.imageUrl,
-      videoUrl: movie.videoUrl,
-      genre: movie.genre,
-      year: movie.year,
-      rating: movie.rating,
-      duration: movie.duration,
-      isFree: movie.isFree,
-      isFeatured: movie.isFeatured
+      title: movie.title, description: movie.description,
+      imageUrl: movie.imageUrl, videoUrl: movie.videoUrl,
+      genre: movie.genre, year: movie.year, rating: movie.rating,
+      duration: movie.duration, isFree: movie.isFree, isFeatured: movie.isFeatured,
+      isSeries: movie.isSeries ?? false,
+      seasons: movie.seasons ?? [],
     });
     setEditingId(movie.id);
+    setExpandedSeason(null);
     setIsEditOpen(true);
   };
 
@@ -75,12 +118,14 @@ export default function AdminMovies() {
     e.preventDefault();
     if (!editingId) return;
     try {
-      await updateMutation.mutateAsync({ id: editingId, data: formData });
+      const payload: any = { ...formData };
+      if (!formData.isSeries) { payload.seasons = null; }
+      await updateMutation.mutateAsync({ id: editingId, data: payload });
       setIsEditOpen(false);
       setEditingId(null);
       toast({ title: "Movie updated successfully" });
       queryClient.invalidateQueries({ queryKey: ["/api/movies"] });
-    } catch (error) {
+    } catch {
       toast({ title: "Failed to update movie", variant: "destructive" });
     }
   };
@@ -91,7 +136,7 @@ export default function AdminMovies() {
         await deleteMutation.mutateAsync({ id });
         toast({ title: "Movie deleted successfully" });
         queryClient.invalidateQueries({ queryKey: ["/api/movies"] });
-      } catch (error) {
+      } catch {
         toast({ title: "Failed to delete movie", variant: "destructive" });
       }
     }
@@ -102,98 +147,130 @@ export default function AdminMovies() {
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>Title</Label>
-          <Input 
-            required 
-            value={formData.title} 
-            onChange={e => setFormData({...formData, title: e.target.value})} 
-          />
+          <Input required value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} />
         </div>
         <div className="space-y-2">
           <Label>Genre</Label>
-          <Input 
-            required 
-            value={formData.genre} 
-            onChange={e => setFormData({...formData, genre: e.target.value})} 
-          />
+          <Input required value={formData.genre} onChange={e => setFormData({ ...formData, genre: e.target.value })} />
         </div>
       </div>
-      
+
       <div className="space-y-2">
         <Label>Description</Label>
-        <Textarea 
-          required 
-          value={formData.description} 
-          onChange={e => setFormData({...formData, description: e.target.value})} 
-          rows={3}
-        />
+        <Textarea required value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} rows={3} />
       </div>
 
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>Image URL (Poster)</Label>
-          <Input 
-            required 
-            value={formData.imageUrl} 
-            onChange={e => setFormData({...formData, imageUrl: e.target.value})} 
-          />
+          <Input required value={formData.imageUrl} onChange={e => setFormData({ ...formData, imageUrl: e.target.value })} />
         </div>
         <div className="space-y-2">
-          <Label>Video URL</Label>
-          <Input 
-            required 
-            value={formData.videoUrl} 
-            onChange={e => setFormData({...formData, videoUrl: e.target.value})} 
-          />
+          <Label>{formData.isSeries ? "Trailer / Preview URL" : "Video URL"}</Label>
+          <Input required value={formData.videoUrl} onChange={e => setFormData({ ...formData, videoUrl: e.target.value })} />
         </div>
       </div>
 
       <div className="grid grid-cols-3 gap-4">
         <div className="space-y-2">
           <Label>Year</Label>
-          <Input 
-            type="number" 
-            required 
-            value={formData.year} 
-            onChange={e => setFormData({...formData, year: parseInt(e.target.value)})} 
-          />
+          <Input type="number" required value={formData.year} onChange={e => setFormData({ ...formData, year: parseInt(e.target.value) })} />
         </div>
         <div className="space-y-2">
           <Label>Rating</Label>
-          <Input 
-            required 
-            value={formData.rating} 
-            onChange={e => setFormData({...formData, rating: e.target.value})} 
-          />
+          <Input required value={formData.rating} onChange={e => setFormData({ ...formData, rating: e.target.value })} />
         </div>
         <div className="space-y-2">
           <Label>Duration</Label>
-          <Input 
-            required 
-            value={formData.duration} 
-            placeholder="e.g. 120 min"
-            onChange={e => setFormData({...formData, duration: e.target.value})} 
-          />
+          <Input required value={formData.duration} placeholder="e.g. 120 min" onChange={e => setFormData({ ...formData, duration: e.target.value })} />
         </div>
       </div>
 
-      <div className="flex items-center gap-6 py-2 border-y border-border/50">
+      <div className="flex items-center gap-6 py-3 border-y border-border/50">
         <div className="flex items-center space-x-2">
-          <Checkbox 
-            id="isFree" 
-            checked={formData.isFree} 
-            onCheckedChange={(checked) => setFormData({...formData, isFree: checked as boolean})} 
-          />
+          <Checkbox id="isFree" checked={formData.isFree} onCheckedChange={(v) => setFormData({ ...formData, isFree: v as boolean })} />
           <Label htmlFor="isFree">Free Movie</Label>
         </div>
         <div className="flex items-center space-x-2">
-          <Checkbox 
-            id="isFeatured" 
-            checked={formData.isFeatured} 
-            onCheckedChange={(checked) => setFormData({...formData, isFeatured: checked as boolean})} 
-          />
+          <Checkbox id="isFeatured" checked={formData.isFeatured} onCheckedChange={(v) => setFormData({ ...formData, isFeatured: v as boolean })} />
           <Label htmlFor="isFeatured">Featured (Hero)</Label>
         </div>
+        <div className="flex items-center space-x-2">
+          <Checkbox id="isSeries" checked={formData.isSeries} onCheckedChange={(v) => {
+            const s = v as boolean;
+            setFormData({ ...formData, isSeries: s, seasons: s && formData.seasons.length === 0 ? [defaultSeason(1)] : formData.seasons });
+            if (s) setExpandedSeason(1);
+          }} />
+          <Label htmlFor="isSeries">Is Series</Label>
+        </div>
       </div>
+
+      {/* Seasons & Episodes */}
+      {formData.isSeries && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <Label className="text-base font-semibold">Seasons &amp; Episodes</Label>
+            <Button type="button" variant="outline" size="sm" onClick={addSeason} className="gap-1">
+              <PlusCircle size={14} /> Add Season
+            </Button>
+          </div>
+
+          {formData.seasons.map((season) => (
+            <div key={season.season} className="border border-border/50 rounded-lg overflow-hidden">
+              <div
+                className="flex items-center justify-between px-4 py-2.5 bg-muted/30 cursor-pointer"
+                onClick={() => setExpandedSeason(expandedSeason === season.season ? null : season.season)}
+              >
+                <span className="font-medium">Season {season.season}</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground">{season.episodes.length} ep</span>
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); removeSeason(season.season); }}
+                    className="text-destructive hover:text-destructive/80 p-1"
+                  >
+                    <Minus size={14} />
+                  </button>
+                  {expandedSeason === season.season ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                </div>
+              </div>
+
+              {expandedSeason === season.season && (
+                <div className="p-3 space-y-2">
+                  {season.episodes.map((ep) => (
+                    <div key={ep.ep} className="grid grid-cols-[40px_1fr_1fr_32px] gap-2 items-center">
+                      <span className="text-sm text-muted-foreground text-center font-mono">E{ep.ep}</span>
+                      <Input
+                        placeholder="Episode title"
+                        value={ep.title}
+                        onChange={(e) => updateEpisode(season.season, ep.ep, "title", e.target.value)}
+                        className="h-8 text-sm"
+                      />
+                      <Input
+                        placeholder="Video URL"
+                        value={ep.url}
+                        onChange={(e) => updateEpisode(season.season, ep.ep, "url", e.target.value)}
+                        className="h-8 text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeEpisode(season.season, ep.ep)}
+                        className="text-destructive hover:text-destructive/80 flex items-center justify-center"
+                        disabled={season.episodes.length <= 1}
+                      >
+                        <Minus size={14} />
+                      </button>
+                    </div>
+                  ))}
+                  <Button type="button" variant="ghost" size="sm" onClick={() => addEpisode(season.season)} className="gap-1 text-xs mt-1">
+                    <Plus size={12} /> Add Episode
+                  </Button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="flex justify-end pt-4">
         <Button type="submit" disabled={isPending}>{isPending ? "Saving..." : submitText}</Button>
@@ -206,28 +283,19 @@ export default function AdminMovies() {
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <h1 className="text-3xl font-bold tracking-tight">Movie Library</h1>
-          
           <div className="flex gap-4 w-full sm:w-auto">
             <div className="relative flex-1 sm:w-64">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search movies..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-9"
-              />
+              <Input placeholder="Search movies..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
             </div>
-            
             <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
               <DialogTrigger asChild>
-                <Button className="gap-2" onClick={() => setFormData(defaultMovieForm)}>
+                <Button className="gap-2" onClick={() => { setFormData(defaultMovieForm); setExpandedSeason(null); }}>
                   <Plus size={16} /> Add Movie
                 </Button>
               </DialogTrigger>
               <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-                <DialogHeader>
-                  <DialogTitle>Add New Movie</DialogTitle>
-                </DialogHeader>
+                <DialogHeader><DialogTitle>Add New Movie / Series</DialogTitle></DialogHeader>
                 {renderForm(handleCreate, "Add Movie", createMutation.isPending)}
               </DialogContent>
             </Dialog>
@@ -236,9 +304,7 @@ export default function AdminMovies() {
 
         <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Edit Movie</DialogTitle>
-            </DialogHeader>
+            <DialogHeader><DialogTitle>Edit Movie / Series</DialogTitle></DialogHeader>
             {renderForm(handleUpdate, "Save Changes", updateMutation.isPending)}
           </DialogContent>
         </Dialog>
@@ -259,7 +325,7 @@ export default function AdminMovies() {
                   <TableCell colSpan={4} className="text-center py-8 text-muted-foreground">Loading movies...</TableCell>
                 </TableRow>
               ) : moviesData?.movies && moviesData.movies.length > 0 ? (
-                moviesData.movies.map((movie) => (
+                moviesData.movies.map((movie: any) => (
                   <TableRow key={movie.id}>
                     <TableCell>
                       <div className="flex items-center gap-3">
@@ -272,25 +338,20 @@ export default function AdminMovies() {
                     </TableCell>
                     <TableCell>{movie.genre}</TableCell>
                     <TableCell>
-                      <div className="flex gap-2">
+                      <div className="flex gap-2 flex-wrap">
                         {movie.isFree ? (
                           <Badge variant="outline" className="text-blue-500 border-blue-500/30">Free</Badge>
                         ) : (
                           <Badge variant="outline" className="text-amber-500 border-amber-500/30">Premium</Badge>
                         )}
-                        {movie.isFeatured && (
-                          <Badge className="bg-primary/20 text-primary border-none">Featured</Badge>
-                        )}
+                        {movie.isFeatured && <Badge className="bg-primary/20 text-primary border-none">Featured</Badge>}
+                        {movie.isSeries && <Badge variant="outline" className="text-purple-400 border-purple-400/30">Series</Badge>}
                       </div>
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
-                        <Button variant="ghost" size="icon" onClick={() => handleEditOpen(movie)}>
-                          <Edit size={16} />
-                        </Button>
-                        <Button variant="ghost" size="icon" className="text-destructive" onClick={() => handleDelete(movie.id)}>
-                          <Trash2 size={16} />
-                        </Button>
+                        <Button variant="ghost" size="icon" onClick={() => handleEditOpen(movie)}><Edit size={16} /></Button>
+                        <Button variant="ghost" size="icon" className="text-destructive" onClick={() => handleDelete(movie.id)}><Trash2 size={16} /></Button>
                       </div>
                     </TableCell>
                   </TableRow>

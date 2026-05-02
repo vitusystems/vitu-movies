@@ -1,6 +1,19 @@
-import { pgTable, serial, text, integer, boolean, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, boolean, timestamp, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
+
+export const episodeSchema = z.object({
+  ep: z.number(),
+  title: z.string(),
+  url: z.string(),
+});
+
+export const seasonSchema = z.object({
+  season: z.number(),
+  episodes: z.array(episodeSchema),
+});
+
+export const seasonsSchema = z.array(seasonSchema);
 
 export const moviesTable = pgTable("movies", {
   id: serial("id").primaryKey(),
@@ -13,7 +26,9 @@ export const moviesTable = pgTable("movies", {
   rating: text("rating").notNull().default("PG"),
   isFree: boolean("is_free").notNull().default(false),
   isFeatured: boolean("is_featured").notNull().default(false),
+  isSeries: boolean("is_series").notNull().default(false),
   duration: text("duration").notNull().default("0:00"),
+  seasons: jsonb("seasons").$type<z.infer<typeof seasonsSchema>>(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
