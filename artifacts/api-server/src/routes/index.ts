@@ -5,6 +5,7 @@ import subscriptionsRouter from "./subscriptions";
 import usersRouter from "./users";
 import adminRouter from "./admin";
 import paymentsRouter from "./payments";
+import announcementsRouter from "./announcements";
 
 const router: IRouter = Router();
 
@@ -14,5 +15,6 @@ router.use("/subscriptions", subscriptionsRouter);
 router.use("/users", usersRouter);
 router.use("/admin", adminRouter);
 router.use("/payments", paymentsRouter);
+router.use("/announcements", announcementsRouter);
 
 export default router;

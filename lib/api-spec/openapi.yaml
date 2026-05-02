@@ -17,6 +17,8 @@ tags:
     description: Admin operations
   - name: users
     description: User operations
+  - name: announcements
+    description: Announcement operations
 paths:
   /healthz:
     get:
@@ -354,6 +356,114 @@ paths:
                 items:
                   $ref: "#/components/schemas/User"
 
+  /announcements/active:
+    get:
+      operationId: listActiveAnnouncements
+      tags: [announcements]
+      summary: Get currently active announcements (public)
+      responses:
+        "200":
+          description: Active announcements
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Announcement"
+
+  /announcements:
+    get:
+      operationId: listAllAnnouncements
+      tags: [announcements]
+      summary: List all announcements (admin)
+      responses:
+        "200":
+          description: All announcements
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Announcement"
+    post:
+      operationId: createAnnouncement
+      tags: [announcements]
+      summary: Create an announcement (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnnouncementBody"
+      responses:
+        "201":
+          description: Created announcement
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Announcement"
+
+  /announcements/{id}:
+    put:
+      operationId: updateAnnouncement
+      tags: [announcements]
+      summary: Update an announcement (admin)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnnouncementBody"
+      responses:
+        "200":
+          description: Updated announcement
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Announcement"
+    delete:
+      operationId: deleteAnnouncement
+      tags: [announcements]
+      summary: Delete an announcement (admin)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /announcements/{id}/toggle:
+    patch:
+      operationId: toggleAnnouncement
+      tags: [announcements]
+      summary: Toggle announcement active state (admin)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated announcement
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Announcement"
+
 components:
   schemas:
     HealthStatus:
@@ -590,3 +700,106 @@ components:
         error:
           type: string
       required: [error]
+
+    Announcement:
+      type: object
+      properties:
+        id:
+          type: integer
+        heading:
+          type: string
+          nullable: true
+        body:
+          type: string
+        bannerColor:
+          type: string
+        textColor:
+          type: string
+        headingColor:
+          type: string
+        fontSize:
+          type: string
+        headingSize:
+          type: string
+        fontFamily:
+          type: string
+        fontWeight:
+          type: string
+        headingWeight:
+          type: string
+        buttonText:
+          type: string
+          nullable: true
+        buttonLink:
+          type: string
+          nullable: true
+        buttonColor:
+          type: string
+        buttonTextColor:
+          type: string
+        isActive:
+          type: boolean
+        startAt:
+          type: string
+          nullable: true
+        endAt:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - body
+        - bannerColor
+        - textColor
+        - headingColor
+        - fontSize
+        - headingSize
+        - fontFamily
+        - fontWeight
+        - headingWeight
+        - buttonColor
+        - buttonTextColor
+        - isActive
+        - createdAt
+        - updatedAt
+
+    AnnouncementBody:
+      type: object
+      properties:
+        heading:
+          type: string
+        body:
+          type: string
+        bannerColor:
+          type: string
+        textColor:
+          type: string
+        headingColor:
+          type: string
+        fontSize:
+          type: string
+        headingSize:
+          type: string
+        fontFamily:
+          type: string
+        fontWeight:
+          type: string
+        headingWeight:
+          type: string
+        buttonText:
+          type: string
+        buttonLink:
+          type: string
+        buttonColor:
+          type: string
+        buttonTextColor:
+          type: string
+        isActive:
+          type: boolean
+        startAt:
+          type: string
+        endAt:
+          type: string

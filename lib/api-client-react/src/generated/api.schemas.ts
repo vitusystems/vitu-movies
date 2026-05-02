@@ -130,6 +130,49 @@ export interface ErrorResponse {
   error: string;
 }
 
+export interface Announcement {
+  id: number;
+  heading?: string | null;
+  body: string;
+  bannerColor: string;
+  textColor: string;
+  headingColor: string;
+  fontSize: string;
+  headingSize: string;
+  fontFamily: string;
+  fontWeight: string;
+  headingWeight: string;
+  buttonText?: string | null;
+  buttonLink?: string | null;
+  buttonColor: string;
+  buttonTextColor: string;
+  isActive: boolean;
+  startAt?: string | null;
+  endAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AnnouncementBody {
+  heading?: string;
+  body?: string;
+  bannerColor?: string;
+  textColor?: string;
+  headingColor?: string;
+  fontSize?: string;
+  headingSize?: string;
+  fontFamily?: string;
+  fontWeight?: string;
+  headingWeight?: string;
+  buttonText?: string;
+  buttonLink?: string;
+  buttonColor?: string;
+  buttonTextColor?: string;
+  isActive?: boolean;
+  startAt?: string;
+  endAt?: string;
+}
+
 export type ListMoviesParams = {
   genre?: string;
   isFree?: boolean;

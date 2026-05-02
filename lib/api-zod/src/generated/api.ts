@@ -302,3 +302,176 @@ export const ListUsersResponseItem = zod.object({
   createdAt: zod.string(),
 });
 export const ListUsersResponse = zod.array(ListUsersResponseItem);
+
+/**
+ * @summary Get currently active announcements (public)
+ */
+export const ListActiveAnnouncementsResponseItem = zod.object({
+  id: zod.number(),
+  heading: zod.string().nullish(),
+  body: zod.string(),
+  bannerColor: zod.string(),
+  textColor: zod.string(),
+  headingColor: zod.string(),
+  fontSize: zod.string(),
+  headingSize: zod.string(),
+  fontFamily: zod.string(),
+  fontWeight: zod.string(),
+  headingWeight: zod.string(),
+  buttonText: zod.string().nullish(),
+  buttonLink: zod.string().nullish(),
+  buttonColor: zod.string(),
+  buttonTextColor: zod.string(),
+  isActive: zod.boolean(),
+  startAt: zod.string().nullish(),
+  endAt: zod.string().nullish(),
+  createdAt: zod.string(),
+  updatedAt: zod.string(),
+});
+export const ListActiveAnnouncementsResponse = zod.array(
+  ListActiveAnnouncementsResponseItem,
+);
+
+/**
+ * @summary List all announcements (admin)
+ */
+export const ListAllAnnouncementsResponseItem = zod.object({
+  id: zod.number(),
+  heading: zod.string().nullish(),
+  body: zod.string(),
+  bannerColor: zod.string(),
+  textColor: zod.string(),
+  headingColor: zod.string(),
+  fontSize: zod.string(),
+  headingSize: zod.string(),
+  fontFamily: zod.string(),
+  fontWeight: zod.string(),
+  headingWeight: zod.string(),
+  buttonText: zod.string().nullish(),
+  buttonLink: zod.string().nullish(),
+  buttonColor: zod.string(),
+  buttonTextColor: zod.string(),
+  isActive: zod.boolean(),
+  startAt: zod.string().nullish(),
+  endAt: zod.string().nullish(),
+  createdAt: zod.string(),
+  updatedAt: zod.string(),
+});
+export const ListAllAnnouncementsResponse = zod.array(
+  ListAllAnnouncementsResponseItem,
+);
+
+/**
+ * @summary Create an announcement (admin)
+ */
+export const CreateAnnouncementBody = zod.object({
+  heading: zod.string().optional(),
+  body: zod.string().optional(),
+  bannerColor: zod.string().optional(),
+  textColor: zod.string().optional(),
+  headingColor: zod.string().optional(),
+  fontSize: zod.string().optional(),
+  headingSize: zod.string().optional(),
+  fontFamily: zod.string().optional(),
+  fontWeight: zod.string().optional(),
+  headingWeight: zod.string().optional(),
+  buttonText: zod.string().optional(),
+  buttonLink: zod.string().optional(),
+  buttonColor: zod.string().optional(),
+  buttonTextColor: zod.string().optional(),
+  isActive: zod.boolean().optional(),
+  startAt: zod.string().optional(),
+  endAt: zod.string().optional(),
+});
+
+/**
+ * @summary Update an announcement (admin)
+ */
+export const UpdateAnnouncementParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateAnnouncementBody = zod.object({
+  heading: zod.string().optional(),
+  body: zod.string().optional(),
+  bannerColor: zod.string().optional(),
+  textColor: zod.string().optional(),
+  headingColor: zod.string().optional(),
+  fontSize: zod.string().optional(),
+  headingSize: zod.string().optional(),
+  fontFamily: zod.string().optional(),
+  fontWeight: zod.string().optional(),
+  headingWeight: zod.string().optional(),
+  buttonText: zod.string().optional(),
+  buttonLink: zod.string().optional(),
+  buttonColor: zod.string().optional(),
+  buttonTextColor: zod.string().optional(),
+  isActive: zod.boolean().optional(),
+  startAt: zod.string().optional(),
+  endAt: zod.string().optional(),
+});
+
+export const UpdateAnnouncementResponse = zod.object({
+  id: zod.number(),
+  heading: zod.string().nullish(),
+  body: zod.string(),
+  bannerColor: zod.string(),
+  textColor: zod.string(),
+  headingColor: zod.string(),
+  fontSize: zod.string(),
+  headingSize: zod.string(),
+  fontFamily: zod.string(),
+  fontWeight: zod.string(),
+  headingWeight: zod.string(),
+  buttonText: zod.string().nullish(),
+  buttonLink: zod.string().nullish(),
+  buttonColor: zod.string(),
+  buttonTextColor: zod.string(),
+  isActive: zod.boolean(),
+  startAt: zod.string().nullish(),
+  endAt: zod.string().nullish(),
+  createdAt: zod.string(),
+  updatedAt: zod.string(),
+});
+
+/**
+ * @summary Delete an announcement (admin)
+ */
+export const DeleteAnnouncementParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const DeleteAnnouncementResponse = zod.object({
+  success: zod.boolean(),
+  message: zod.string(),
+});
+
+/**
+ * @summary Toggle announcement active state (admin)
+ */
+export const ToggleAnnouncementParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const ToggleAnnouncementResponse = zod.object({
+  id: zod.number(),
+  heading: zod.string().nullish(),
+  body: zod.string(),
+  bannerColor: zod.string(),
+  textColor: zod.string(),
+  headingColor: zod.string(),
+  fontSize: zod.string(),
+  headingSize: zod.string(),
+  fontFamily: zod.string(),
+  fontWeight: zod.string(),
+  headingWeight: zod.string(),
+  buttonText: zod.string().nullish(),
+  buttonLink: zod.string().nullish(),
+  buttonColor: zod.string(),
+  buttonTextColor: zod.string(),
+  isActive: zod.boolean(),
+  startAt: zod.string().nullish(),
+  endAt: zod.string().nullish(),
+  createdAt: zod.string(),
+  updatedAt: zod.string(),
+});
