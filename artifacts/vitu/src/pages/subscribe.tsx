@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { CheckCircle2, Crown, Smartphone, Loader2 } from "lucide-react";
+import { CheckCircle2, Crown, Smartphone, Loader2, MessageCircle } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
@@ -235,17 +235,34 @@ export default function Subscribe() {
                 {/* Payment Instructions */}
                 <div className="rounded-lg bg-background border border-border/50 p-4 space-y-3">
                   <p className="text-sm font-semibold">Send payment to any of these numbers:</p>
-                  {paymentNumbers.map((num) => (
-                    <div key={num} className="flex items-center justify-between py-1.5 px-3 rounded bg-muted/30">
-                      <span className="font-mono text-sm font-bold text-primary">{num}</span>
-                      <button
-                        onClick={() => { navigator.clipboard.writeText(num); toast({ title: "Copied!" }); }}
-                        className="text-xs text-muted-foreground hover:text-foreground"
-                      >
-                        Copy
-                      </button>
-                    </div>
-                  ))}
+                  {paymentNumbers.map((num) => {
+                    const intlNum = "256" + num.slice(1);
+                    const waText = encodeURIComponent(
+                      `Hello Vitu Movies! I want to subscribe to the *${selectedPlan.label}* plan for *${formatPrice(selectedPlan.priceUgx)}* via ${paymentMethod}. Please confirm my payment.`
+                    );
+                    return (
+                      <div key={num} className="flex items-center justify-between py-1.5 px-3 rounded bg-muted/30">
+                        <span className="font-mono text-sm font-bold text-primary">{num}</span>
+                        <div className="flex items-center gap-2">
+                          <a
+                            href={`https://wa.me/${intlNum}?text=${waText}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center gap-1 text-xs text-green-400 hover:text-green-300 font-medium"
+                          >
+                            <MessageCircle size={13} />
+                            WhatsApp
+                          </a>
+                          <button
+                            onClick={() => { navigator.clipboard.writeText(num); toast({ title: "Copied!" }); }}
+                            className="text-xs text-muted-foreground hover:text-foreground"
+                          >
+                            Copy
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                   <div className="pt-1 border-t border-border/40 space-y-1 text-sm text-muted-foreground">
                     <p><strong className="text-foreground">Amount:</strong> {formatPrice(selectedPlan.priceUgx)}</p>
                     <p><strong className="text-foreground">Name:</strong> Vitu Movies</p>
@@ -256,16 +273,17 @@ export default function Subscribe() {
                   <Button onClick={handlePayExternal} className="w-full gap-2">
                     I've Sent the Payment →
                   </Button>
-                  {selectedPlan.paymentLink && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-muted-foreground"
-                      onClick={() => window.open(selectedPlan.paymentLink, "_blank")}
-                    >
-                      Pay via link instead
+                  <a
+                    href={`https://wa.me/256765003100?text=${encodeURIComponent(`Hello Vitu Movies! I'd like to subscribe to the *${selectedPlan.label}* plan (${formatPrice(selectedPlan.priceUgx)}) via ${paymentMethod}.`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full"
+                  >
+                    <Button variant="outline" className="w-full gap-2 border-green-500/40 text-green-400 hover:bg-green-500/10 hover:text-green-300">
+                      <MessageCircle size={16} />
+                      Chat on WhatsApp for Help
                     </Button>
-                  )}
+                  </a>
                 </div>
               </div>
             )}

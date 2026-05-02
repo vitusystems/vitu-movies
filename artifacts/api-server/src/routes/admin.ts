@@ -6,7 +6,7 @@ import { AdminLoginBody } from "@workspace/api-zod";
 
 const router = Router();
 
-const ADMIN_USERNAME = process.env.ADMIN_USERNAME || "vituMadmin";
+const ADMIN_USERNAME = process.env.ADMIN_USERNAME || "vituM@gmail.com";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "VituM.@26";
 const ADMIN_TOKEN = "vitu-admin-token-2024-secure";
 
