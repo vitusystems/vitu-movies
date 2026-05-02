@@ -36,8 +36,8 @@ export default function Subscribe() {
   const formatPrice = (price: number) =>
     new Intl.NumberFormat("en-UG", { style: "currency", currency: "UGX", minimumFractionDigits: 0 }).format(price);
 
-  const mtnNumbers = ["0774000000", "0775000000", "0770000000"];
-  const airtelNumbers = ["0700000000", "0701000000", "0702000000"];
+  const mtnNumbers = ["0765003100", "0744759181"];
+  const airtelNumbers = ["0765003100", "0744759181"];
   const paymentNumbers = paymentMethod === "MTN MoMo" ? mtnNumbers : airtelNumbers;
 
   const handleSelectPlan = (plan: Plan) => {
