@@ -10,14 +10,17 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { User, LogOut, Film } from "lucide-react";
+import { User, LogOut, Film, Shield } from "lucide-react";
 import { useClerk } from "@clerk/react";
+
+const ADMIN_EMAIL = "bitbyte790@gmail.com";
 
 export function Layout({ children }: { children: ReactNode }) {
   const { user, isLoaded } = useUser();
   const [location] = useLocation();
   const { signOut } = useClerk();
   const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+  const isAdmin = user?.emailAddresses?.[0]?.emailAddress === ADMIN_EMAIL;
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
@@ -72,7 +75,18 @@ export function Layout({ children }: { children: ReactNode }) {
                     </span>
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48 bg-card border-border/60">
+                <DropdownMenuContent align="end" className="w-52 bg-card border-border/60">
+                  {isAdmin && (
+                    <>
+                      <DropdownMenuItem asChild>
+                        <Link href="/admin/dashboard" className="flex items-center gap-2 cursor-pointer text-primary font-semibold">
+                          <Shield size={14} className="text-primary" />
+                          Admin Dashboard
+                        </Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
                   <DropdownMenuItem asChild>
                     <Link href="/profile" className="flex items-center gap-2 cursor-pointer">
                       <User size={14} />

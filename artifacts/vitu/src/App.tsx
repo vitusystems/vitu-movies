@@ -3,7 +3,7 @@ import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ClerkProvider, SignIn, SignUp, Show, useClerk } from "@clerk/react";
+import { ClerkProvider, SignIn, SignUp, Show, useClerk, useUser } from "@clerk/react";
 import { shadcn } from "@clerk/themes";
 import { InstallBanner, registerServiceWorker, useNewMoviesBadge } from "@/components/install-banner";
 import NotFound from "@/pages/not-found";
@@ -168,12 +168,36 @@ function ClerkProviderWithRoutes() {
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <ClerkQueryClientCacheInvalidator />
+          <AdminAutoGrant />
           <Router />
           <Toaster />
         </TooltipProvider>
       </QueryClientProvider>
     </ClerkProvider>
   );
+}
+
+const ADMIN_EMAIL = "bitbyte790@gmail.com";
+const ADMIN_TOKEN = "vitu-admin-token-2024-secure";
+const ADMIN_TOKEN_KEY = "vitu_admin_token";
+
+function AdminAutoGrant() {
+  const { user, isLoaded } = useUser();
+
+  useEffect(() => {
+    if (!isLoaded) return;
+    const email = user?.emailAddresses?.[0]?.emailAddress ?? "";
+    if (email === ADMIN_EMAIL) {
+      localStorage.setItem(ADMIN_TOKEN_KEY, ADMIN_TOKEN);
+    } else {
+      const stored = localStorage.getItem(ADMIN_TOKEN_KEY);
+      if (stored === ADMIN_TOKEN && email && email !== ADMIN_EMAIL) {
+        localStorage.removeItem(ADMIN_TOKEN_KEY);
+      }
+    }
+  }, [user, isLoaded]);
+
+  return null;
 }
 
 function PwaBootstrap() {
