@@ -6,15 +6,20 @@ import { AdminLoginBody } from "@workspace/api-zod";
 
 const router = Router();
 
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "admin123";
-const ADMIN_TOKEN = "vitu-admin-token-2024";
+const ADMIN_USERNAME = process.env.ADMIN_USERNAME || "vituMadmin";
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "VituM.@26";
+const ADMIN_TOKEN = "vitu-admin-token-2024-secure";
 
 router.post("/login", async (req, res) => {
   const body = AdminLoginBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Invalid body" });
 
-  if (body.data.password !== ADMIN_PASSWORD) {
-    return res.status(401).json({ error: "Invalid password" });
+  const [username, password] = body.data.password.split("::");
+  const isValid =
+    username === ADMIN_USERNAME && password === ADMIN_PASSWORD;
+
+  if (!isValid) {
+    return res.status(401).json({ error: "Invalid credentials" });
   }
 
   return res.json({ success: true, token: ADMIN_TOKEN });
@@ -43,14 +48,36 @@ router.get("/users", async (_req, res) => {
   return res.json(
     users.map((user) => ({
       id: user.id,
-      phone: user.phone,
+      phone: user.phone ?? null,
       name: user.name,
+      email: user.email ?? null,
+      avatarUrl: user.avatarUrl ?? null,
       isSubscribed: user.isSubscribed,
       subscriptionPlan: user.subscriptionPlan ?? null,
       subscriptionExpiresAt: user.subscriptionExpiresAt ? user.subscriptionExpiresAt.toISOString() : null,
       createdAt: user.createdAt.toISOString(),
     }))
   );
+});
+
+router.get("/users/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, id)).limit(1);
+  if (!user) return res.status(404).json({ error: "User not found" });
+
+  return res.json({
+    id: user.id,
+    phone: user.phone ?? null,
+    name: user.name,
+    email: user.email ?? null,
+    avatarUrl: user.avatarUrl ?? null,
+    isSubscribed: user.isSubscribed,
+    subscriptionPlan: user.subscriptionPlan ?? null,
+    subscriptionExpiresAt: user.subscriptionExpiresAt ? user.subscriptionExpiresAt.toISOString() : null,
+    createdAt: user.createdAt.toISOString(),
+  });
 });
 
 export default router;

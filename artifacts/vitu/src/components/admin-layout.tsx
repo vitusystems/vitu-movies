@@ -1,8 +1,12 @@
 import { ReactNode, useEffect } from "react";
 import { Link, useLocation } from "wouter";
-import { getAdminToken, clearAdminToken } from "@/lib/session";
 import { Button } from "@/components/ui/button";
-import { LayoutDashboard, Film, Users, CreditCard, LogOut } from "lucide-react";
+import { LayoutDashboard, Film, Users, CreditCard, LogOut, Shield } from "lucide-react";
+
+const ADMIN_TOKEN_KEY = "vitu_admin_token";
+
+function getAdminToken() { return localStorage.getItem(ADMIN_TOKEN_KEY); }
+function clearAdminToken() { localStorage.removeItem(ADMIN_TOKEN_KEY); }
 
 export function AdminLayout({ children }: { children: ReactNode }) {
   const [location, setLocation] = useLocation();
@@ -27,25 +31,26 @@ export function AdminLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-background flex">
-      {/* Sidebar */}
       <aside className="w-64 border-r border-border bg-card hidden md:flex flex-col">
-        <div className="p-6 border-b border-border">
-          <Link href="/" className="font-bold text-2xl tracking-tighter text-primary uppercase">
+        <div className="p-6 border-b border-border flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-primary/20 flex items-center justify-center">
+            <Shield size={16} className="text-primary" />
+          </div>
+          <Link href="/" className="font-bold text-lg tracking-tighter text-primary uppercase">
             VITU ADMIN
           </Link>
         </div>
-        
-        <nav className="flex-1 p-4 space-y-2">
+        <nav className="flex-1 p-4 space-y-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = location === item.href || location.startsWith(`${item.href}/`);
             return (
-              <Link 
-                key={item.href} 
+              <Link
+                key={item.href}
                 href={item.href}
-                className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${
-                  isActive 
-                    ? "bg-primary/10 text-primary font-medium" 
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors ${
+                  isActive
+                    ? "bg-primary/15 text-primary font-medium shadow-[0_0_10px_rgba(74,222,128,0.1)]"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 }`}
               >
@@ -55,11 +60,10 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-        
         <div className="p-4 border-t border-border">
-          <Button 
-            variant="ghost" 
-            className="w-full justify-start text-muted-foreground hover:text-destructive hover:bg-destructive/10" 
+          <Button
+            variant="ghost"
+            className="w-full justify-start text-muted-foreground hover:text-destructive hover:bg-destructive/10"
             onClick={handleLogout}
           >
             <LogOut size={18} className="mr-3" />
@@ -68,9 +72,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* Mobile Header */}
         <header className="h-16 border-b border-border flex md:hidden items-center justify-between px-4 bg-card">
           <Link href="/" className="font-bold text-lg tracking-tighter text-primary uppercase">
             VITU ADMIN
@@ -80,17 +82,16 @@ export function AdminLayout({ children }: { children: ReactNode }) {
           </Button>
         </header>
 
-        {/* Mobile Nav */}
         <nav className="border-b border-border flex overflow-x-auto md:hidden bg-background">
           {navItems.map((item) => {
             const isActive = location === item.href || location.startsWith(`${item.href}/`);
             return (
-              <Link 
-                key={item.href} 
+              <Link
+                key={item.href}
                 href={item.href}
-                className={`px-4 py-3 text-sm whitespace-nowrap border-b-2 ${
-                  isActive 
-                    ? "border-primary text-primary font-medium bg-primary/5" 
+                className={`px-4 py-3 text-sm whitespace-nowrap border-b-2 transition-colors ${
+                  isActive
+                    ? "border-primary text-primary font-medium bg-primary/5"
                     : "border-transparent text-muted-foreground"
                 }`}
               >

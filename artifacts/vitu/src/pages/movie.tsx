@@ -1,31 +1,32 @@
-import { useRoute } from "wouter";
+import { useRoute, Link } from "wouter";
 import { useGetMovie, getGetMovieQueryKey } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { VideoPlayer } from "@/components/video-player";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Download, AlertCircle, CheckCircle2 } from "lucide-react";
-import { useSession } from "@/lib/session";
-import { Link } from "wouter";
 import { Badge } from "@/components/ui/badge";
+import { Download, AlertCircle, Lock } from "lucide-react";
+import { useUser } from "@clerk/react";
 
 export default function MovieDetail() {
   const [, params] = useRoute("/movie/:id");
   const movieId = params?.id ? parseInt(params.id) : 0;
-  
+
   const { data: movie, isLoading } = useGetMovie(movieId, {
     query: {
       enabled: !!movieId,
       queryKey: getGetMovieQueryKey(movieId),
-    }
+    },
   });
 
-  const { subscription, isAuthModalOpen, setIsAuthModalOpen, user } = useSession();
+  const { user, isLoaded } = useUser();
+  const isSignedIn = !!user;
 
-  const canWatch = movie?.isFree || subscription?.isSubscribed;
-  const canDownload = subscription?.isSubscribed;
+  const isSubscribed = false;
+  const canWatch = movie?.isFree || isSubscribed;
+  const canDownload = isSubscribed;
 
-  if (isLoading) {
+  if (isLoading || !isLoaded) {
     return (
       <Layout>
         <div className="container mx-auto px-4 py-8">
@@ -56,86 +57,116 @@ export default function MovieDetail() {
   return (
     <Layout>
       <div className="container mx-auto px-4 md:px-8 py-6 md:py-10 max-w-6xl">
-        {/* Video Player Section */}
         <div className="mb-8">
-          {!user ? (
+          {!isSignedIn ? (
             <div className="w-full aspect-video bg-card border border-border rounded-xl flex flex-col items-center justify-center p-6 text-center">
-              <AlertCircle size={48} className="text-muted-foreground mb-4" />
-              <h2 className="text-2xl font-bold mb-2">Join Vitu to Watch</h2>
+              <Lock size={48} className="text-muted-foreground mb-4" />
+              <h2 className="text-2xl font-bold mb-2">Sign In to Watch</h2>
               <p className="text-muted-foreground mb-6 max-w-md">
                 Create a free account to watch our selection of free movies, or subscribe for premium access.
               </p>
-              <Button size="lg" onClick={() => setIsAuthModalOpen(true)}>Create Account / Login</Button>
-            </div>
-          ) : !canWatch ? (
-            <div className="w-full aspect-video bg-card border border-border rounded-xl flex flex-col items-center justify-center p-6 text-center relative overflow-hidden">
-              <div className="absolute inset-0 z-0">
-                <img src={movie.imageUrl} alt={movie.title} className="w-full h-full object-cover opacity-20 blur-md" />
-                <div className="absolute inset-0 bg-black/60"></div>
-              </div>
-              <div className="relative z-10 flex flex-col items-center">
-                <div className="w-16 h-16 rounded-full bg-primary/20 flex items-center justify-center text-primary mb-4">
-                  <CreditCard size={32} />
-                </div>
-                <h2 className="text-2xl font-bold mb-2 text-white">Premium Content</h2>
-                <p className="text-gray-300 mb-6 max-w-md">
-                  This movie requires an active subscription. Unlock unlimited access to premium African cinema.
-                </p>
-                <Link href="/subscribe">
-                  <Button size="lg" className="shadow-[0_0_20px_rgba(74,222,128,0.3)]">View Subscription Plans</Button>
+              <div className="flex gap-3">
+                <Link href="/sign-in">
+                  <Button variant="outline">Sign In</Button>
+                </Link>
+                <Link href="/sign-up">
+                  <Button>Create Account</Button>
                 </Link>
               </div>
             </div>
+          ) : !canWatch ? (
+            <div className="w-full aspect-video bg-card border border-border rounded-xl flex flex-col items-center justify-center p-6 text-center">
+              <AlertCircle size={48} className="text-primary mb-4" />
+              <h2 className="text-2xl font-bold mb-2">Premium Content</h2>
+              <p className="text-muted-foreground mb-6 max-w-md">
+                Subscribe to unlock this movie and get access to the full library of premium African cinema.
+              </p>
+              <Link href="/subscribe">
+                <Button size="lg" className="shadow-[0_0_20px_rgba(74,222,128,0.3)]">View Subscription Plans</Button>
+              </Link>
+            </div>
           ) : (
-            <VideoPlayer src={movie.videoUrl} poster={movie.imageUrl} />
+            <div className="rounded-xl overflow-hidden border border-border/40 shadow-[0_0_40px_rgba(74,222,128,0.08)]">
+              <VideoPlayer
+                src={movie.videoUrl}
+                poster={movie.imageUrl}
+              />
+            </div>
           )}
         </div>
 
-        {/* Movie Info */}
-        <div className="flex flex-col md:flex-row gap-8 items-start">
-          <div className="flex-1 space-y-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="lg:col-span-2 space-y-6">
             <div>
-              <div className="flex flex-wrap items-center gap-3 mb-4">
-                {movie.isFree && <Badge className="bg-primary text-primary-foreground border-none font-bold">FREE</Badge>}
-                <Badge variant="outline" className="border-border/50">{movie.genre}</Badge>
-                <span className="text-sm text-muted-foreground">{movie.year}</span>
-                <span className="text-sm text-muted-foreground">•</span>
-                <span className="text-sm text-muted-foreground">{movie.duration}</span>
-                <span className="text-sm text-muted-foreground">•</span>
-                <span className="text-xs border border-border px-1.5 py-0.5 rounded text-muted-foreground">{movie.rating}</span>
+              <div className="flex flex-wrap items-center gap-2 mb-3">
+                <Badge variant="outline" className="text-muted-foreground border-border/60">{movie.year}</Badge>
+                <Badge variant="outline" className="text-muted-foreground border-border/60">{movie.rating}</Badge>
+                <Badge variant="outline" className="text-muted-foreground border-border/60">{movie.duration}</Badge>
+                <Badge variant="outline" className="text-muted-foreground border-border/60">{movie.genre}</Badge>
+                {movie.isFree && (
+                  <Badge className="bg-primary text-primary-foreground border-none font-bold">FREE</Badge>
+                )}
               </div>
-              <h1 className="text-3xl md:text-5xl font-bold tracking-tight mb-4">{movie.title}</h1>
-              <p className="text-lg text-muted-foreground leading-relaxed">
-                {movie.description}
-              </p>
+              <h1 className="text-4xl font-bold tracking-tight mb-4">{movie.title}</h1>
+              <p className="text-muted-foreground text-lg leading-relaxed">{movie.description}</p>
             </div>
-          </div>
 
-          <div className="w-full md:w-72 flex-shrink-0 space-y-4">
-            <div className="p-6 rounded-xl bg-card border border-border">
-              <h3 className="font-semibold mb-4 text-white">Download Options</h3>
-              
-              {canDownload ? (
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2 text-sm text-primary">
-                    <CheckCircle2 size={16} />
-                    <span>Available for offline viewing</span>
-                  </div>
-                  <Button className="w-full gap-2" variant="outline">
-                    <Download size={18} />
+            {canDownload && (
+              <div className="p-4 rounded-xl bg-card border border-primary/20">
+                <h3 className="font-semibold mb-3 text-primary flex items-center gap-2">
+                  <Download size={16} /> Offline Viewing
+                </h3>
+                <p className="text-sm text-muted-foreground mb-3">
+                  As a subscriber, you can download this movie for offline viewing.
+                </p>
+                <a href={movie.videoUrl} download className="inline-block">
+                  <Button variant="outline" size="sm" className="border-primary/30 text-primary hover:bg-primary/10 gap-2">
+                    <Download size={14} />
                     Download for Offline
                   </Button>
+                </a>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-4">
+            {!isSubscribed && (
+              <div className="p-4 rounded-xl bg-card border border-border/50">
+                <h3 className="font-semibold mb-2">Get Full Access</h3>
+                <p className="text-sm text-muted-foreground mb-4">
+                  Unlock all movies starting from UGX 800
+                </p>
+                <Link href="/subscribe">
+                  <Button className="w-full">See Plans</Button>
+                </Link>
+              </div>
+            )}
+            <div className="p-4 rounded-xl bg-card border border-border/50 space-y-3">
+              <h3 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">Details</h3>
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Genre</span>
+                  <span>{movie.genre}</span>
                 </div>
-              ) : (
-                <div className="space-y-4">
-                  <p className="text-sm text-muted-foreground">
-                    Downloading is only available for premium subscribers.
-                  </p>
-                  <Link href="/subscribe">
-                    <Button className="w-full" variant="secondary">Upgrade to Download</Button>
-                  </Link>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Year</span>
+                  <span>{movie.year}</span>
                 </div>
-              )}
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Rating</span>
+                  <span>{movie.rating}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Duration</span>
+                  <span>{movie.duration}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Access</span>
+                  <span className={movie.isFree ? "text-primary font-medium" : "text-muted-foreground"}>
+                    {movie.isFree ? "Free" : "Premium"}
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -143,5 +174,3 @@ export default function MovieDetail() {
     </Layout>
   );
 }
-// Required import
-import { CreditCard } from "lucide-react";

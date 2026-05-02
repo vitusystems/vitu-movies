@@ -4,8 +4,11 @@ import { z } from "zod/v4";
 
 export const usersTable = pgTable("users", {
   id: serial("id").primaryKey(),
-  phone: text("phone").notNull().unique(),
+  clerkUserId: text("clerk_user_id").unique(),
+  phone: text("phone"),
   name: text("name").notNull(),
+  email: text("email"),
+  avatarUrl: text("avatar_url"),
   isSubscribed: boolean("is_subscribed").notNull().default(false),
   subscriptionPlan: text("subscription_plan"),
   subscriptionExpiresAt: timestamp("subscription_expires_at"),

@@ -1,7 +1,8 @@
 import { Router } from "express";
+import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
 import { usersTable, subscriptionPlansTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { eq, or } from "drizzle-orm";
 import { CreateUserBody, GetUserSubscriptionParams, GrantUserSubscriptionParams, GrantUserSubscriptionBody } from "@workspace/api-zod";
 
 const router = Router();
@@ -10,10 +11,57 @@ router.post("/", async (req, res) => {
   const body = CreateUserBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Invalid body" });
 
-  const existing = await db.select().from(usersTable).where(eq(usersTable.phone, body.data.phone)).limit(1);
-  if (existing[0]) return res.json(formatUser(existing[0]));
+  const { phone, name } = body.data;
 
-  const [user] = await db.insert(usersTable).values(body.data).returning();
+  const auth = getAuth(req);
+  const clerkUserId = auth?.userId ?? undefined;
+
+  if (clerkUserId) {
+    const existing = await db.select().from(usersTable).where(eq(usersTable.clerkUserId, clerkUserId)).limit(1);
+    if (existing[0]) {
+      const updated = await db.update(usersTable).set({ phone, name }).where(eq(usersTable.clerkUserId, clerkUserId)).returning();
+      return res.json(formatUser(updated[0]));
+    }
+    const [user] = await db.insert(usersTable).values({ clerkUserId, phone, name }).returning();
+    return res.json(formatUser(user));
+  }
+
+  if (phone) {
+    const existing = await db.select().from(usersTable).where(eq(usersTable.phone, phone)).limit(1);
+    if (existing[0]) return res.json(formatUser(existing[0]));
+  }
+
+  const [user] = await db.insert(usersTable).values({ phone, name }).returning();
+  return res.json(formatUser(user));
+});
+
+router.get("/me", async (req, res) => {
+  const auth = getAuth(req);
+  if (!auth?.userId) return res.status(401).json({ error: "Unauthorized" });
+
+  let user = await db.select().from(usersTable).where(eq(usersTable.clerkUserId, auth.userId)).limit(1);
+  if (!user[0]) {
+    const [created] = await db.insert(usersTable).values({
+      clerkUserId: auth.userId,
+      name: "Vitu User",
+    }).returning();
+    return res.json(formatUser(created));
+  }
+  return res.json(formatUser(user[0]));
+});
+
+router.put("/me", async (req, res) => {
+  const auth = getAuth(req);
+  if (!auth?.userId) return res.status(401).json({ error: "Unauthorized" });
+
+  const { name, phone, avatarUrl } = req.body;
+  const updates: Record<string, unknown> = {};
+  if (name !== undefined) updates.name = name;
+  if (phone !== undefined) updates.phone = phone;
+  if (avatarUrl !== undefined) updates.avatarUrl = avatarUrl;
+
+  const [user] = await db.update(usersTable).set(updates).where(eq(usersTable.clerkUserId, auth.userId)).returning();
+  if (!user) return res.status(404).json({ error: "User not found" });
   return res.json(formatUser(user));
 });
 
@@ -81,8 +129,10 @@ router.post("/:id/grant-subscription", async (req, res) => {
 function formatUser(user: typeof usersTable.$inferSelect) {
   return {
     id: user.id,
-    phone: user.phone,
+    phone: user.phone ?? null,
     name: user.name,
+    email: user.email ?? null,
+    avatarUrl: user.avatarUrl ?? null,
     isSubscribed: user.isSubscribed,
     subscriptionPlan: user.subscriptionPlan ?? null,
     subscriptionExpiresAt: user.subscriptionExpiresAt ? user.subscriptionExpiresAt.toISOString() : null,

@@ -1,15 +1,17 @@
-import { Switch, Route, Router as WouterRouter } from "wouter";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ClerkProvider, SignIn, SignUp, Show, useClerk } from "@clerk/react";
+import { shadcn } from "@clerk/themes";
 import NotFound from "@/pages/not-found";
 
-// Public pages
 import Home from "@/pages/home";
 import MovieDetail from "@/pages/movie";
 import Subscribe from "@/pages/subscribe";
+import Profile from "@/pages/profile";
 
-// Admin pages
 import AdminLogin from "@/pages/admin/login";
 import AdminDashboard from "@/pages/admin/dashboard";
 import AdminMovies from "@/pages/admin/movies";
@@ -18,34 +20,164 @@ import AdminUsers from "@/pages/admin/users";
 
 const queryClient = new QueryClient();
 
+const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string;
+const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL as string | undefined;
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+function stripBase(path: string): string {
+  return basePath && path.startsWith(basePath)
+    ? path.slice(basePath.length) || "/"
+    : path;
+}
+
+const clerkAppearance = {
+  theme: shadcn,
+  cssLayerName: "clerk",
+  options: {
+    logoPlacement: "inside" as const,
+    logoLinkUrl: basePath || "/",
+    logoImageUrl: `${window.location.origin}${basePath}/logo.svg`,
+  },
+  variables: {
+    colorPrimary: "#4ade80",
+    colorForeground: "#e8f5e2",
+    colorMutedForeground: "#7aad82",
+    colorDanger: "#ef4444",
+    colorBackground: "#0d1f11",
+    colorInput: "#16291a",
+    colorInputForeground: "#e8f5e2",
+    colorNeutral: "#1e3a24",
+    fontFamily: "Inter, sans-serif",
+    borderRadius: "0.5rem",
+  },
+  elements: {
+    rootBox: "w-full flex justify-center",
+    cardBox: "bg-[#0d1f11] border border-[#1e3a24] rounded-2xl w-[440px] max-w-full overflow-hidden shadow-[0_0_40px_rgba(74,222,128,0.1)]",
+    card: "!shadow-none !border-0 !bg-transparent !rounded-none",
+    footer: "!shadow-none !border-0 !bg-transparent !rounded-none",
+    headerTitle: "text-[#e8f5e2] font-bold",
+    headerSubtitle: "text-[#7aad82]",
+    socialButtonsBlockButtonText: "text-[#e8f5e2]",
+    socialButtonsBlockButton: "border-[#1e3a24] bg-[#16291a] hover:bg-[#1e3a24]",
+    formFieldLabel: "text-[#b3d9bc]",
+    formFieldInput: "bg-[#16291a] border-[#1e3a24] text-[#e8f5e2]",
+    footerActionLink: "text-[#4ade80] hover:text-[#6ee78a]",
+    footerActionText: "text-[#7aad82]",
+    dividerText: "text-[#7aad82]",
+    dividerLine: "bg-[#1e3a24]",
+    identityPreviewEditButton: "text-[#4ade80]",
+    formFieldSuccessText: "text-[#4ade80]",
+    alertText: "text-[#e8f5e2]",
+    alert: "border-[#1e3a24] bg-[#16291a]",
+    logoBox: "mb-2",
+    logoImage: "h-8",
+    formButtonPrimary: "bg-[#4ade80] text-[#0d1f11] hover:bg-[#6ee78a] font-semibold",
+    footerAction: "bg-transparent",
+    otpCodeFieldInput: "bg-[#16291a] border-[#1e3a24] text-[#e8f5e2]",
+    formFieldRow: "",
+    main: "",
+  },
+};
+
+function SignInPage() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
+      <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} />
+    </div>
+  );
+}
+
+function SignUpPage() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
+      <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
+    </div>
+  );
+}
+
+function ClerkQueryClientCacheInvalidator() {
+  const { addListener } = useClerk();
+  const qc = useQueryClient();
+  const prevUserIdRef = useRef<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    const unsubscribe = addListener(({ user }) => {
+      const userId = user?.id ?? null;
+      if (prevUserIdRef.current !== undefined && prevUserIdRef.current !== userId) {
+        qc.clear();
+      }
+      prevUserIdRef.current = userId;
+    });
+    return unsubscribe;
+  }, [addListener, qc]);
+
+  return null;
+}
+
 function Router() {
   return (
     <Switch>
       <Route path="/" component={Home} />
+      <Route path="/sign-in/*?" component={SignInPage} />
+      <Route path="/sign-up/*?" component={SignUpPage} />
       <Route path="/movie/:id" component={MovieDetail} />
       <Route path="/subscribe" component={Subscribe} />
-      
+      <Route path="/profile" component={Profile} />
+
       <Route path="/admin" component={AdminLogin} />
       <Route path="/admin/dashboard" component={AdminDashboard} />
       <Route path="/admin/movies" component={AdminMovies} />
       <Route path="/admin/subscriptions" component={AdminSubscriptions} />
       <Route path="/admin/users" component={AdminUsers} />
-      
+
       <Route component={NotFound} />
     </Switch>
   );
 }
 
+function ClerkProviderWithRoutes() {
+  const [, setLocation] = useLocation();
+
+  return (
+    <ClerkProvider
+      publishableKey={clerkPubKey!}
+      proxyUrl={clerkProxyUrl}
+      appearance={clerkAppearance}
+      signInUrl={`${basePath}/sign-in`}
+      signUpUrl={`${basePath}/sign-up`}
+      localization={{
+        signIn: {
+          start: {
+            title: "Welcome back to Vitu",
+            subtitle: "Sign in to access premium African cinema",
+          },
+        },
+        signUp: {
+          start: {
+            title: "Join Vitu Movies",
+            subtitle: "Create your account to start watching",
+          },
+        },
+      }}
+      routerPush={(to) => setLocation(stripBase(to))}
+      routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
+    >
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <ClerkQueryClientCacheInvalidator />
+          <Router />
+          <Toaster />
+        </TooltipProvider>
+      </QueryClientProvider>
+    </ClerkProvider>
+  );
+}
+
 function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-          <Router />
-        </WouterRouter>
-        <Toaster />
-      </TooltipProvider>
-    </QueryClientProvider>
+    <WouterRouter base={basePath}>
+      <ClerkProviderWithRoutes />
+    </WouterRouter>
   );
 }
 

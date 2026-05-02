@@ -29,3 +29,8 @@ externalPort = 80
 [[ports]]
 localPort = 20311
 externalPort = 3000
+
+[userenv]
+
+[userenv.shared]
+VITE_CLERK_PUBLISHABLE_KEY = "pk_test_ZGl2ZXJzZS1tYXJtb3NldC0yOC5jbGVyay5hY2NvdW50cy5kZXYk"
