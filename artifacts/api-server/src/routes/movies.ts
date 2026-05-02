@@ -1,0 +1,119 @@
+import { Router } from "express";
+import { db } from "@workspace/db";
+import { moviesTable } from "@workspace/db";
+import { eq, ilike, and, sql } from "drizzle-orm";
+import {
+  ListMoviesQueryParams,
+  CreateMovieBody,
+  UpdateMovieBody,
+  GetMovieParams,
+  UpdateMovieParams,
+  DeleteMovieParams,
+} from "@workspace/api-zod";
+
+const router = Router();
+
+router.get("/", async (req, res) => {
+  const query = ListMoviesQueryParams.safeParse(req.query);
+  if (!query.success) {
+    return res.status(400).json({ error: "Invalid query params" });
+  }
+  const { genre, isFree, search, limit = 50, offset = 0 } = query.data;
+
+  const conditions = [];
+  if (genre) conditions.push(eq(moviesTable.genre, genre));
+  if (isFree !== undefined) conditions.push(eq(moviesTable.isFree, isFree));
+  if (search) conditions.push(ilike(moviesTable.title, `%${search}%`));
+
+  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+  const [movies, countResult] = await Promise.all([
+    db.select().from(moviesTable).where(whereClause).limit(limit).offset(offset).orderBy(moviesTable.createdAt),
+    db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(whereClause),
+  ]);
+
+  return res.json({ movies: movies.map(formatMovie), total: Number(countResult[0]?.count ?? 0) });
+});
+
+router.get("/featured", async (_req, res) => {
+  const movies = await db.select().from(moviesTable).where(eq(moviesTable.isFeatured, true)).limit(6);
+  return res.json(movies.map(formatMovie));
+});
+
+router.get("/stats", async (_req, res) => {
+  const [total, free, paid, featured, byGenre] = await Promise.all([
+    db.select({ count: sql<number>`count(*)` }).from(moviesTable),
+    db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(eq(moviesTable.isFree, true)),
+    db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(eq(moviesTable.isFree, false)),
+    db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(eq(moviesTable.isFeatured, true)),
+    db.select({ genre: moviesTable.genre, count: sql<number>`count(*)` }).from(moviesTable).groupBy(moviesTable.genre),
+  ]);
+  return res.json({
+    total: Number(total[0]?.count ?? 0),
+    free: Number(free[0]?.count ?? 0),
+    paid: Number(paid[0]?.count ?? 0),
+    featured: Number(featured[0]?.count ?? 0),
+    byGenre: byGenre.map((r) => ({ genre: r.genre, count: Number(r.count) })),
+  });
+});
+
+router.get("/genres", async (_req, res) => {
+  const rows = await db.selectDistinct({ genre: moviesTable.genre }).from(moviesTable);
+  return res.json(rows.map((r) => r.genre));
+});
+
+router.get("/:id", async (req, res) => {
+  const params = GetMovieParams.safeParse({ id: Number(req.params.id) });
+  if (!params.success) return res.status(400).json({ error: "Invalid id" });
+
+  const movie = await db.select().from(moviesTable).where(eq(moviesTable.id, params.data.id)).limit(1);
+  if (!movie[0]) return res.status(404).json({ error: "Movie not found" });
+  return res.json(formatMovie(movie[0]));
+});
+
+router.post("/", async (req, res) => {
+  const body = CreateMovieBody.safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: "Invalid body" });
+
+  const [movie] = await db.insert(moviesTable).values(body.data).returning();
+  return res.status(201).json(formatMovie(movie));
+});
+
+router.put("/:id", async (req, res) => {
+  const params = UpdateMovieParams.safeParse({ id: Number(req.params.id) });
+  if (!params.success) return res.status(400).json({ error: "Invalid id" });
+
+  const body = UpdateMovieBody.safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: "Invalid body" });
+
+  const [movie] = await db.update(moviesTable).set(body.data).where(eq(moviesTable.id, params.data.id)).returning();
+  if (!movie) return res.status(404).json({ error: "Movie not found" });
+  return res.json(formatMovie(movie));
+});
+
+router.delete("/:id", async (req, res) => {
+  const params = DeleteMovieParams.safeParse({ id: Number(req.params.id) });
+  if (!params.success) return res.status(400).json({ error: "Invalid id" });
+
+  await db.delete(moviesTable).where(eq(moviesTable.id, params.data.id));
+  return res.json({ success: true, message: "Movie deleted" });
+});
+
+function formatMovie(movie: typeof moviesTable.$inferSelect) {
+  return {
+    id: movie.id,
+    title: movie.title,
+    description: movie.description,
+    imageUrl: movie.imageUrl,
+    videoUrl: movie.videoUrl,
+    genre: movie.genre,
+    year: movie.year,
+    rating: movie.rating,
+    isFree: movie.isFree,
+    isFeatured: movie.isFeatured,
+    duration: movie.duration,
+    createdAt: movie.createdAt.toISOString(),
+  };
+}
+
+export default router;

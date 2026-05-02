@@ -1,0 +1,57 @@
+import { Link } from "wouter";
+import { Badge } from "@/components/ui/badge";
+import { Play } from "lucide-react";
+import { motion } from "framer-motion";
+import type { Movie } from "@workspace/api-client-react";
+
+export function MovieCard({ movie, index }: { movie: Movie, index: number }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, delay: index * 0.05 }}
+      whileHover={{ y: -5 }}
+      className="group relative rounded-xl overflow-hidden aspect-[2/3] bg-card border border-border shadow-md"
+    >
+      <Link href={`/movie/${movie.id}`} className="absolute inset-0 z-10 w-full h-full">
+        <span className="sr-only">Watch {movie.title}</span>
+      </Link>
+      
+      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent z-0"></div>
+      
+      <img 
+        src={movie.imageUrl} 
+        alt={movie.title} 
+        className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+        loading="lazy"
+      />
+      
+      {movie.isFree && (
+        <Badge className="absolute top-3 right-3 z-20 bg-primary text-primary-foreground border-none font-bold">
+          FREE
+        </Badge>
+      )}
+      
+      <div className="absolute bottom-0 left-0 w-full p-4 z-20">
+        <div className="transform translate-y-4 group-hover:translate-y-0 transition-transform duration-300">
+          <h3 className="font-bold text-lg text-white mb-1 line-clamp-1">{movie.title}</h3>
+          
+          <div className="flex items-center gap-2 text-xs text-gray-300 mb-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-100">
+            <span>{movie.year}</span>
+            <span>•</span>
+            <span>{movie.duration}</span>
+            <span>•</span>
+            <span className="border border-gray-500 px-1 rounded">{movie.rating}</span>
+          </div>
+          
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground shadow-[0_0_10px_rgba(74,222,128,0.5)]">
+              <Play size={14} className="ml-0.5" />
+            </div>
+            <span className="text-sm font-medium text-white">Watch Now</span>
+          </div>
+        </div>
+      </div>
+    </motion.div>
+  );
+}

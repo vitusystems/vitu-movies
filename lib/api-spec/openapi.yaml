@@ -1,22 +1,28 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Vitu Movies API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: movies
+    description: Movie operations
+  - name: subscriptions
+    description: Subscription plan operations
+  - name: admin
+    description: Admin operations
+  - name: users
+    description: User operations
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +30,330 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /movies:
+    get:
+      operationId: listMovies
+      tags: [movies]
+      summary: List all movies
+      parameters:
+        - in: query
+          name: genre
+          schema:
+            type: string
+        - in: query
+          name: isFree
+          schema:
+            type: boolean
+        - in: query
+          name: search
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: integer
+        - in: query
+          name: offset
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of movies
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  movies:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Movie"
+                  total:
+                    type: integer
+                required: [movies, total]
+    post:
+      operationId: createMovie
+      tags: [movies]
+      summary: Create a new movie (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMovieBody"
+      responses:
+        "201":
+          description: Created movie
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Movie"
+
+  /movies/featured:
+    get:
+      operationId: getFeaturedMovies
+      tags: [movies]
+      summary: Get featured movies for hero display
+      responses:
+        "200":
+          description: Featured movies
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Movie"
+
+  /movies/stats:
+    get:
+      operationId: getMovieStats
+      tags: [movies]
+      summary: Get movie stats (admin)
+      responses:
+        "200":
+          description: Movie statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MovieStats"
+
+  /movies/genres:
+    get:
+      operationId: listGenres
+      tags: [movies]
+      summary: Get all distinct genres
+      responses:
+        "200":
+          description: List of genres
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+
+  /movies/{id}:
+    get:
+      operationId: getMovie
+      tags: [movies]
+      summary: Get a single movie
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Movie detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Movie"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      operationId: updateMovie
+      tags: [movies]
+      summary: Update a movie (admin)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMovieBody"
+      responses:
+        "200":
+          description: Updated movie
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Movie"
+    delete:
+      operationId: deleteMovie
+      tags: [movies]
+      summary: Delete a movie (admin)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /subscriptions/plans:
+    get:
+      operationId: listSubscriptionPlans
+      tags: [subscriptions]
+      summary: List all subscription plans with payment links
+      responses:
+        "200":
+          description: Subscription plans
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SubscriptionPlan"
+    put:
+      operationId: updateSubscriptionPlans
+      tags: [subscriptions]
+      summary: Update subscription plan payment links (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                plans:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/UpdateSubscriptionPlanBody"
+              required: [plans]
+      responses:
+        "200":
+          description: Updated plans
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SubscriptionPlan"
+
+  /users:
+    post:
+      operationId: createUser
+      tags: [users]
+      summary: Create or find a user by phone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserBody"
+      responses:
+        "200":
+          description: User
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /users/{id}/subscription:
+    get:
+      operationId: getUserSubscription
+      tags: [users]
+      summary: Get user subscription status
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Subscription status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubscriptionStatus"
+
+  /users/{id}/grant-subscription:
+    post:
+      operationId: grantUserSubscription
+      tags: [users]
+      summary: Grant subscription to a user (admin)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrantSubscriptionBody"
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /admin/login:
+    post:
+      operationId: adminLogin
+      tags: [admin]
+      summary: Admin login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLoginBody"
+      responses:
+        "200":
+          description: Login result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminLoginResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /admin/stats:
+    get:
+      operationId: getAdminStats
+      tags: [admin]
+      summary: Get admin dashboard stats
+      responses:
+        "200":
+          description: Admin stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminStats"
+
+  /admin/users:
+    get:
+      operationId: listUsers
+      tags: [admin]
+      summary: List all users (admin)
+      responses:
+        "200":
+          description: Users list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
+
 components:
   schemas:
     HealthStatus:
@@ -31,6 +361,232 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
+    Movie:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        description:
+          type: string
+        imageUrl:
+          type: string
+        videoUrl:
+          type: string
+        genre:
+          type: string
+        year:
+          type: integer
+        rating:
+          type: string
+        isFree:
+          type: boolean
+        isFeatured:
+          type: boolean
+        duration:
+          type: string
+        createdAt:
+          type: string
+      required: [id, title, description, imageUrl, videoUrl, genre, year, rating, isFree, isFeatured, duration, createdAt]
+
+    CreateMovieBody:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        imageUrl:
+          type: string
+        videoUrl:
+          type: string
+        genre:
+          type: string
+        year:
+          type: integer
+        rating:
+          type: string
+        isFree:
+          type: boolean
+        isFeatured:
+          type: boolean
+        duration:
+          type: string
+      required: [title, description, imageUrl, videoUrl, genre, year, rating, isFree, isFeatured, duration]
+
+    UpdateMovieBody:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        imageUrl:
+          type: string
+        videoUrl:
+          type: string
+        genre:
+          type: string
+        year:
+          type: integer
+        rating:
+          type: string
+        isFree:
+          type: boolean
+        isFeatured:
+          type: boolean
+        duration:
+          type: string
+
+    MovieStats:
+      type: object
+      properties:
+        total:
+          type: integer
+        free:
+          type: integer
+        paid:
+          type: integer
+        featured:
+          type: integer
+        byGenre:
+          type: array
+          items:
+            type: object
+            properties:
+              genre:
+                type: string
+              count:
+                type: integer
+            required: [genre, count]
+      required: [total, free, paid, featured, byGenre]
+
+    SubscriptionPlan:
+      type: object
+      properties:
+        id:
+          type: integer
+        duration:
+          type: string
+        label:
+          type: string
+        priceUgx:
+          type: integer
+        paymentLink:
+          type: string
+        sortOrder:
+          type: integer
+      required: [id, duration, label, priceUgx, paymentLink, sortOrder]
+
+    UpdateSubscriptionPlanBody:
+      type: object
+      properties:
+        id:
+          type: integer
+        paymentLink:
+          type: string
+      required: [id, paymentLink]
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        phone:
+          type: string
+        name:
+          type: string
+        isSubscribed:
+          type: boolean
+        subscriptionPlan:
+          type: string
+          nullable: true
+        subscriptionExpiresAt:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+      required: [id, phone, name, isSubscribed, subscriptionPlan, subscriptionExpiresAt, createdAt]
+
+    CreateUserBody:
+      type: object
+      properties:
+        phone:
+          type: string
+        name:
+          type: string
+      required: [phone, name]
+
+    SubscriptionStatus:
+      type: object
+      properties:
+        isSubscribed:
+          type: boolean
+        plan:
+          type: string
+          nullable: true
+        expiresAt:
+          type: string
+          nullable: true
+        isLifetime:
+          type: boolean
+      required: [isSubscribed, plan, expiresAt, isLifetime]
+
+    GrantSubscriptionBody:
+      type: object
+      properties:
+        planDuration:
+          type: string
+        daysToAdd:
+          type: integer
+      required: [planDuration]
+
+    AdminLoginBody:
+      type: object
+      properties:
+        password:
+          type: string
+      required: [password]
+
+    AdminLoginResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        token:
+          type: string
+      required: [success, token]
+
+    AdminStats:
+      type: object
+      properties:
+        totalMovies:
+          type: integer
+        totalUsers:
+          type: integer
+        subscribedUsers:
+          type: integer
+        freeMovies:
+          type: integer
+        featuredMovies:
+          type: integer
+      required: [totalMovies, totalUsers, subscribedUsers, freeMovies, featuredMovies]
+
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+      required: [success, message]
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required: [error]
