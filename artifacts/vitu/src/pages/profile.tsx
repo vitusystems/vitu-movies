@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { Crown, Camera, Save, Mail } from "lucide-react";
+import { Crown, Camera, Save, Mail, Loader2 } from "lucide-react";
 import { motion } from "framer-motion";
 
 export default function Profile() {
@@ -42,9 +42,7 @@ function ProfileContent() {
     }
   }, [user]);
 
-  const handleAvatarClick = () => {
-    fileInputRef.current?.click();
-  };
+  const handleAvatarClick = () => fileInputRef.current?.click();
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -53,8 +51,9 @@ function ProfileContent() {
     try {
       await user.setProfileImage({ file });
       toast({ title: "Profile picture updated!" });
-    } catch {
-      toast({ title: "Failed to upload photo", variant: "destructive" });
+    } catch (err: any) {
+      const msg = err?.errors?.[0]?.message ?? err?.message ?? "Upload failed";
+      toast({ title: msg, variant: "destructive" });
     } finally {
       setIsUploadingAvatar(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -65,10 +64,17 @@ function ProfileContent() {
     if (!user) return;
     setIsSaving(true);
     try {
-      await user.update({ firstName, lastName });
+      await user.update({
+        firstName: firstName.trim() || undefined,
+        lastName: lastName.trim() || undefined,
+      });
       toast({ title: "Profile updated successfully" });
-    } catch {
-      toast({ title: "Failed to update profile", variant: "destructive" });
+    } catch (err: any) {
+      const msg = err?.errors?.[0]?.longMessage
+        ?? err?.errors?.[0]?.message
+        ?? err?.message
+        ?? "Failed to update profile";
+      toast({ title: msg, variant: "destructive" });
     } finally {
       setIsSaving(false);
     }
@@ -126,15 +132,12 @@ function ProfileContent() {
                     className="absolute -bottom-1 -right-1 bg-primary rounded-full p-1.5 hover:bg-primary/90 transition-colors disabled:opacity-60"
                     title="Change profile photo"
                   >
-                    <Camera size={12} className="text-primary-foreground" />
+                    {isUploadingAvatar
+                      ? <Loader2 size={12} className="text-primary-foreground animate-spin" />
+                      : <Camera size={12} className="text-primary-foreground" />
+                    }
                   </button>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={handleFileChange}
-                  />
+                  <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
                 </div>
                 <div className="flex-1">
                   <p className="font-semibold text-lg">{displayName}</p>
@@ -142,7 +145,7 @@ function ProfileContent() {
                     <Mail size={12} /> {email}
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    {isUploadingAvatar ? "Uploading..." : "Click the camera icon to change your photo"}
+                    {isUploadingAvatar ? "Uploading photo..." : "Click the camera icon to change your photo"}
                   </p>
                 </div>
               </div>
@@ -171,18 +174,14 @@ function ProfileContent() {
                 </div>
               </div>
 
-              <Button
-                onClick={handleSaveProfile}
-                disabled={isSaving}
-                className="w-full sm:w-auto gap-2"
-              >
-                <Save size={16} />
+              <Button onClick={handleSaveProfile} disabled={isSaving} className="w-full sm:w-auto gap-2">
+                {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
                 {isSaving ? "Saving..." : "Save Changes"}
               </Button>
             </CardContent>
           </Card>
 
-          {/* Email Info Card */}
+          {/* Email Info */}
           <Card className="border-border/50 bg-card">
             <CardHeader>
               <CardTitle>Email Address</CardTitle>
@@ -201,7 +200,7 @@ function ProfileContent() {
             </CardContent>
           </Card>
 
-          {/* Subscription Status Card */}
+          {/* Subscription */}
           <Card className="border-primary/20 bg-card relative overflow-hidden">
             <div className="absolute inset-0 bg-primary/5 pointer-events-none" />
             <div className="absolute -top-16 -right-16 w-48 h-48 bg-primary/10 blur-[60px] rounded-full pointer-events-none" />
@@ -219,9 +218,7 @@ function ProfileContent() {
                   <p className="text-xs text-muted-foreground mt-0.5">Watch free movies in the library</p>
                 </div>
                 <a href="/subscribe">
-                  <Button size="sm" className="shadow-[0_0_12px_rgba(74,222,128,0.2)]">
-                    Upgrade
-                  </Button>
+                  <Button size="sm" className="shadow-[0_0_12px_rgba(74,222,128,0.2)]">Upgrade</Button>
                 </a>
               </div>
             </CardContent>

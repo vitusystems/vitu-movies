@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ClerkProvider, SignIn, SignUp, Show, useClerk } from "@clerk/react";
 import { shadcn } from "@clerk/themes";
+import { InstallBanner, registerServiceWorker, useNewMoviesBadge } from "@/components/install-banner";
 import NotFound from "@/pages/not-found";
 
 import Home from "@/pages/home";
@@ -175,10 +176,18 @@ function ClerkProviderWithRoutes() {
   );
 }
 
+function PwaBootstrap() {
+  useEffect(() => { registerServiceWorker(); }, []);
+  useNewMoviesBadge();
+  return null;
+}
+
 function App() {
   return (
     <WouterRouter base={basePath}>
+      <PwaBootstrap />
       <ClerkProviderWithRoutes />
+      <InstallBanner />
     </WouterRouter>
   );
 }

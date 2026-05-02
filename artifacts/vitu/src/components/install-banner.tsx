@@ -1,0 +1,149 @@
+import { useState, useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { Download, X } from "lucide-react";
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
+const DISMISSED_KEY = "vitu_install_dismissed";
+const LAST_SEEN_KEY = "vitu_last_seen_movies";
+
+export function useNewMoviesBadge() {
+  useEffect(() => {
+    let sw: ServiceWorker | null = null;
+
+    async function checkBadge() {
+      if (!("serviceWorker" in navigator)) return;
+      const reg = await navigator.serviceWorker.ready.catch(() => null);
+      if (!reg?.active) return;
+      sw = reg.active;
+
+      try {
+        const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+        const res = await fetch(`${basePath}/api/movies?limit=1`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const total: number = data.total ?? 0;
+        const lastSeen = parseInt(localStorage.getItem(LAST_SEEN_KEY) ?? "0", 10);
+        const newCount = Math.max(0, total - lastSeen);
+
+        sw.postMessage({ type: "SET_BADGE", count: newCount });
+
+        if ("setAppBadge" in navigator) {
+          newCount > 0
+            ? (navigator as any).setAppBadge(newCount)
+            : (navigator as any).clearAppBadge();
+        }
+      } catch {}
+    }
+
+    checkBadge();
+    const interval = setInterval(checkBadge, 5 * 60 * 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const markAllSeen = async () => {
+    try {
+      const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+      const res = await fetch(`${basePath}/api/movies?limit=1`);
+      if (!res.ok) return;
+      const data = await res.json();
+      localStorage.setItem(LAST_SEEN_KEY, String(data.total ?? 0));
+      if ("clearAppBadge" in navigator) (navigator as any).clearAppBadge();
+    } catch {}
+  };
+
+  return { markAllSeen };
+}
+
+export function registerServiceWorker() {
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker
+        .register("/sw.js")
+        .catch(() => {});
+    });
+  }
+}
+
+export function InstallBanner() {
+  const [prompt, setPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [visible, setVisible] = useState(false);
+  const [isIos, setIsIos] = useState(false);
+  const [isInstalled, setIsInstalled] = useState(false);
+
+  useEffect(() => {
+    if (localStorage.getItem(DISMISSED_KEY)) return;
+
+    const isStandalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      (window.navigator as any).standalone === true;
+    if (isStandalone) { setIsInstalled(true); return; }
+
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !(window as any).MSStream;
+    if (ios) {
+      setIsIos(true);
+      setTimeout(() => setVisible(true), 3000);
+      return;
+    }
+
+    const handler = (e: Event) => {
+      e.preventDefault();
+      setPrompt(e as BeforeInstallPromptEvent);
+      setTimeout(() => setVisible(true), 3000);
+    };
+    window.addEventListener("beforeinstallprompt", handler);
+    return () => window.removeEventListener("beforeinstallprompt", handler);
+  }, []);
+
+  const handleInstall = async () => {
+    if (!prompt) return;
+    await prompt.prompt();
+    const { outcome } = await prompt.userChoice;
+    if (outcome === "accepted") setIsInstalled(true);
+    setVisible(false);
+    setPrompt(null);
+  };
+
+  const handleDismiss = () => {
+    setVisible(false);
+    localStorage.setItem(DISMISSED_KEY, "1");
+  };
+
+  if (!visible || isInstalled) return null;
+
+  return (
+    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm animate-in slide-in-from-bottom-4 duration-300">
+      <div className="bg-card border border-primary/30 rounded-2xl shadow-[0_0_30px_rgba(74,222,128,0.15)] p-4 flex items-center gap-4">
+        <div className="flex-shrink-0 w-12 h-12 rounded-xl bg-primary/20 border border-primary/30 flex items-center justify-center">
+          <span className="text-primary font-black text-xl">V</span>
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="font-semibold text-sm">Install Vitu Movies</p>
+          {isIos ? (
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Tap <strong>Share</strong> then <strong>"Add to Home Screen"</strong>
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Add to home screen for the full app experience
+            </p>
+          )}
+        </div>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {!isIos && (
+            <Button size="sm" onClick={handleInstall} className="gap-1.5 h-8 text-xs shadow-[0_0_12px_rgba(74,222,128,0.2)]">
+              <Download size={12} />
+              Install
+            </Button>
+          )}
+          <button onClick={handleDismiss} className="text-muted-foreground hover:text-foreground p-1">
+            <X size={16} />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
