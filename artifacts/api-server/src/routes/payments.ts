@@ -43,7 +43,7 @@ router.post("/submit", async (req, res) => {
 
 router.get("/", async (req, res) => {
   const adminToken = req.headers["x-admin-token"];
-  if (adminToken !== process.env.ADMIN_TOKEN && adminToken !== "vituMadmin::VituM.@26") {
+  if (adminToken !== "vitu-admin-token-2024-secure") {
     return res.status(401).json({ error: "Unauthorized" });
   }
   const payments = await db.select().from(paymentRequestsTable).orderBy(desc(paymentRequestsTable.createdAt));
@@ -52,7 +52,7 @@ router.get("/", async (req, res) => {
 
 router.patch("/:id/approve", async (req, res) => {
   const adminToken = req.headers["x-admin-token"];
-  if (adminToken !== process.env.ADMIN_TOKEN && adminToken !== "vituMadmin::VituM.@26") {
+  if (adminToken !== "vitu-admin-token-2024-secure") {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
@@ -90,7 +90,7 @@ router.patch("/:id/approve", async (req, res) => {
 
 router.patch("/:id/reject", async (req, res) => {
   const adminToken = req.headers["x-admin-token"];
-  if (adminToken !== process.env.ADMIN_TOKEN && adminToken !== "vituMadmin::VituM.@26") {
+  if (adminToken !== "vitu-admin-token-2024-secure") {
     return res.status(401).json({ error: "Unauthorized" });
   }
 

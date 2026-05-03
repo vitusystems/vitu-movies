@@ -54,11 +54,12 @@ router.put("/me", async (req, res) => {
   const auth = getAuth(req);
   if (!auth?.userId) return res.status(401).json({ error: "Unauthorized" });
 
-  const { name, phone, avatarUrl } = req.body;
+  const { name, phone, avatarUrl, email } = req.body;
   const updates: Record<string, unknown> = {};
   if (name !== undefined) updates.name = name;
   if (phone !== undefined) updates.phone = phone;
   if (avatarUrl !== undefined) updates.avatarUrl = avatarUrl;
+  if (email !== undefined) updates.email = email;
 
   const [user] = await db.update(usersTable).set(updates).where(eq(usersTable.clerkUserId, auth.userId)).returning();
   if (!user) return res.status(404).json({ error: "User not found" });

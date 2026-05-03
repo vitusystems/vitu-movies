@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { Download, X } from "lucide-react";
+import { Download, X, Bell, BellOff } from "lucide-react";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -8,7 +8,76 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 const DISMISSED_KEY = "vitu_install_dismissed";
+const PUSH_DISMISSED_KEY = "vitu_push_dismissed";
 const LAST_SEEN_KEY = "vitu_last_seen_movies";
+
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+async function getVapidPublicKey(): Promise<string | null> {
+  try {
+    const res = await fetch(`${basePath}/api/push/vapid-public-key`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.publicKey ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(base64);
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+}
+
+export async function subscribeToPush(): Promise<boolean> {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) return false;
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") return false;
+
+    const reg = await navigator.serviceWorker.ready;
+    const vapidKey = await getVapidPublicKey();
+    if (!vapidKey) return false;
+
+    const existing = await reg.pushManager.getSubscription();
+    if (existing) await existing.unsubscribe();
+
+    const subscription = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(vapidKey),
+    });
+
+    await fetch(`${basePath}/api/push/subscribe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(subscription.toJSON()),
+    });
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function unsubscribeFromPush(): Promise<boolean> {
+  if (!("serviceWorker" in navigator)) return false;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (!sub) return true;
+    await fetch(`${basePath}/api/push/unsubscribe`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ endpoint: sub.endpoint }),
+    });
+    await sub.unsubscribe();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function useNewMoviesBadge() {
   useEffect(() => {
@@ -21,7 +90,6 @@ export function useNewMoviesBadge() {
       sw = reg.active;
 
       try {
-        const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
         const res = await fetch(`${basePath}/api/movies?limit=1`);
         if (!res.ok) return;
         const data = await res.json();
@@ -46,7 +114,6 @@ export function useNewMoviesBadge() {
 
   const markAllSeen = async () => {
     try {
-      const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
       const res = await fetch(`${basePath}/api/movies?limit=1`);
       if (!res.ok) return;
       const data = await res.json();
@@ -66,6 +133,61 @@ export function registerServiceWorker() {
         .catch(() => {});
     });
   }
+}
+
+export function PushNotificationPrompt() {
+  const [visible, setVisible] = useState(false);
+  const [subscribed, setSubscribed] = useState(false);
+
+  useEffect(() => {
+    if (!("Notification" in window) || !("PushManager" in window)) return;
+    if (localStorage.getItem(PUSH_DISMISSED_KEY)) return;
+    if (Notification.permission === "granted") {
+      setSubscribed(true);
+      return;
+    }
+    if (Notification.permission === "denied") return;
+    setTimeout(() => setVisible(true), 8000);
+  }, []);
+
+  const handleAllow = async () => {
+    const ok = await subscribeToPush();
+    setSubscribed(ok);
+    setVisible(false);
+    localStorage.setItem(PUSH_DISMISSED_KEY, "1");
+  };
+
+  const handleDismiss = () => {
+    setVisible(false);
+    localStorage.setItem(PUSH_DISMISSED_KEY, "1");
+  };
+
+  if (!visible || subscribed) return null;
+
+  return (
+    <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm animate-in slide-in-from-bottom-4 duration-300">
+      <div className="bg-card border border-primary/30 rounded-2xl shadow-[0_0_30px_rgba(74,222,128,0.15)] p-4 flex items-center gap-4">
+        <div className="flex-shrink-0 w-10 h-10 rounded-xl bg-primary/20 border border-primary/30 flex items-center justify-center">
+          <Bell size={18} className="text-primary" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="font-semibold text-sm">Get notified</p>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Stay updated when new movies drop
+          </p>
+        </div>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <Button size="sm" onClick={handleAllow} className="gap-1.5 h-8 text-xs shadow-[0_0_12px_rgba(74,222,128,0.2)]">
+            <Bell size={12} />
+            Allow
+          </Button>
+          <button onClick={handleDismiss} className="text-muted-foreground hover:text-foreground p-1">
+            <X size={16} />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function InstallBanner() {

@@ -3,9 +3,9 @@ import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ClerkProvider, SignIn, SignUp, Show, useClerk, useUser } from "@clerk/react";
+import { ClerkProvider, SignIn, SignUp, useClerk, useUser, useAuth } from "@clerk/react";
 import { shadcn } from "@clerk/themes";
-import { InstallBanner, registerServiceWorker, useNewMoviesBadge } from "@/components/install-banner";
+import { InstallBanner, PushNotificationPrompt, registerServiceWorker, useNewMoviesBadge } from "@/components/install-banner";
 import NotFound from "@/pages/not-found";
 
 import Home from "@/pages/home";
@@ -117,6 +117,53 @@ function ClerkQueryClientCacheInvalidator() {
   return null;
 }
 
+function UserSyncOnSignIn() {
+  const { user, isLoaded, isSignedIn } = useUser();
+  const { getToken } = useAuth();
+  const syncedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || !user) return;
+    if (syncedRef.current === user.id) return;
+
+    async function sync() {
+      if (!user) return;
+      try {
+        const token = await getToken();
+        if (!token) return;
+
+        await fetch(`${basePath}/api/users/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
+        const email = user.emailAddresses?.[0]?.emailAddress ?? undefined;
+        const name = user.fullName || user.firstName || "Vitu User";
+        const avatarUrl = user.imageUrl ?? undefined;
+
+        const updates: Record<string, string> = {};
+        if (name) updates.name = name;
+        if (email) updates.email = email;
+        if (avatarUrl) updates.avatarUrl = avatarUrl;
+
+        await fetch(`${basePath}/api/users/me`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(updates),
+        });
+
+        syncedRef.current = user.id;
+      } catch {}
+    }
+
+    sync();
+  }, [isLoaded, isSignedIn, user, getToken]);
+
+  return null;
+}
+
 function Router() {
   return (
     <Switch>
@@ -171,6 +218,7 @@ function ClerkProviderWithRoutes() {
         <TooltipProvider>
           <ClerkQueryClientCacheInvalidator />
           <AdminAutoGrant />
+          <UserSyncOnSignIn />
           <Router />
           <Toaster />
         </TooltipProvider>
@@ -214,6 +262,7 @@ function App() {
       <PwaBootstrap />
       <ClerkProviderWithRoutes />
       <InstallBanner />
+      <PushNotificationPrompt />
     </WouterRouter>
   );
 }

@@ -8,8 +8,9 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Edit, Trash2, ToggleLeft, ToggleRight, Eye, EyeOff, Clock } from "lucide-react";
+import { Plus, Edit, Trash2, ToggleLeft, ToggleRight, Eye, EyeOff, Clock, Bell, Send } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useListAllAnnouncements,
@@ -253,6 +254,49 @@ export default function AdminAnnouncements() {
 
   const isSaving = createMutation.isPending || updateMutation.isPending;
 
+  const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+  const [pushTitle, setPushTitle] = useState("");
+  const [pushBody, setPushBody] = useState("");
+  const [pushUrl, setPushUrl] = useState("");
+  const [isSendingPush, setIsSendingPush] = useState(false);
+
+  function getAdminToken() {
+    return localStorage.getItem("vitu_admin_token");
+  }
+
+  const handleSendPush = async () => {
+    if (!pushTitle.trim()) {
+      toast({ title: "Title is required", variant: "destructive" });
+      return;
+    }
+    setIsSendingPush(true);
+    try {
+      const res = await fetch(`${basePath}/api/push/send`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-token": getAdminToken() ?? "",
+        },
+        body: JSON.stringify({
+          title: pushTitle.trim(),
+          body: pushBody.trim(),
+          url: pushUrl.trim() || "/",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      toast({ title: `Notification sent to ${data.sent} device${data.sent !== 1 ? "s" : ""}${data.failed > 0 ? ` (${data.failed} failed)` : ""}` });
+      setPushTitle("");
+      setPushBody("");
+      setPushUrl("");
+    } catch (err: any) {
+      toast({ title: err.message || "Failed to send notification", variant: "destructive" });
+    } finally {
+      setIsSendingPush(false);
+    }
+  };
+
   return (
     <AdminLayout>
       <div className="space-y-6">
@@ -265,6 +309,65 @@ export default function AdminAnnouncements() {
             <Plus size={16} /> New Announcement
           </Button>
         </div>
+
+        {/* Push Notification Panel */}
+        <Card className="border-border/50 bg-card/50">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Bell size={16} className="text-primary" />
+              Push Notification
+            </CardTitle>
+            <p className="text-xs text-muted-foreground">Send an instant notification to all subscribed devices</p>
+          </CardHeader>
+          <Separator className="border-border/40" />
+          <CardContent className="pt-4 space-y-3">
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs">Title *</Label>
+                <Input
+                  placeholder="e.g. New Movie Alert!"
+                  value={pushTitle}
+                  onChange={(e) => setPushTitle(e.target.value)}
+                  className="h-9 text-sm"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Link (optional)</Label>
+                <Input
+                  placeholder="/movie/123"
+                  value={pushUrl}
+                  onChange={(e) => setPushUrl(e.target.value)}
+                  className="h-9 text-sm"
+                />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Message (optional)</Label>
+              <Textarea
+                placeholder="Watch the latest Ugandan blockbuster now on Vitu!"
+                value={pushBody}
+                onChange={(e) => setPushBody(e.target.value)}
+                className="resize-none text-sm"
+                rows={2}
+              />
+            </div>
+            <div className="flex justify-end">
+              <Button
+                onClick={handleSendPush}
+                disabled={isSendingPush || !pushTitle.trim()}
+                className="gap-2"
+              >
+                {isSendingPush ? (
+                  "Sending..."
+                ) : (
+                  <>
+                    <Send size={14} /> Send Notification
+                  </>
+                )}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
 
         {isLoading ? (
           <div className="space-y-3">
