@@ -127,11 +127,29 @@ router.post("/", async (req, res) => {
 
   const [movie] = await db.insert(moviesTable).values(data).returning();
 
+  // Build a rich, native-feeling notification for the new movie
+  const tagline =
+    [movie.genre, movie.year ? String(movie.year) : null, movie.isFree ? "FREE" : null]
+      .filter(Boolean)
+      .join(" • ");
+  const description = movie.description
+    ? movie.description.length > 140
+      ? movie.description.slice(0, 137) + "..."
+      : movie.description
+    : tagline;
+
   sendPushToAll({
-    title: `New Movie: ${movie.title}`,
-    body: `${movie.genre} • ${movie.year}${movie.isFree ? " • FREE" : ""}`,
+    title: `🎬 New Movie: ${movie.title}`,
+    body: description,
     url: `/movie/${movie.id}`,
-  }).catch(() => {});
+    image: movie.imageUrl ?? null,
+    tag: `movie-${movie.id}`,
+    data: { movieId: movie.id, kind: "new-movie" },
+    actions: [
+      { action: "watch", title: "Watch Now" },
+      { action: "dismiss", title: "Dismiss" },
+    ],
+  }).catch((err) => req.log?.error?.({ err }, "Failed to broadcast new-movie push"));
 
   return res.status(201).json(formatMovie(movie));
 });

@@ -78,29 +78,49 @@ self.addEventListener("message", (event) => {
 });
 
 self.addEventListener("push", (event) => {
-  let data = { title: "Vitu Movies", body: "", url: "/", icon: "/icon-192.svg", badge: "/icon-192.svg", tag: "vitu-movie" };
+  let data = {
+    title: "Vitu Movies",
+    body: "",
+    url: "/",
+    icon: "/icon-192.svg",
+    badge: "/icon-192.svg",
+    image: null,
+    tag: "vitu-movie",
+    data: {},
+    actions: [],
+  };
   try {
-    if (event.data) {
-      data = { ...data, ...event.data.json() };
-    }
+    if (event.data) data = { ...data, ...event.data.json() };
   } catch {
     try { if (event.data) data.body = event.data.text(); } catch {}
   }
 
   const VIBRATE_PATTERN = [300, 120, 300, 120, 500, 120, 300];
 
+  const notifOptions = {
+    body: data.body,
+    icon: data.icon,
+    badge: data.badge,
+    data: { url: data.url, ...(data.data || {}) },
+    vibrate: VIBRATE_PATTERN,
+    tag: data.tag,
+    renotify: true,
+    requireInteraction: false,
+    silent: false,
+    timestamp: data.timestamp || Date.now(),
+  };
+
+  // Big preview image (e.g. movie poster) — supported on Android Chrome
+  if (data.image) notifOptions.image = data.image;
+
+  // Action buttons — e.g. "Watch Now" / "Dismiss"
+  if (Array.isArray(data.actions) && data.actions.length > 0) {
+    notifOptions.actions = data.actions.slice(0, 2);
+  }
+
   event.waitUntil(
     Promise.all([
-      self.registration.showNotification(data.title, {
-        body: data.body,
-        icon: data.icon,
-        badge: data.badge,
-        data: { url: data.url },
-        vibrate: VIBRATE_PATTERN,
-        tag: data.tag,
-        renotify: true,
-        requireInteraction: false,
-      }),
+      self.registration.showNotification(data.title, notifOptions),
       bumpAppBadge(),
       self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
         clients.forEach((c) => c.postMessage({
@@ -108,6 +128,7 @@ self.addEventListener("push", (event) => {
           title: data.title,
           body: data.body,
           url: data.url,
+          image: data.image,
           vibrate: VIBRATE_PATTERN,
         }));
       }),
@@ -117,6 +138,10 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+
+  // "Dismiss" action — just close, don't navigate
+  if (event.action === "dismiss") return;
+
   const url = event.notification.data?.url || "/";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
