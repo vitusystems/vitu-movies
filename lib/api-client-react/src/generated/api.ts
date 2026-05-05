@@ -27,6 +27,7 @@ import type {
   ErrorResponse,
   GrantSubscriptionBody,
   HealthStatus,
+  IncrementMovieView200,
   ListMovies200,
   ListMoviesParams,
   Movie,
@@ -525,6 +526,90 @@ export function useListGenres<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Increment movie view count
+ */
+export const getIncrementMovieViewUrl = (id: number) => {
+  return `/api/movies/${id}/view`;
+};
+
+export const incrementMovieView = async (
+  id: number,
+  options?: RequestInit,
+): Promise<IncrementMovieView200> => {
+  return customFetch<IncrementMovieView200>(getIncrementMovieViewUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getIncrementMovieViewMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof incrementMovieView>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof incrementMovieView>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["incrementMovieView"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof incrementMovieView>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return incrementMovieView(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type IncrementMovieViewMutationResult = NonNullable<
+  Awaited<ReturnType<typeof incrementMovieView>>
+>;
+
+export type IncrementMovieViewMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Increment movie view count
+ */
+export const useIncrementMovieView = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof incrementMovieView>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof incrementMovieView>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getIncrementMovieViewMutationOptions(options));
+};
 
 /**
  * @summary Get a single movie

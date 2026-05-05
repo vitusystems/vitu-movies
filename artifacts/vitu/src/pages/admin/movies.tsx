@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, Edit, Trash2, Search, PlusCircle, Minus, ChevronDown, ChevronUp } from "lucide-react";
+import { Plus, Edit, Trash2, Search, PlusCircle, Minus, ChevronDown, ChevronUp, Eye } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { useQueryClient } from "@tanstack/react-query";
@@ -330,13 +330,14 @@ export default function AdminMovies() {
                 <TableHead>Movie</TableHead>
                 <TableHead>Genre</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead className="text-right">Views</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={4} className="text-center py-8 text-muted-foreground">Loading movies...</TableCell>
+                  <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">Loading movies...</TableCell>
                 </TableRow>
               ) : moviesData?.movies && moviesData.movies.length > 0 ? (
                 moviesData.movies.map((movie: any) => (
@@ -363,6 +364,12 @@ export default function AdminMovies() {
                       </div>
                     </TableCell>
                     <TableCell className="text-right">
+                      <div className="inline-flex items-center gap-1.5 text-sm font-medium tabular-nums text-foreground">
+                        <Eye size={14} className="text-muted-foreground" />
+                        {(movie.viewCount ?? 0).toLocaleString()}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
                         <Button variant="ghost" size="icon" onClick={() => handleEditOpen(movie)}><Edit size={16} /></Button>
                         <Button variant="ghost" size="icon" className="text-destructive" onClick={() => handleDelete(movie.id)}><Trash2 size={16} /></Button>
@@ -372,7 +379,7 @@ export default function AdminMovies() {
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={4} className="text-center py-8 text-muted-foreground">No movies found</TableCell>
+                  <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">No movies found</TableCell>
                 </TableRow>
               )}
             </TableBody>

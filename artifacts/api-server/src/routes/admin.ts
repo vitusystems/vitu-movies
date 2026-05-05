@@ -26,12 +26,17 @@ router.post("/login", async (req, res) => {
 });
 
 router.get("/stats", async (_req, res) => {
-  const [totalMovies, totalUsers, subscribedUsers, freeMovies, featuredMovies] = await Promise.all([
+  const [totalMovies, totalUsers, subscribedUsers, freeMovies, featuredMovies, totalViews, topMovies] = await Promise.all([
     db.select({ count: sql<number>`count(*)` }).from(moviesTable),
     db.select({ count: sql<number>`count(*)` }).from(usersTable),
     db.select({ count: sql<number>`count(*)` }).from(usersTable).where(eq(usersTable.isSubscribed, true)),
     db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(eq(moviesTable.isFree, true)),
     db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(eq(moviesTable.isFeatured, true)),
+    db.select({ sum: sql<number>`coalesce(sum(${moviesTable.viewCount}), 0)` }).from(moviesTable),
+    db.select({ id: moviesTable.id, title: moviesTable.title, viewCount: moviesTable.viewCount })
+      .from(moviesTable)
+      .orderBy(sql`${moviesTable.viewCount} desc`)
+      .limit(5),
   ]);
 
   return res.json({
@@ -40,6 +45,8 @@ router.get("/stats", async (_req, res) => {
     subscribedUsers: Number(subscribedUsers[0]?.count ?? 0),
     freeMovies: Number(freeMovies[0]?.count ?? 0),
     featuredMovies: Number(featuredMovies[0]?.count ?? 0),
+    totalViews: Number(totalViews[0]?.sum ?? 0),
+    topMovies: topMovies.map((m) => ({ id: m.id, title: m.title, viewCount: Number(m.viewCount ?? 0) })),
   });
 });
 

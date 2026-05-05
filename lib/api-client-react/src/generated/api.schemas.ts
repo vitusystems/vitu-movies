@@ -21,6 +21,7 @@ export interface Movie {
   isFree: boolean;
   isFeatured: boolean;
   duration: string;
+  viewCount: number;
   createdAt: string;
 }
 
@@ -113,12 +114,20 @@ export interface AdminLoginResponse {
   token: string;
 }
 
+export type AdminStatsTopMoviesItem = {
+  id: number;
+  title: string;
+  viewCount: number;
+};
+
 export interface AdminStats {
   totalMovies: number;
   totalUsers: number;
   subscribedUsers: number;
   freeMovies: number;
   featuredMovies: number;
+  totalViews: number;
+  topMovies: AdminStatsTopMoviesItem[];
 }
 
 export interface SuccessResponse {
@@ -184,6 +193,10 @@ export type ListMoviesParams = {
 export type ListMovies200 = {
   movies: Movie[];
   total: number;
+};
+
+export type IncrementMovieView200 = {
+  viewCount: number;
 };
 
 export type UpdateSubscriptionPlansBody = {

@@ -135,6 +135,29 @@ paths:
                 items:
                   type: string
 
+  /movies/{id}/view:
+    post:
+      operationId: incrementMovieView
+      tags: [movies]
+      summary: Increment movie view count
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: View recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  viewCount:
+                    type: integer
+                required: [viewCount]
+
   /movies/{id}:
     get:
       operationId: getMovie
@@ -498,9 +521,11 @@ components:
           type: boolean
         duration:
           type: string
+        viewCount:
+          type: integer
         createdAt:
           type: string
-      required: [id, title, description, imageUrl, videoUrl, genre, year, rating, isFree, isFeatured, duration, createdAt]
+      required: [id, title, description, imageUrl, videoUrl, genre, year, rating, isFree, isFeatured, duration, viewCount, createdAt]
 
     CreateMovieBody:
       type: object
@@ -683,7 +708,21 @@ components:
           type: integer
         featuredMovies:
           type: integer
-      required: [totalMovies, totalUsers, subscribedUsers, freeMovies, featuredMovies]
+        totalViews:
+          type: integer
+        topMovies:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              title:
+                type: string
+              viewCount:
+                type: integer
+            required: [id, title, viewCount]
+      required: [totalMovies, totalUsers, subscribedUsers, freeMovies, featuredMovies, totalViews, topMovies]
 
     SuccessResponse:
       type: object

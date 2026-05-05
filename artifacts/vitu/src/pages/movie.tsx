@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useRoute, Link } from "wouter";
-import { useGetMovie, getGetMovieQueryKey } from "@workspace/api-client-react";
+import { useGetMovie, getGetMovieQueryKey, useIncrementMovieView } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { VideoPlayer } from "@/components/video-player";
 import { CommentsSection } from "@/components/comments-section";
@@ -62,6 +62,17 @@ export default function MovieDetail() {
   const { data: movie, isLoading } = useGetMovie(movieId, {
     query: { enabled: !!movieId, queryKey: getGetMovieQueryKey(movieId) },
   });
+
+  const incrementView = useIncrementMovieView();
+  useEffect(() => {
+    if (!movieId) return;
+    const key = `vitu-viewed-${movieId}`;
+    let last = 0;
+    try { last = Number(sessionStorage.getItem(key) || 0); } catch {}
+    if (Date.now() - last < 30 * 60 * 1000) return;
+    try { sessionStorage.setItem(key, String(Date.now())); } catch {}
+    incrementView.mutate({ id: movieId });
+  }, [movieId]);
 
   const { user, isLoaded } = useUser();
   const isSignedIn = !!user;

@@ -39,6 +39,7 @@ export const ListMoviesResponse = zod.object({
       isFree: zod.boolean(),
       isFeatured: zod.boolean(),
       duration: zod.string(),
+      viewCount: zod.number(),
       createdAt: zod.string(),
     }),
   ),
@@ -76,6 +77,7 @@ export const GetFeaturedMoviesResponseItem = zod.object({
   isFree: zod.boolean(),
   isFeatured: zod.boolean(),
   duration: zod.string(),
+  viewCount: zod.number(),
   createdAt: zod.string(),
 });
 export const GetFeaturedMoviesResponse = zod.array(
@@ -105,6 +107,17 @@ export const ListGenresResponseItem = zod.string();
 export const ListGenresResponse = zod.array(ListGenresResponseItem);
 
 /**
+ * @summary Increment movie view count
+ */
+export const IncrementMovieViewParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const IncrementMovieViewResponse = zod.object({
+  viewCount: zod.number(),
+});
+
+/**
  * @summary Get a single movie
  */
 export const GetMovieParams = zod.object({
@@ -123,6 +136,7 @@ export const GetMovieResponse = zod.object({
   isFree: zod.boolean(),
   isFeatured: zod.boolean(),
   duration: zod.string(),
+  viewCount: zod.number(),
   createdAt: zod.string(),
 });
 
@@ -158,6 +172,7 @@ export const UpdateMovieResponse = zod.object({
   isFree: zod.boolean(),
   isFeatured: zod.boolean(),
   duration: zod.string(),
+  viewCount: zod.number(),
   createdAt: zod.string(),
 });
 
@@ -287,6 +302,14 @@ export const GetAdminStatsResponse = zod.object({
   subscribedUsers: zod.number(),
   freeMovies: zod.number(),
   featuredMovies: zod.number(),
+  totalViews: zod.number(),
+  topMovies: zod.array(
+    zod.object({
+      id: zod.number(),
+      title: zod.string(),
+      viewCount: zod.number(),
+    }),
+  ),
 });
 
 /**

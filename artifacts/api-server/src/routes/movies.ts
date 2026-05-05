@@ -101,6 +101,20 @@ router.get("/:id", async (req, res) => {
   return res.json(formatMovie(movie[0]));
 });
 
+router.post("/:id/view", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isFinite(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
+
+  const [updated] = await db
+    .update(moviesTable)
+    .set({ viewCount: sql`${moviesTable.viewCount} + 1` })
+    .where(eq(moviesTable.id, id))
+    .returning({ viewCount: moviesTable.viewCount });
+
+  if (!updated) return res.status(404).json({ error: "Movie not found" });
+  return res.json({ viewCount: updated.viewCount });
+});
+
 router.post("/", async (req, res) => {
   const body = CreateMovieBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Invalid body" });
@@ -161,6 +175,7 @@ function formatMovie(movie: typeof moviesTable.$inferSelect) {
     seasons: movie.seasons ?? null,
     actors: movie.actors ?? null,
     vj: movie.vj ?? null,
+    viewCount: movie.viewCount ?? 0,
     createdAt: movie.createdAt.toISOString(),
   };
 }
