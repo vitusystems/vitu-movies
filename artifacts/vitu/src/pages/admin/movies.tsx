@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useListMovies, useCreateMovie, useUpdateMovie, useDeleteMovie } from "@workspace/api-client-react";
 import { AdminLayout } from "@/components/admin-layout";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, Edit, Trash2, Search, PlusCircle, Minus, ChevronDown, ChevronUp, Eye } from "lucide-react";
+import { Plus, Edit, Trash2, Search, PlusCircle, Minus, ChevronDown, ChevronUp, Eye, ChevronLeft, ChevronRight } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { useQueryClient } from "@tanstack/react-query";
@@ -24,10 +24,21 @@ export default function AdminMovies() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 15;
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const { data: moviesData, isLoading } = useListMovies({ search, limit: 100 });
+  const { data: moviesData, isLoading } = useListMovies({
+    search: search || undefined,
+    limit: PAGE_SIZE,
+    offset: (page - 1) * PAGE_SIZE,
+  });
+
+  const total = moviesData?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  useEffect(() => { setPage(1); }, [search]);
   const createMutation = useCreateMovie();
   const updateMutation = useUpdateMovie();
   const deleteMutation = useDeleteMovie();
@@ -385,6 +396,40 @@ export default function AdminMovies() {
             </TableBody>
           </Table>
         </div>
+
+        {totalPages > 1 && (
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+            <p className="text-sm text-muted-foreground">
+              Showing <span className="text-foreground font-medium">{(page - 1) * PAGE_SIZE + 1}</span>–
+              <span className="text-foreground font-medium">{Math.min(page * PAGE_SIZE, total)}</span>
+              {" "}of <span className="text-foreground font-medium">{total.toLocaleString()}</span>
+            </p>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1}
+                className="gap-1.5 border-border/50"
+              >
+                <ChevronLeft size={16} />
+                Previous
+              </Button>
+              <span className="text-sm text-muted-foreground tabular-nums px-2 min-w-[80px] text-center">
+                Page <span className="text-foreground font-semibold">{page}</span> of {totalPages}
+              </span>
+              <Button
+                size="sm"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages}
+                className="gap-1.5"
+              >
+                Next
+                <ChevronRight size={16} />
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
     </AdminLayout>
   );

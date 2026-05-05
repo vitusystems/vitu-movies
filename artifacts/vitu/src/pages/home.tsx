@@ -34,8 +34,12 @@ export default function Home() {
   const [selectedVj, setSelectedVj] = useState<string | undefined>();
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
   const [heroIndex, setHeroIndex] = useState(0);
   const heroTimerRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+
+  const PAGE_SIZE = 15;
+  const browseRef = useRef<HTMLDivElement>(null);
 
   const { data: featuredMovies, isLoading: isLoadingFeatured } = useGetFeaturedMovies();
   const { data: genres } = useListGenres();
@@ -43,15 +47,32 @@ export default function Home() {
   const { data: moviesData, isLoading: isLoadingMovies } = useListMovies({
     genre: selectedGenre,
     search: debouncedSearch || undefined,
-    limit: 20,
+    limit: PAGE_SIZE,
+    offset: (page - 1) * PAGE_SIZE,
     ...(selectedVj ? { vj: selectedVj } as any : {}),
   });
+
+  const total = moviesData?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  // Reset to page 1 whenever a filter or search changes
+  useEffect(() => {
+    setPage(1);
+  }, [selectedGenre, selectedVj, debouncedSearch]);
 
   // Debounce search
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(searchInput), 400);
     return () => clearTimeout(t);
   }, [searchInput]);
+
+  const goToPage = (p: number) => {
+    const next = Math.min(Math.max(1, p), totalPages);
+    setPage(next);
+    if (browseRef.current) {
+      browseRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
 
   // Hero auto-scroll every 5s
   useEffect(() => {
@@ -191,7 +212,7 @@ export default function Home() {
 
       {/* Main Content */}
       <div className="container mx-auto px-4 md:px-8 py-12 space-y-16">
-        <section>
+        <section ref={browseRef} className="scroll-mt-20">
           <div className="flex flex-col gap-5 mb-8">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <h2 className="text-3xl font-bold tracking-tight">Browse Library</h2>
@@ -269,16 +290,52 @@ export default function Home() {
 
           {isLoadingMovies ? (
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 md:gap-6">
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => (
+              {Array.from({ length: PAGE_SIZE }).map((_, i) => (
                 <Skeleton key={i} className="aspect-[2/3] rounded-xl" />
               ))}
             </div>
           ) : moviesData?.movies && moviesData.movies.length > 0 ? (
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 md:gap-6">
-              {moviesData.movies.map((movie, index) => (
-                <MovieCard key={movie.id} movie={movie} index={index} />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 md:gap-6">
+                {moviesData.movies.map((movie, index) => (
+                  <MovieCard key={movie.id} movie={movie} index={index} />
+                ))}
+              </div>
+
+              {totalPages > 1 && (
+                <div className="mt-10 flex flex-col sm:flex-row items-center justify-between gap-4">
+                  <p className="text-sm text-muted-foreground">
+                    Showing <span className="text-foreground font-medium">{(page - 1) * PAGE_SIZE + 1}</span>–
+                    <span className="text-foreground font-medium">{Math.min(page * PAGE_SIZE, total)}</span>
+                    {" "}of <span className="text-foreground font-medium">{total.toLocaleString()}</span> movies
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => goToPage(page - 1)}
+                      disabled={page <= 1}
+                      className="gap-1.5 border-border/50"
+                    >
+                      <ChevronLeft size={16} />
+                      Previous
+                    </Button>
+                    <span className="text-sm text-muted-foreground tabular-nums px-2 min-w-[80px] text-center">
+                      Page <span className="text-foreground font-semibold">{page}</span> of {totalPages}
+                    </span>
+                    <Button
+                      size="sm"
+                      onClick={() => goToPage(page + 1)}
+                      disabled={page >= totalPages}
+                      className="gap-1.5 shadow-[0_0_10px_rgba(74,222,128,0.2)]"
+                    >
+                      Next
+                      <ChevronRight size={16} />
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>
           ) : (
             <div className="py-20 text-center border border-border/50 rounded-xl bg-card/50">
               <Search size={40} className="mx-auto mb-4 text-muted-foreground opacity-40" />
