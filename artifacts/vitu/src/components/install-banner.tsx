@@ -223,82 +223,118 @@ export function PushNotificationPrompt() {
   );
 }
 
-export function InstallBanner() {
+export function useInstallApp() {
   const [prompt, setPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [visible, setVisible] = useState(false);
   const [isIos, setIsIos] = useState(false);
   const [isInstalled, setIsInstalled] = useState(false);
+  const [iosInstructionsOpen, setIosInstructionsOpen] = useState(false);
 
   useEffect(() => {
-    if (localStorage.getItem(DISMISSED_KEY)) return;
-
     const isStandalone =
       window.matchMedia("(display-mode: standalone)").matches ||
       (window.navigator as any).standalone === true;
-    if (isStandalone) { setIsInstalled(true); return; }
-
-    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !(window as any).MSStream;
-    if (ios) {
-      setIsIos(true);
-      setTimeout(() => setVisible(true), 3000);
+    if (isStandalone) {
+      setIsInstalled(true);
       return;
     }
+
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !(window as any).MSStream;
+    if (ios) setIsIos(true);
 
     const handler = (e: Event) => {
       e.preventDefault();
       setPrompt(e as BeforeInstallPromptEvent);
-      setTimeout(() => setVisible(true), 3000);
     };
     window.addEventListener("beforeinstallprompt", handler);
-    return () => window.removeEventListener("beforeinstallprompt", handler);
+
+    const installedHandler = () => {
+      setIsInstalled(true);
+      setPrompt(null);
+    };
+    window.addEventListener("appinstalled", installedHandler);
+
+    const mq = window.matchMedia("(display-mode: standalone)");
+    const mqHandler = (e: MediaQueryListEvent) => {
+      if (e.matches) setIsInstalled(true);
+    };
+    mq.addEventListener?.("change", mqHandler);
+
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handler);
+      window.removeEventListener("appinstalled", installedHandler);
+      mq.removeEventListener?.("change", mqHandler);
+    };
   }, []);
 
-  const handleInstall = async () => {
+  const promptInstall = async () => {
+    if (isIos) {
+      setIosInstructionsOpen(true);
+      return;
+    }
     if (!prompt) return;
     await prompt.prompt();
     const { outcome } = await prompt.userChoice;
     if (outcome === "accepted") setIsInstalled(true);
-    setVisible(false);
     setPrompt(null);
   };
 
-  const handleDismiss = () => {
-    setVisible(false);
-    localStorage.setItem(DISMISSED_KEY, "1");
-  };
+  const canInstall = !isInstalled && (isIos || prompt !== null);
 
-  if (!visible || isInstalled) return null;
+  return { canInstall, isInstalled, isIos, promptInstall, iosInstructionsOpen, setIosInstructionsOpen };
+}
+
+export function InstallAppButton() {
+  const { canInstall, isIos, promptInstall, iosInstructionsOpen, setIosInstructionsOpen } = useInstallApp();
+  if (!canInstall) return null;
 
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm animate-in slide-in-from-bottom-4 duration-300">
-      <div className="bg-card border border-primary/30 rounded-2xl shadow-[0_0_30px_rgba(74,222,128,0.15)] p-4 flex items-center gap-4">
-        <div className="flex-shrink-0 w-12 h-12 rounded-xl bg-primary/20 border border-primary/30 flex items-center justify-center">
-          <span className="text-primary font-black text-xl">V</span>
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="font-semibold text-sm">Install Vitu Movies</p>
-          {isIos ? (
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Tap <strong>Share</strong> then <strong>"Add to Home Screen"</strong>
-            </p>
-          ) : (
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Add to home screen for the full app experience
-            </p>
-          )}
-        </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          {!isIos && (
-            <Button size="sm" onClick={handleInstall} className="gap-1.5 h-8 text-xs shadow-[0_0_12px_rgba(74,222,128,0.2)]">
-              <Download size={12} />
-              Install
+    <>
+      <Button
+        size="sm"
+        onClick={promptInstall}
+        className="gap-2 shadow-[0_0_12px_rgba(74,222,128,0.2)]"
+      >
+        <Download size={14} />
+        Install App
+      </Button>
+      {iosInstructionsOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          onClick={() => setIosInstructionsOpen(false)}
+        >
+          <div
+            className="bg-card border border-primary/30 rounded-2xl p-6 max-w-sm w-full shadow-[0_0_40px_rgba(74,222,128,0.2)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between mb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-primary/20 border border-primary/30 flex items-center justify-center">
+                  <span className="text-primary font-black text-lg">V</span>
+                </div>
+                <div>
+                  <h3 className="font-semibold">Install Vitu Movies</h3>
+                  <p className="text-xs text-muted-foreground">{isIos ? "iPhone / iPad" : "Mobile"}</p>
+                </div>
+              </div>
+              <button onClick={() => setIosInstructionsOpen(false)} className="text-muted-foreground hover:text-foreground">
+                <X size={18} />
+              </button>
+            </div>
+            <ol className="text-sm text-muted-foreground space-y-3 list-decimal list-inside">
+              <li>Tap the <strong className="text-foreground">Share</strong> button at the bottom of Safari.</li>
+              <li>Scroll down and tap <strong className="text-foreground">"Add to Home Screen"</strong>.</li>
+              <li>Tap <strong className="text-foreground">Add</strong> in the top right.</li>
+            </ol>
+            <Button onClick={() => setIosInstructionsOpen(false)} className="w-full mt-5">
+              Got it
             </Button>
-          )}
-          <button onClick={handleDismiss} className="text-muted-foreground hover:text-foreground p-1">
-            <X size={16} />
-          </button>
+          </div>
         </div>
-      </div>
-    </div>
+      )}
+    </>
   );
+}
+
+export function InstallBanner() {
+  return null;
 }

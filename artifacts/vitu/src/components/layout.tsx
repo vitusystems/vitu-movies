@@ -14,6 +14,7 @@ import {
 import { User, LogOut, Film, Shield, Twitter, MessageCircle, Facebook, Instagram } from "lucide-react";
 import { useClerk } from "@clerk/react";
 import { useSiteSettings } from "@/hooks/use-settings";
+import { InstallAppButton } from "@/components/install-banner";
 
 const ADMIN_EMAIL = "bitbyte790@gmail.com";
 
@@ -213,10 +214,13 @@ export function Layout({ children }: { children: ReactNode }) {
             </div>
           </div>
 
-          <div className="border-t border-border/30 pt-6 flex flex-col sm:flex-row justify-between items-center gap-2">
-            <p className="text-xs text-muted-foreground/70">
-              &copy; {new Date().getFullYear()} Vitu Movies. All rights reserved.
-            </p>
+          <div className="border-t border-border/30 pt-6 flex flex-col sm:flex-row justify-between items-center gap-4">
+            <div className="flex flex-col sm:flex-row items-center gap-3">
+              <InstallAppButton />
+              <p className="text-xs text-muted-foreground/70 text-center sm:text-left">
+                &copy; {new Date().getFullYear()} Vitu Movies. All rights reserved.
+              </p>
+            </div>
             <p className="text-xs text-muted-foreground/50">Made with love by Zionn Technologies</p>
           </div>
         </div>
