@@ -35,12 +35,45 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
+async function bumpAppBadge() {
+  if (!("setAppBadge" in self.navigator)) return;
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    const req = new Request("/__badge_count__");
+    const res = await cache.match(req);
+    let count = 0;
+    if (res) {
+      try { count = parseInt(await res.text(), 10) || 0; } catch {}
+    }
+    count += 1;
+    await cache.put(req, new Response(String(count)));
+    await self.navigator.setAppBadge(count);
+  } catch {}
+}
+
+async function clearStoredBadge() {
+  if ("clearAppBadge" in self.navigator) {
+    try { await self.navigator.clearAppBadge(); } catch {}
+  }
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.put(new Request("/__badge_count__"), new Response("0"));
+  } catch {}
+}
+
 self.addEventListener("message", (event) => {
   if (event.data?.type === "SET_BADGE") {
     const count = event.data.count ?? 0;
     if ("setAppBadge" in self.navigator) {
       count > 0 ? self.navigator.setAppBadge(count) : self.navigator.clearAppBadge();
     }
+    event.waitUntil(
+      caches.open(CACHE_NAME).then((cache) =>
+        cache.put(new Request("/__badge_count__"), new Response(String(count)))
+      ).catch(() => {})
+    );
+  } else if (event.data?.type === "CLEAR_BADGE") {
+    event.waitUntil(clearStoredBadge());
   }
 });
 
@@ -51,13 +84,19 @@ self.addEventListener("push", (event) => {
   } catch {}
 
   event.waitUntil(
-    self.registration.showNotification(data.title, {
-      body: data.body,
-      icon: data.icon,
-      badge: data.badge,
-      data: { url: data.url },
-      vibrate: [200, 100, 200],
-    })
+    Promise.all([
+      self.registration.showNotification(data.title, {
+        body: data.body,
+        icon: data.icon,
+        badge: data.badge,
+        data: { url: data.url },
+        vibrate: [200, 100, 200],
+      }),
+      bumpAppBadge(),
+      self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+        clients.forEach((c) => c.postMessage({ type: "PUSH_RECEIVED", title: data.title, body: data.body }));
+      }),
+    ])
   );
 });
 

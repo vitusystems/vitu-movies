@@ -79,47 +79,80 @@ export async function unsubscribeFromPush(): Promise<boolean> {
   }
 }
 
+async function fetchTotalMovies(): Promise<number> {
+  try {
+    const res = await fetch(`${basePath}/api/movies?limit=1`);
+    if (!res.ok) return 0;
+    const data = await res.json();
+    return data.total ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function syncBadge(forceUnread?: number): Promise<number> {
+  let unread = 0;
+  if (typeof forceUnread === "number") {
+    unread = Math.max(0, forceUnread);
+  } else {
+    const total = await fetchTotalMovies();
+    const lastSeen = parseInt(localStorage.getItem(LAST_SEEN_KEY) ?? "0", 10);
+    unread = Math.max(0, total - lastSeen);
+  }
+
+  if ("setAppBadge" in navigator) {
+    try {
+      unread > 0
+        ? await (navigator as any).setAppBadge(unread)
+        : await (navigator as any).clearAppBadge();
+    } catch {}
+  }
+
+  if ("serviceWorker" in navigator) {
+    const reg = await navigator.serviceWorker.ready.catch(() => null);
+    reg?.active?.postMessage({ type: "SET_BADGE", count: unread });
+  }
+  return unread;
+}
+
 export function useNewMoviesBadge() {
   useEffect(() => {
-    let sw: ServiceWorker | null = null;
+    syncBadge();
+    const interval = setInterval(() => { syncBadge(); }, 60 * 1000);
 
-    async function checkBadge() {
-      if (!("serviceWorker" in navigator)) return;
-      const reg = await navigator.serviceWorker.ready.catch(() => null);
-      if (!reg?.active) return;
-      sw = reg.active;
-
-      try {
-        const res = await fetch(`${basePath}/api/movies?limit=1`);
-        if (!res.ok) return;
-        const data = await res.json();
-        const total: number = data.total ?? 0;
-        const lastSeen = parseInt(localStorage.getItem(LAST_SEEN_KEY) ?? "0", 10);
-        const newCount = Math.max(0, total - lastSeen);
-
-        sw.postMessage({ type: "SET_BADGE", count: newCount });
-
-        if ("setAppBadge" in navigator) {
-          newCount > 0
-            ? (navigator as any).setAppBadge(newCount)
-            : (navigator as any).clearAppBadge();
-        }
-      } catch {}
+    const onPush = (event: MessageEvent) => {
+      if (event.data?.type === "PUSH_RECEIVED") {
+        syncBadge();
+      }
+    };
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("message", onPush);
     }
 
-    checkBadge();
-    const interval = setInterval(checkBadge, 5 * 60 * 1000);
-    return () => clearInterval(interval);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") syncBadge();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.removeEventListener("message", onPush);
+      }
+    };
   }, []);
 
   const markAllSeen = async () => {
-    try {
-      const res = await fetch(`${basePath}/api/movies?limit=1`);
-      if (!res.ok) return;
-      const data = await res.json();
-      localStorage.setItem(LAST_SEEN_KEY, String(data.total ?? 0));
-      if ("clearAppBadge" in navigator) (navigator as any).clearAppBadge();
-    } catch {}
+    const total = await fetchTotalMovies();
+    localStorage.setItem(LAST_SEEN_KEY, String(total));
+    if ("clearAppBadge" in navigator) {
+      try { await (navigator as any).clearAppBadge(); } catch {}
+    }
+    if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.ready.catch(() => null);
+      reg?.active?.postMessage({ type: "CLEAR_BADGE" });
+    }
   };
 
   return { markAllSeen };

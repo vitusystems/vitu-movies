@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useListMovies, useGetFeaturedMovies, useListGenres } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { MovieCard } from "@/components/movie-card";
+import { useNewMoviesBadge } from "@/components/install-banner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,6 +24,12 @@ function useVJs() {
 }
 
 export default function Home() {
+  const { markAllSeen } = useNewMoviesBadge();
+  useEffect(() => {
+    const t = setTimeout(() => { markAllSeen(); }, 2000);
+    return () => clearTimeout(t);
+  }, [markAllSeen]);
+
   const [selectedGenre, setSelectedGenre] = useState<string | undefined>();
   const [selectedVj, setSelectedVj] = useState<string | undefined>();
   const [searchInput, setSearchInput] = useState("");
