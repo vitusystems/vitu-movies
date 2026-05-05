@@ -24,40 +24,50 @@ async function getVapidPublicKey(): Promise<string | null> {
   }
 }
 
-function urlBase64ToUint8Array(base64String: string): Uint8Array {
+function urlBase64ToUint8Array(base64String: string): ArrayBuffer {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
   const raw = atob(base64);
-  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+  const buf = new ArrayBuffer(raw.length);
+  const view = new Uint8Array(buf);
+  for (let i = 0; i < raw.length; i++) view[i] = raw.charCodeAt(i);
+  return buf;
 }
 
-export async function subscribeToPush(): Promise<boolean> {
-  if (!("serviceWorker" in navigator) || !("PushManager" in window)) return false;
+export async function subscribeToPush(): Promise<{ ok: boolean; reason?: string }> {
+  if (!("serviceWorker" in navigator)) return { ok: false, reason: "Service workers not supported on this browser." };
+  if (!("PushManager" in window)) return { ok: false, reason: "Push notifications are not supported on this browser. On iPhone, install the app to your Home Screen first." };
+  if (!("Notification" in window)) return { ok: false, reason: "Notifications are not supported on this browser." };
+
   try {
     const permission = await Notification.requestPermission();
-    if (permission !== "granted") return false;
+    if (permission === "denied") {
+      return { ok: false, reason: "Notifications are blocked. Enable them in your browser/app settings and try again." };
+    }
+    if (permission !== "granted") return { ok: false, reason: "Notification permission was not granted." };
 
     const reg = await navigator.serviceWorker.ready;
     const vapidKey = await getVapidPublicKey();
-    if (!vapidKey) return false;
+    if (!vapidKey) return { ok: false, reason: "Could not load VAPID key from server." };
 
-    const existing = await reg.pushManager.getSubscription();
-    if (existing) await existing.unsubscribe();
+    let subscription = await reg.pushManager.getSubscription();
+    if (!subscription) {
+      subscription = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidKey),
+      });
+    }
 
-    const subscription = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(vapidKey),
-    });
-
-    await fetch(`${basePath}/api/push/subscribe`, {
+    const res = await fetch(`${basePath}/api/push/subscribe`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(subscription.toJSON()),
     });
+    if (!res.ok) return { ok: false, reason: `Server rejected subscription (${res.status}).` };
 
-    return true;
-  } catch {
-    return false;
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, reason: err?.message ?? "Failed to enable notifications." };
   }
 }
 
@@ -123,6 +133,10 @@ export function useNewMoviesBadge() {
     const onPush = (event: MessageEvent) => {
       if (event.data?.type === "PUSH_RECEIVED") {
         syncBadge();
+        try {
+          const pattern = event.data.vibrate ?? [300, 120, 300, 120, 500];
+          if ("vibrate" in navigator) navigator.vibrate(pattern);
+        } catch {}
       }
     };
     if ("serviceWorker" in navigator) {
@@ -184,10 +198,10 @@ export function PushNotificationPrompt() {
   }, []);
 
   const handleAllow = async () => {
-    const ok = await subscribeToPush();
-    setSubscribed(ok);
+    const result = await subscribeToPush();
+    setSubscribed(result.ok);
     setVisible(false);
-    localStorage.setItem(PUSH_DISMISSED_KEY, "1");
+    if (result.ok) localStorage.setItem(PUSH_DISMISSED_KEY, "1");
   };
 
   const handleDismiss = () => {
@@ -226,6 +240,8 @@ export function PushNotificationPrompt() {
 export function useInstallApp() {
   const [prompt, setPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isIos, setIsIos] = useState(false);
+  const [isAndroid, setIsAndroid] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
   const [isInstalled, setIsInstalled] = useState(false);
   const [iosInstructionsOpen, setIosInstructionsOpen] = useState(false);
 
@@ -238,8 +254,13 @@ export function useInstallApp() {
       return;
     }
 
-    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !(window as any).MSStream;
+    const ua = navigator.userAgent;
+    const ios = /iphone|ipad|ipod/i.test(ua) && !(window as any).MSStream;
+    const android = /android/i.test(ua);
+    const mobile = ios || android || /mobi|tablet/i.test(ua);
     if (ios) setIsIos(true);
+    if (android) setIsAndroid(true);
+    if (mobile) setIsMobile(true);
 
     const handler = (e: Event) => {
       e.preventDefault();
@@ -267,24 +288,27 @@ export function useInstallApp() {
   }, []);
 
   const promptInstall = async () => {
-    if (isIos) {
-      setIosInstructionsOpen(true);
+    if (prompt) {
+      await prompt.prompt();
+      const { outcome } = await prompt.userChoice;
+      if (outcome === "accepted") setIsInstalled(true);
+      setPrompt(null);
       return;
     }
-    if (!prompt) return;
-    await prompt.prompt();
-    const { outcome } = await prompt.userChoice;
-    if (outcome === "accepted") setIsInstalled(true);
-    setPrompt(null);
+    // Fallback: show platform-specific instructions modal
+    setIosInstructionsOpen(true);
   };
 
-  const canInstall = !isInstalled && (isIos || prompt !== null);
+  // Show the install button if not already installed AND either:
+  //  - we have a native install prompt (modern Chrome/Edge desktop & Android), OR
+  //  - the user is on a mobile device (so we can show manual instructions for iOS / older Android)
+  const canInstall = !isInstalled && (prompt !== null || isMobile);
 
-  return { canInstall, isInstalled, isIos, promptInstall, iosInstructionsOpen, setIosInstructionsOpen };
+  return { canInstall, isInstalled, isIos, isAndroid, isMobile, promptInstall, iosInstructionsOpen, setIosInstructionsOpen };
 }
 
 export function InstallAppButton() {
-  const { canInstall, isIos, promptInstall, iosInstructionsOpen, setIosInstructionsOpen } = useInstallApp();
+  const { canInstall, isIos, isAndroid, promptInstall, iosInstructionsOpen, setIosInstructionsOpen } = useInstallApp();
   if (!canInstall) return null;
 
   return (
@@ -313,18 +337,28 @@ export function InstallAppButton() {
                 </div>
                 <div>
                   <h3 className="font-semibold">Install Vitu Movies</h3>
-                  <p className="text-xs text-muted-foreground">{isIos ? "iPhone / iPad" : "Mobile"}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {isIos ? "iPhone / iPad" : isAndroid ? "Android" : "Mobile"}
+                  </p>
                 </div>
               </div>
               <button onClick={() => setIosInstructionsOpen(false)} className="text-muted-foreground hover:text-foreground">
                 <X size={18} />
               </button>
             </div>
-            <ol className="text-sm text-muted-foreground space-y-3 list-decimal list-inside">
-              <li>Tap the <strong className="text-foreground">Share</strong> button at the bottom of Safari.</li>
-              <li>Scroll down and tap <strong className="text-foreground">"Add to Home Screen"</strong>.</li>
-              <li>Tap <strong className="text-foreground">Add</strong> in the top right.</li>
-            </ol>
+            {isIos ? (
+              <ol className="text-sm text-muted-foreground space-y-3 list-decimal list-inside">
+                <li>Tap the <strong className="text-foreground">Share</strong> button at the bottom of Safari.</li>
+                <li>Scroll down and tap <strong className="text-foreground">"Add to Home Screen"</strong>.</li>
+                <li>Tap <strong className="text-foreground">Add</strong> in the top right.</li>
+              </ol>
+            ) : (
+              <ol className="text-sm text-muted-foreground space-y-3 list-decimal list-inside">
+                <li>Open the browser menu (the <strong className="text-foreground">⋮</strong> three dots, top right).</li>
+                <li>Tap <strong className="text-foreground">"Install app"</strong> or <strong className="text-foreground">"Add to Home screen"</strong>.</li>
+                <li>Tap <strong className="text-foreground">Install</strong> to confirm.</li>
+              </ol>
+            )}
             <Button onClick={() => setIosInstructionsOpen(false)} className="w-full mt-5">
               Got it
             </Button>

@@ -34,6 +34,8 @@ router.get("/", async (req, res) => {
       or(
         ilike(moviesTable.title, `%${search}%`),
         ilike(moviesTable.actors, `%${search}%`),
+        ilike(moviesTable.vj, `%${search}%`),
+        ilike(moviesTable.description, `%${search}%`),
         sql`${moviesTable.year}::text ilike ${"%" + search + "%"}`
       )!
     );

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useUser, Show } from "@clerk/react";
+import { useUser, useAuth, Show } from "@clerk/react";
 import { Redirect } from "wouter";
 import { Layout } from "@/components/layout";
 import { Button } from "@/components/ui/button";
@@ -10,8 +10,11 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { Crown, Camera, Save, Mail, Loader2 } from "lucide-react";
+import { Crown, Camera, Save, Mail, Loader2, Phone, Bell, BellOff, CheckCircle2 } from "lucide-react";
 import { motion } from "framer-motion";
+import { subscribeToPush, unsubscribeFromPush } from "@/components/install-banner";
+
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 export default function Profile() {
   return (
@@ -26,21 +29,89 @@ export default function Profile() {
   );
 }
 
+interface ServerUser {
+  id: number;
+  name: string;
+  email?: string | null;
+  phone?: string | null;
+  avatarUrl?: string | null;
+  isSubscribed: boolean;
+  subscriptionPlan: string | null;
+  subscriptionExpiresAt: string | null;
+}
+
+const PLAN_LABELS: Record<string, string> = {
+  "4hours": "4 Hours Pass",
+  "1day": "1 Day Pass",
+  "3days": "3 Days Pass",
+  "1week": "1 Week Pass",
+  "3weeks": "3 Weeks Pass",
+  "1month": "1 Month Pass",
+  "1year": "1 Year Pass",
+  lifetime: "Lifetime Access",
+};
+
+function formatRemaining(expiresAt: string | null, plan: string | null): string {
+  if (plan === "lifetime") return "Never expires";
+  if (!expiresAt) return "—";
+  const now = Date.now();
+  const exp = new Date(expiresAt).getTime();
+  const ms = exp - now;
+  if (ms <= 0) return "Expired";
+  const days = Math.floor(ms / (1000 * 60 * 60 * 24));
+  const hours = Math.floor((ms % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+  const mins = Math.floor((ms % (1000 * 60 * 60)) / (1000 * 60));
+  if (days > 0) return `${days}d ${hours}h remaining`;
+  if (hours > 0) return `${hours}h ${mins}m remaining`;
+  return `${mins}m remaining`;
+}
+
 function ProfileContent() {
   const { user, isLoaded } = useUser();
+  const { getToken } = useAuth();
   const { toast } = useToast();
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [phone, setPhone] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [serverUser, setServerUser] = useState<ServerUser | null>(null);
+  const [pushPermission, setPushPermission] = useState<NotificationPermission>("default");
+  const [pushBusy, setPushBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Load profile data from server (single source of truth for first/last/phone)
   useEffect(() => {
-    if (user) {
-      setFirstName(user.firstName ?? "");
-      setLastName(user.lastName ?? "");
-    }
-  }, [user]);
+    if (!isLoaded || !user) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await getToken();
+        if (!token) return;
+        const res = await fetch(`${basePath}/api/users/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) return;
+        const data: ServerUser = await res.json();
+        if (cancelled) return;
+        setServerUser(data);
+
+        // Split server-stored full name into first/last
+        const fullName = (data.name ?? "").trim();
+        const parts = fullName.split(/\s+/);
+        const fName = (user.firstName ?? "").trim() || parts[0] || "";
+        const lName = (user.lastName ?? "").trim() || (parts.length > 1 ? parts.slice(1).join(" ") : "");
+        setFirstName(fName);
+        setLastName(lName);
+        setPhone(data.phone ?? "");
+      } catch {}
+    })();
+    return () => { cancelled = true; };
+  }, [isLoaded, user, getToken]);
+
+  useEffect(() => {
+    if ("Notification" in window) setPushPermission(Notification.permission);
+  }, []);
 
   const handleAvatarClick = () => fileInputRef.current?.click();
 
@@ -50,7 +121,7 @@ function ProfileContent() {
     setIsUploadingAvatar(true);
     try {
       await user.setProfileImage({ file });
-      toast({ title: "Profile picture updated!" });
+      toast({ title: "Profile picture updated" });
     } catch (err: any) {
       const msg = err?.errors?.[0]?.message ?? err?.message ?? "Upload failed";
       toast({ title: msg, variant: "destructive" });
@@ -64,19 +135,70 @@ function ProfileContent() {
     if (!user) return;
     setIsSaving(true);
     try {
-      await user.update({
-        firstName: firstName.trim() || undefined,
-        lastName: lastName.trim() || undefined,
+      // Save first/last/phone to OUR backend (Clerk's first/last update can fail
+      // if those fields are disabled in the Clerk dashboard).
+      const token = await getToken();
+      if (!token) throw new Error("Not authenticated");
+
+      const fullName = `${firstName.trim()} ${lastName.trim()}`.trim() || "Vitu User";
+      const res = await fetch(`${basePath}/api/users/me`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          name: fullName,
+          phone: phone.trim() || null,
+        }),
       });
+      if (!res.ok) throw new Error("Failed to save profile");
+      const updated: ServerUser = await res.json();
+      setServerUser(updated);
+
+      // Also try Clerk update (best-effort, ignore if disabled in dashboard)
+      try {
+        await user.update({
+          firstName: firstName.trim() || undefined,
+          lastName: lastName.trim() || undefined,
+        });
+      } catch {
+        // Silently ignore — name is already saved on our backend
+      }
+
       toast({ title: "Profile updated successfully" });
     } catch (err: any) {
-      const msg = err?.errors?.[0]?.longMessage
-        ?? err?.errors?.[0]?.message
-        ?? err?.message
-        ?? "Failed to update profile";
-      toast({ title: msg, variant: "destructive" });
+      toast({
+        title: err?.message ?? "Failed to update profile",
+        variant: "destructive",
+      });
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleEnablePush = async () => {
+    setPushBusy(true);
+    try {
+      const result = await subscribeToPush();
+      if (result.ok) {
+        setPushPermission("granted");
+        toast({ title: "Notifications enabled — you'll be notified when new movies drop" });
+      } else {
+        toast({ title: result.reason ?? "Could not enable notifications", variant: "destructive" });
+      }
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleDisablePush = async () => {
+    setPushBusy(true);
+    try {
+      await unsubscribeFromPush();
+      toast({ title: "Notifications disabled on this device" });
+    } finally {
+      setPushBusy(false);
     }
   };
 
@@ -91,11 +213,23 @@ function ProfileContent() {
     );
   }
 
-  const displayName = user?.firstName
-    ? `${user.firstName} ${user.lastName ?? ""}`.trim()
-    : user?.emailAddresses?.[0]?.emailAddress?.split("@")[0] ?? "Vitu User";
+  const displayName = (firstName || lastName)
+    ? `${firstName} ${lastName}`.trim()
+    : (serverUser?.name && serverUser.name !== "Vitu User" ? serverUser.name : null)
+      ?? user?.emailAddresses?.[0]?.emailAddress?.split("@")[0]
+      ?? "Vitu User";
   const initials = (displayName.charAt(0) ?? "V").toUpperCase();
   const email = user?.emailAddresses?.[0]?.emailAddress ?? "";
+
+  // Subscription status
+  const now = Date.now();
+  const expiresAt = serverUser?.subscriptionExpiresAt ?? null;
+  const planKey = serverUser?.subscriptionPlan ?? null;
+  const isLifetime = planKey === "lifetime";
+  const isExpired = expiresAt ? new Date(expiresAt).getTime() < now : false;
+  const isActiveSub = !!serverUser?.isSubscribed && (isLifetime || !isExpired);
+  const planLabel = planKey ? (PLAN_LABELS[planKey] ?? planKey) : null;
+  const remaining = formatRemaining(expiresAt, planKey);
 
   return (
     <Layout>
@@ -114,10 +248,10 @@ function ProfileContent() {
           <Card className="border-border/50 bg-card">
             <CardHeader>
               <CardTitle>Account Info</CardTitle>
-              <CardDescription>Update your name and profile picture</CardDescription>
+              <CardDescription>Update your name, phone and profile picture</CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
-              {/* Avatar with file upload */}
+              {/* Avatar */}
               <div className="flex items-center gap-5">
                 <div className="relative">
                   <Avatar className="h-20 w-20 border-2 border-primary/30 shadow-[0_0_20px_rgba(74,222,128,0.15)]">
@@ -139,10 +273,10 @@ function ProfileContent() {
                   </button>
                   <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
                 </div>
-                <div className="flex-1">
-                  <p className="font-semibold text-lg">{displayName}</p>
-                  <p className="text-sm text-muted-foreground flex items-center gap-1">
-                    <Mail size={12} /> {email}
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold text-lg truncate">{displayName}</p>
+                  <p className="text-sm text-muted-foreground flex items-center gap-1 truncate">
+                    <Mail size={12} className="shrink-0" /> {email}
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">
                     {isUploadingAvatar ? "Uploading photo..." : "Click the camera icon to change your photo"}
@@ -150,7 +284,7 @@ function ProfileContent() {
                 </div>
               </div>
 
-              {/* Name Fields */}
+              {/* Name + phone fields */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="firstName">First Name</Label>
@@ -174,6 +308,24 @@ function ProfileContent() {
                 </div>
               </div>
 
+              <div className="space-y-2">
+                <Label htmlFor="phone" className="flex items-center gap-1.5">
+                  <Phone size={12} /> Phone Number
+                </Label>
+                <Input
+                  id="phone"
+                  type="tel"
+                  inputMode="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="bg-background"
+                  placeholder="+256 7XX XXX XXX"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Used for subscription support and payment confirmations.
+                </p>
+              </div>
+
               <Button onClick={handleSaveProfile} disabled={isSaving} className="w-full sm:w-auto gap-2">
                 {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
                 {isSaving ? "Saving..." : "Save Changes"}
@@ -189,18 +341,18 @@ function ProfileContent() {
             </CardHeader>
             <CardContent>
               <div className="flex items-center justify-between py-2 px-3 rounded-lg bg-background border border-border/50">
-                <div className="flex items-center gap-3">
-                  <Mail size={16} className="text-muted-foreground" />
-                  <span className="text-sm font-medium">{email}</span>
+                <div className="flex items-center gap-3 min-w-0">
+                  <Mail size={16} className="text-muted-foreground shrink-0" />
+                  <span className="text-sm font-medium truncate">{email}</span>
                 </div>
                 {user?.emailAddresses?.[0]?.verification?.status === "verified" && (
-                  <Badge className="bg-primary/20 text-primary border-none text-xs">Verified</Badge>
+                  <Badge className="bg-primary/20 text-primary border-none text-xs shrink-0 ml-2">Verified</Badge>
                 )}
               </div>
             </CardContent>
           </Card>
 
-          {/* Subscription */}
+          {/* Subscription card — live status */}
           <Card className="border-primary/20 bg-card relative overflow-hidden">
             <div className="absolute inset-0 bg-primary/5 pointer-events-none" />
             <div className="absolute -top-16 -right-16 w-48 h-48 bg-primary/10 blur-[60px] rounded-full pointer-events-none" />
@@ -212,14 +364,115 @@ function ProfileContent() {
               <CardDescription>Your current plan and access level</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-semibold text-muted-foreground">Free Tier</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">Watch free movies in the library</p>
+              {isActiveSub ? (
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <p className="font-bold text-lg text-primary">{planLabel ?? "Premium"}</p>
+                        <Badge className="bg-primary/20 text-primary border-none text-xs gap-1">
+                          <CheckCircle2 size={10} /> Active
+                        </Badge>
+                      </div>
+                      <p className="text-sm text-muted-foreground mt-1">
+                        {isLifetime
+                          ? "You have lifetime access to all premium movies."
+                          : "Full access to all premium movies."}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 pt-2">
+                    <div className="rounded-lg bg-background/50 border border-border/40 p-3">
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Plan</p>
+                      <p className="text-sm font-semibold mt-1">{planLabel ?? "Premium"}</p>
+                    </div>
+                    <div className="rounded-lg bg-background/50 border border-border/40 p-3">
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                        {isLifetime ? "Status" : "Expires"}
+                      </p>
+                      <p className="text-sm font-semibold mt-1">
+                        {isLifetime ? "Forever" : remaining}
+                      </p>
+                    </div>
+                  </div>
+                  {!isLifetime && expiresAt && (
+                    <p className="text-xs text-muted-foreground">
+                      Renews/expires on {new Date(expiresAt).toLocaleString()}
+                    </p>
+                  )}
+                  <a href="/subscribe" className="inline-block">
+                    <Button size="sm" variant="outline" className="border-primary/40 text-primary hover:bg-primary/10">
+                      Extend or Change Plan
+                    </Button>
+                  </a>
                 </div>
-                <a href="/subscribe">
-                  <Button size="sm" className="shadow-[0_0_12px_rgba(74,222,128,0.2)]">Upgrade</Button>
-                </a>
+              ) : (
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="font-semibold text-muted-foreground">
+                      {isExpired ? "Subscription Expired" : "Free Tier"}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {isExpired
+                        ? "Your premium plan has expired. Renew to keep watching."
+                        : "Watch free movies in the library — upgrade for premium."}
+                    </p>
+                  </div>
+                  <a href="/subscribe">
+                    <Button size="sm" className="shadow-[0_0_12px_rgba(74,222,128,0.2)]">
+                      {isExpired ? "Renew" : "Upgrade"}
+                    </Button>
+                  </a>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Push notifications toggle */}
+          <Card className="border-border/50 bg-card">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Bell size={18} className="text-primary" />
+                Notifications
+              </CardTitle>
+              <CardDescription>Get alerted when new movies are added</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-medium text-sm">
+                    {pushPermission === "granted" ? "Notifications enabled" : pushPermission === "denied" ? "Notifications blocked" : "Notifications disabled"}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {pushPermission === "granted"
+                      ? "You'll receive a vibration + alert when new movies are uploaded."
+                      : pushPermission === "denied"
+                        ? "Unblock notifications in your browser settings to receive alerts."
+                        : "Allow notifications to be alerted when new movies drop."}
+                  </p>
+                </div>
+                {pushPermission === "granted" ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="border-border/50 gap-1.5 shrink-0"
+                    onClick={handleDisablePush}
+                    disabled={pushBusy}
+                  >
+                    {pushBusy ? <Loader2 size={14} className="animate-spin" /> : <BellOff size={14} />}
+                    Disable
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    className="gap-1.5 shrink-0 shadow-[0_0_12px_rgba(74,222,128,0.2)]"
+                    onClick={handleEnablePush}
+                    disabled={pushBusy || pushPermission === "denied"}
+                  >
+                    {pushBusy ? <Loader2 size={14} className="animate-spin" /> : <Bell size={14} />}
+                    Enable
+                  </Button>
+                )}
               </div>
             </CardContent>
           </Card>

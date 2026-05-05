@@ -78,10 +78,16 @@ self.addEventListener("message", (event) => {
 });
 
 self.addEventListener("push", (event) => {
-  let data = { title: "Vitu Movies", body: "", url: "/", icon: "/icon-192.svg", badge: "/icon-192.svg" };
+  let data = { title: "Vitu Movies", body: "", url: "/", icon: "/icon-192.svg", badge: "/icon-192.svg", tag: "vitu-movie" };
   try {
-    if (event.data) data = { ...data, ...event.data.json() };
-  } catch {}
+    if (event.data) {
+      data = { ...data, ...event.data.json() };
+    }
+  } catch {
+    try { if (event.data) data.body = event.data.text(); } catch {}
+  }
+
+  const VIBRATE_PATTERN = [300, 120, 300, 120, 500, 120, 300];
 
   event.waitUntil(
     Promise.all([
@@ -90,11 +96,20 @@ self.addEventListener("push", (event) => {
         icon: data.icon,
         badge: data.badge,
         data: { url: data.url },
-        vibrate: [200, 100, 200],
+        vibrate: VIBRATE_PATTERN,
+        tag: data.tag,
+        renotify: true,
+        requireInteraction: false,
       }),
       bumpAppBadge(),
       self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
-        clients.forEach((c) => c.postMessage({ type: "PUSH_RECEIVED", title: data.title, body: data.body }));
+        clients.forEach((c) => c.postMessage({
+          type: "PUSH_RECEIVED",
+          title: data.title,
+          body: data.body,
+          url: data.url,
+          vibrate: VIBRATE_PATTERN,
+        }));
       }),
     ])
   );

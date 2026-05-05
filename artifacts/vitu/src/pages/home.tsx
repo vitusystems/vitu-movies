@@ -3,6 +3,9 @@ import { useListMovies, useGetFeaturedMovies, useListGenres } from "@workspace/a
 import { Layout } from "@/components/layout";
 import { MovieCard } from "@/components/movie-card";
 import { useNewMoviesBadge } from "@/components/install-banner";
+// VJ filter buttons removed — VJ search is via the search input
+
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,17 +15,6 @@ import { motion, AnimatePresence } from "framer-motion";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
-function useVJs() {
-  const [vjs, setVjs] = useState<string[]>([]);
-  useEffect(() => {
-    fetch(`${basePath}/api/movies/vjs-list`)
-      .then((r) => r.json())
-      .then((data) => setVjs(Array.isArray(data) ? data : []))
-      .catch(() => {});
-  }, []);
-  return vjs;
-}
-
 export default function Home() {
   const { markAllSeen } = useNewMoviesBadge();
   useEffect(() => {
@@ -31,7 +23,6 @@ export default function Home() {
   }, [markAllSeen]);
 
   const [selectedGenre, setSelectedGenre] = useState<string | undefined>();
-  const [selectedVj, setSelectedVj] = useState<string | undefined>();
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -43,13 +34,11 @@ export default function Home() {
 
   const { data: featuredMovies, isLoading: isLoadingFeatured } = useGetFeaturedMovies();
   const { data: genres } = useListGenres();
-  const vjs = useVJs();
   const { data: moviesData, isLoading: isLoadingMovies } = useListMovies({
     genre: selectedGenre,
     search: debouncedSearch || undefined,
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
-    ...(selectedVj ? { vj: selectedVj } as any : {}),
   });
 
   const total = moviesData?.total ?? 0;
@@ -58,7 +47,7 @@ export default function Home() {
   // Reset to page 1 whenever a filter or search changes
   useEffect(() => {
     setPage(1);
-  }, [selectedGenre, selectedVj, debouncedSearch]);
+  }, [selectedGenre, debouncedSearch]);
 
   // Debounce search
   useEffect(() => {
@@ -94,7 +83,7 @@ export default function Home() {
     }, 5000);
   };
 
-  const hasActiveFilter = !!debouncedSearch || !!selectedGenre || !!selectedVj;
+  const hasActiveFilter = !!debouncedSearch || !!selectedGenre;
 
   return (
     <Layout>
@@ -237,12 +226,12 @@ export default function Home() {
             </div>
 
             {/* Genre Filter */}
-            <div className="flex overflow-x-auto pb-1 -mx-4 px-4 md:mx-0 md:px-0 hide-scrollbar gap-2 flex-wrap">
+            <div className="flex overflow-x-auto overflow-y-hidden pb-2 -mx-4 px-4 md:mx-0 md:px-0 hide-scrollbar gap-2 whitespace-nowrap">
               <Button
-                variant={selectedGenre === undefined && !selectedVj ? "default" : "outline"}
-                onClick={() => { setSelectedGenre(undefined); setSelectedVj(undefined); }}
+                variant={selectedGenre === undefined ? "default" : "outline"}
+                onClick={() => { setSelectedGenre(undefined); }}
                 size="sm"
-                className={!selectedGenre && !selectedVj ? "shadow-[0_0_10px_rgba(74,222,128,0.2)]" : "border-border/50 text-muted-foreground hover:text-white"}
+                className={`flex-shrink-0 ${!selectedGenre ? "shadow-[0_0_10px_rgba(74,222,128,0.2)]" : "border-border/50 text-muted-foreground hover:text-white"}`}
               >
                 All
               </Button>
@@ -250,37 +239,18 @@ export default function Home() {
                 <Button
                   key={genre}
                   variant={selectedGenre === genre ? "default" : "outline"}
-                  onClick={() => { setSelectedGenre(genre); setSelectedVj(undefined); }}
+                  onClick={() => { setSelectedGenre(genre); }}
                   size="sm"
-                  className={selectedGenre === genre ? "shadow-[0_0_10px_rgba(74,222,128,0.2)]" : "border-border/50 text-muted-foreground hover:text-white"}
+                  className={`flex-shrink-0 ${selectedGenre === genre ? "shadow-[0_0_10px_rgba(74,222,128,0.2)]" : "border-border/50 text-muted-foreground hover:text-white"}`}
                 >
                   {genre}
                 </Button>
               ))}
-
-              {/* VJ Filter */}
-              {vjs.length > 0 && (
-                <>
-                  <div className="w-px h-6 bg-border/40 self-center mx-1" />
-                  <span className="text-xs text-muted-foreground self-center font-medium">VJ:</span>
-                  {vjs.map((vj) => (
-                    <Button
-                      key={vj}
-                      variant={selectedVj === vj ? "default" : "outline"}
-                      onClick={() => { setSelectedVj(vj === selectedVj ? undefined : vj); setSelectedGenre(undefined); }}
-                      size="sm"
-                      className={selectedVj === vj ? "shadow-[0_0_10px_rgba(74,222,128,0.2)]" : "border-border/50 text-muted-foreground hover:text-white"}
-                    >
-                      {vj}
-                    </Button>
-                  ))}
-                </>
-              )}
             </div>
 
             {hasActiveFilter && (
               <button
-                onClick={() => { setSelectedGenre(undefined); setSelectedVj(undefined); setSearchInput(""); }}
+                onClick={() => { setSelectedGenre(undefined); setSearchInput(""); }}
                 className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1 self-start"
               >
                 <X size={12} /> Clear filters
@@ -342,7 +312,7 @@ export default function Home() {
               <p className="text-muted-foreground text-lg">No movies found.</p>
               {hasActiveFilter && (
                 <button
-                  onClick={() => { setSelectedGenre(undefined); setSelectedVj(undefined); setSearchInput(""); }}
+                  onClick={() => { setSelectedGenre(undefined); setSearchInput(""); }}
                   className="mt-3 text-sm text-primary hover:underline"
                 >
                   Clear filters
