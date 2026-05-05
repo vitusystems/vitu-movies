@@ -6,3 +6,4 @@ export * from "./announcements";
 export * from "./push_subscriptions";
 export * from "./comments";
 export * from "./likes";
+export * from "./site_settings";

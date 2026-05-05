@@ -1,0 +1,26 @@
+import { useQuery } from "@tanstack/react-query";
+
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+export type SiteSettings = {
+  terms_content: string;
+  privacy_content: string;
+  refund_content: string;
+  twitter_url: string;
+  whatsapp_url: string;
+  tiktok_url: string;
+  facebook_url: string;
+  instagram_url: string;
+};
+
+export function useSiteSettings() {
+  return useQuery<SiteSettings>({
+    queryKey: ["site-settings"],
+    queryFn: async () => {
+      const res = await fetch(`${basePath}/api/settings`);
+      if (!res.ok) throw new Error("Failed to fetch settings");
+      return res.json();
+    },
+    staleTime: 60_000,
+  });
+}

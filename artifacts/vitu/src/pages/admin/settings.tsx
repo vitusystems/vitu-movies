@@ -1,0 +1,177 @@
+import { useEffect, useState } from "react";
+import { AdminLayout } from "@/components/admin-layout";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Card } from "@/components/ui/card";
+import { useToast } from "@/hooks/use-toast";
+import { Loader2, Save, FileText, Share2 } from "lucide-react";
+
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+const ADMIN_TOKEN_KEY = "vitu_admin_token";
+
+type Settings = {
+  terms_content: string;
+  privacy_content: string;
+  refund_content: string;
+  twitter_url: string;
+  whatsapp_url: string;
+  tiktok_url: string;
+  facebook_url: string;
+  instagram_url: string;
+};
+
+const EMPTY: Settings = {
+  terms_content: "",
+  privacy_content: "",
+  refund_content: "",
+  twitter_url: "",
+  whatsapp_url: "",
+  tiktok_url: "",
+  facebook_url: "",
+  instagram_url: "",
+};
+
+export default function AdminSettings() {
+  const { toast } = useToast();
+  const [settings, setSettings] = useState<Settings>(EMPTY);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    fetch(`${basePath}/api/settings`)
+      .then((r) => r.json())
+      .then((data) => {
+        setSettings({ ...EMPTY, ...data });
+        setLoading(false);
+      })
+      .catch(() => setLoading(false));
+  }, []);
+
+  const update = (key: keyof Settings, value: string) =>
+    setSettings((s) => ({ ...s, [key]: value }));
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const token = localStorage.getItem(ADMIN_TOKEN_KEY);
+      const res = await fetch(`${basePath}/api/settings`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-token": token || "",
+        },
+        body: JSON.stringify(settings),
+      });
+      if (!res.ok) throw new Error("Failed");
+      toast({ title: "Saved", description: "Site settings updated successfully." });
+    } catch {
+      toast({ title: "Error", description: "Failed to save settings.", variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <AdminLayout>
+        <div className="flex items-center justify-center py-20">
+          <Loader2 className="animate-spin text-primary" size={32} />
+        </div>
+      </AdminLayout>
+    );
+  }
+
+  return (
+    <AdminLayout>
+      <div className="p-6 md:p-8 max-w-4xl space-y-8">
+        <div>
+          <h1 className="text-3xl font-bold mb-2">Site Settings</h1>
+          <p className="text-muted-foreground text-sm">
+            Edit the legal pages and social media links shown to your users. Markdown supported (use # for headings, - for bullets).
+          </p>
+        </div>
+
+        <Card className="p-6 space-y-6">
+          <div className="flex items-center gap-2 mb-2">
+            <Share2 size={18} className="text-primary" />
+            <h2 className="text-xl font-semibold">Social Media Links</h2>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <Label htmlFor="twitter">Twitter / X URL</Label>
+              <Input id="twitter" value={settings.twitter_url} onChange={(e) => update("twitter_url", e.target.value)} placeholder="https://twitter.com/yourhandle" />
+            </div>
+            <div>
+              <Label htmlFor="whatsapp">WhatsApp URL</Label>
+              <Input id="whatsapp" value={settings.whatsapp_url} onChange={(e) => update("whatsapp_url", e.target.value)} placeholder="https://wa.me/256700000000" />
+            </div>
+            <div>
+              <Label htmlFor="tiktok">TikTok URL</Label>
+              <Input id="tiktok" value={settings.tiktok_url} onChange={(e) => update("tiktok_url", e.target.value)} placeholder="https://tiktok.com/@yourhandle" />
+            </div>
+            <div>
+              <Label htmlFor="facebook">Facebook URL (optional)</Label>
+              <Input id="facebook" value={settings.facebook_url} onChange={(e) => update("facebook_url", e.target.value)} placeholder="https://facebook.com/yourpage" />
+            </div>
+            <div className="md:col-span-2">
+              <Label htmlFor="instagram">Instagram URL (optional)</Label>
+              <Input id="instagram" value={settings.instagram_url} onChange={(e) => update("instagram_url", e.target.value)} placeholder="https://instagram.com/yourhandle" />
+            </div>
+          </div>
+        </Card>
+
+        <Card className="p-6 space-y-4">
+          <div className="flex items-center gap-2 mb-2">
+            <FileText size={18} className="text-primary" />
+            <h2 className="text-xl font-semibold">Terms & Conditions</h2>
+          </div>
+          <Textarea
+            value={settings.terms_content}
+            onChange={(e) => update("terms_content", e.target.value)}
+            rows={12}
+            className="font-mono text-sm"
+            placeholder="# Terms & Conditions&#10;&#10;Your terms here..."
+          />
+        </Card>
+
+        <Card className="p-6 space-y-4">
+          <div className="flex items-center gap-2 mb-2">
+            <FileText size={18} className="text-primary" />
+            <h2 className="text-xl font-semibold">Privacy Policy</h2>
+          </div>
+          <Textarea
+            value={settings.privacy_content}
+            onChange={(e) => update("privacy_content", e.target.value)}
+            rows={12}
+            className="font-mono text-sm"
+            placeholder="# Privacy Policy&#10;&#10;Your privacy policy here..."
+          />
+        </Card>
+
+        <Card className="p-6 space-y-4">
+          <div className="flex items-center gap-2 mb-2">
+            <FileText size={18} className="text-primary" />
+            <h2 className="text-xl font-semibold">Refund Policy</h2>
+          </div>
+          <Textarea
+            value={settings.refund_content}
+            onChange={(e) => update("refund_content", e.target.value)}
+            rows={12}
+            className="font-mono text-sm"
+            placeholder="# Refund Policy&#10;&#10;Your refund policy here..."
+          />
+        </Card>
+
+        <div className="sticky bottom-4 z-10">
+          <Button onClick={save} disabled={saving} size="lg" className="w-full md:w-auto shadow-lg">
+            {saving ? <Loader2 className="animate-spin mr-2" size={16} /> : <Save className="mr-2" size={16} />}
+            Save All Changes
+          </Button>
+        </div>
+      </div>
+    </AdminLayout>
+  );
+}

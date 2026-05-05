@@ -20,6 +20,8 @@ import AdminSubscriptions from "@/pages/admin/subscriptions";
 import AdminUsers from "@/pages/admin/users";
 import AdminPayments from "@/pages/admin/payments";
 import AdminAnnouncements from "@/pages/admin/announcements";
+import AdminSettings from "@/pages/admin/settings";
+import LegalPage from "@/pages/legal";
 
 const queryClient = new QueryClient();
 
@@ -173,6 +175,9 @@ function Router() {
       <Route path="/movie/:id" component={MovieDetail} />
       <Route path="/subscribe" component={Subscribe} />
       <Route path="/profile" component={Profile} />
+      <Route path="/terms">{() => <LegalPage which="terms" />}</Route>
+      <Route path="/privacy">{() => <LegalPage which="privacy" />}</Route>
+      <Route path="/refund">{() => <LegalPage which="refund" />}</Route>
 
       <Route path="/admin" component={AdminLogin} />
       <Route path="/admin/dashboard" component={AdminDashboard} />
@@ -181,6 +186,7 @@ function Router() {
       <Route path="/admin/users" component={AdminUsers} />
       <Route path="/admin/payments" component={AdminPayments} />
       <Route path="/admin/announcements" component={AdminAnnouncements} />
+      <Route path="/admin/settings" component={AdminSettings} />
 
       <Route component={NotFound} />
     </Switch>

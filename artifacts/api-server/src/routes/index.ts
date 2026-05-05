@@ -9,6 +9,7 @@ import announcementsRouter from "./announcements";
 import pushRouter from "./push";
 import commentsRouter from "./comments";
 import likesRouter from "./likes";
+import settingsRouter from "./settings";
 
 const router: IRouter = Router();
 
@@ -22,5 +23,6 @@ router.use("/announcements", announcementsRouter);
 router.use("/push", pushRouter);
 router.use("/comments", commentsRouter);
 router.use("/likes", likesRouter);
+router.use("/settings", settingsRouter);
 
 export default router;

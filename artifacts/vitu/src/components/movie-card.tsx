@@ -31,6 +31,17 @@ export function MovieCard({ movie, index }: { movie: Movie, index: number }) {
           FREE
         </Badge>
       )}
+
+      {(() => {
+        if (!movie.createdAt) return null;
+        const age = Date.now() - new Date(movie.createdAt).getTime();
+        if (age < 0 || age >= 2 * 24 * 60 * 60 * 1000) return null;
+        return (
+          <Badge className="absolute top-3 left-3 z-20 bg-red-500 text-white border-none font-bold animate-pulse">
+            NEW
+          </Badge>
+        );
+      })()}
       
       <div className="absolute bottom-0 left-0 w-full p-4 z-20">
         <div className="transform translate-y-4 group-hover:translate-y-0 transition-transform duration-300">

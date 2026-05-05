@@ -1,7 +1,7 @@
 import { ReactNode, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
-import { LayoutDashboard, Film, Users, CreditCard, LogOut, Shield, Receipt, Megaphone } from "lucide-react";
+import { LayoutDashboard, Film, Users, CreditCard, LogOut, Shield, Receipt, Megaphone, Settings } from "lucide-react";
 
 const ADMIN_TOKEN_KEY = "vitu_admin_token";
 
@@ -29,6 +29,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
     { href: "/admin/users", label: "Users", icon: Users },
     { href: "/admin/payments", label: "Payments", icon: Receipt },
     { href: "/admin/announcements", label: "Announcements", icon: Megaphone },
+    { href: "/admin/settings", label: "Site Settings", icon: Settings },
   ];
 
   return (

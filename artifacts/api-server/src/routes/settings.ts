@@ -1,0 +1,88 @@
+import { Router } from "express";
+import { db } from "@workspace/db";
+import { siteSettingsTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
+import { logger } from "../lib/logger";
+
+const router = Router();
+
+const ADMIN_TOKEN = "vitu-admin-token-2024-secure";
+
+const ALLOWED_KEYS = [
+  "terms_content",
+  "privacy_content",
+  "refund_content",
+  "twitter_url",
+  "whatsapp_url",
+  "tiktok_url",
+  "facebook_url",
+  "instagram_url",
+] as const;
+
+type AllowedKey = (typeof ALLOWED_KEYS)[number];
+
+const DEFAULTS: Record<AllowedKey, string> = {
+  terms_content:
+    "# Terms & Conditions\n\nWelcome to Vitu Movies. By using our service you agree to these terms. Content is for personal viewing only and may not be redistributed.",
+  privacy_content:
+    "# Privacy Policy\n\nWe collect only the information needed to operate the service. We do not sell your personal data. Contact us for any privacy questions.",
+  refund_content:
+    "# Refund Policy\n\nSubscriptions are non-refundable once activated. If your payment was charged in error, contact support within 24 hours.",
+  twitter_url: "https://twitter.com/vitumovies",
+  whatsapp_url: "https://wa.me/256700000000",
+  tiktok_url: "https://tiktok.com/@vitumovies",
+  facebook_url: "",
+  instagram_url: "",
+};
+
+router.get("/", async (_req, res) => {
+  try {
+    const rows = await db.select().from(siteSettingsTable);
+    const map: Record<string, string> = { ...DEFAULTS };
+    for (const r of rows) {
+      map[r.key] = r.value;
+    }
+    return res.json(map);
+  } catch (err) {
+    logger.error({ err }, "Failed to fetch settings");
+    return res.status(500).json({ error: "Failed to fetch settings" });
+  }
+});
+
+router.put("/", async (req, res) => {
+  const adminToken = req.headers["x-admin-token"];
+  if (adminToken !== ADMIN_TOKEN) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const updates = req.body as Record<string, string>;
+  if (!updates || typeof updates !== "object") {
+    return res.status(400).json({ error: "Invalid body" });
+  }
+
+  try {
+    for (const [key, value] of Object.entries(updates)) {
+      if (!ALLOWED_KEYS.includes(key as AllowedKey)) continue;
+      if (typeof value !== "string") continue;
+      await db
+        .insert(siteSettingsTable)
+        .values({ key, value })
+        .onConflictDoUpdate({
+          target: siteSettingsTable.key,
+          set: { value, updatedAt: new Date() },
+        });
+    }
+
+    const rows = await db.select().from(siteSettingsTable);
+    const map: Record<string, string> = { ...DEFAULTS };
+    for (const r of rows) {
+      map[r.key] = r.value;
+    }
+    return res.json(map);
+  } catch (err) {
+    logger.error({ err }, "Failed to update settings");
+    return res.status(500).json({ error: "Failed to update settings" });
+  }
+});
+
+export default router;

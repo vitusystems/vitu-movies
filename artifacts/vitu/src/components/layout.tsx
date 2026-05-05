@@ -11,8 +11,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { User, LogOut, Film, Shield, Twitter, MessageCircle } from "lucide-react";
+import { User, LogOut, Film, Shield, Twitter, MessageCircle, Facebook, Instagram } from "lucide-react";
 import { useClerk } from "@clerk/react";
+import { useSiteSettings } from "@/hooks/use-settings";
 
 const ADMIN_EMAIL = "bitbyte790@gmail.com";
 
@@ -22,6 +23,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const { signOut } = useClerk();
   const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
   const isAdmin = user?.emailAddresses?.[0]?.emailAddress === ADMIN_EMAIL;
+  const { data: settings } = useSiteSettings();
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
@@ -129,36 +131,64 @@ export function Layout({ children }: { children: ReactNode }) {
               <span className="font-bold text-2xl tracking-tighter text-primary uppercase">VITU</span>
               <p className="text-sm text-muted-foreground">Premium African Cinema — stream and download the best Ugandan movies, anytime.</p>
               {/* Social Links */}
-              <div className="flex items-center gap-3 pt-1">
-                <a
-                  href="https://twitter.com/vitumovies"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-9 h-9 rounded-full bg-card border border-border/50 flex items-center justify-center hover:border-primary/50 hover:bg-primary/10 transition-colors"
-                  aria-label="Twitter / X"
-                >
-                  <Twitter size={16} className="text-muted-foreground" />
-                </a>
-                <a
-                  href="https://wa.me/256700000000"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-9 h-9 rounded-full bg-card border border-border/50 flex items-center justify-center hover:border-primary/50 hover:bg-primary/10 transition-colors"
-                  aria-label="WhatsApp"
-                >
-                  <MessageCircle size={16} className="text-muted-foreground" />
-                </a>
-                <a
-                  href="https://tiktok.com/@vitumovies"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-9 h-9 rounded-full bg-card border border-border/50 flex items-center justify-center hover:border-primary/50 hover:bg-primary/10 transition-colors"
-                  aria-label="TikTok"
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" className="text-muted-foreground">
-                    <path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-2.88 2.5 2.89 2.89 0 01-2.89-2.89 2.89 2.89 0 012.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 00-.79-.05 6.34 6.34 0 00-6.34 6.34 6.34 6.34 0 006.34 6.34 6.34 6.34 0 006.33-6.34V8.75a8.2 8.2 0 004.79 1.53V6.83a4.85 4.85 0 01-1.02-.14z"/>
-                  </svg>
-                </a>
+              <div className="flex items-center gap-3 pt-1 flex-wrap">
+                {settings?.twitter_url && (
+                  <a
+                    href={settings.twitter_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-9 h-9 rounded-full bg-card border border-border/50 flex items-center justify-center hover:border-primary/50 hover:bg-primary/10 transition-colors"
+                    aria-label="Twitter / X"
+                  >
+                    <Twitter size={16} className="text-muted-foreground" />
+                  </a>
+                )}
+                {settings?.whatsapp_url && (
+                  <a
+                    href={settings.whatsapp_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-9 h-9 rounded-full bg-card border border-border/50 flex items-center justify-center hover:border-primary/50 hover:bg-primary/10 transition-colors"
+                    aria-label="WhatsApp"
+                  >
+                    <MessageCircle size={16} className="text-muted-foreground" />
+                  </a>
+                )}
+                {settings?.tiktok_url && (
+                  <a
+                    href={settings.tiktok_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-9 h-9 rounded-full bg-card border border-border/50 flex items-center justify-center hover:border-primary/50 hover:bg-primary/10 transition-colors"
+                    aria-label="TikTok"
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" className="text-muted-foreground">
+                      <path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-2.88 2.5 2.89 2.89 0 01-2.89-2.89 2.89 2.89 0 012.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 00-.79-.05 6.34 6.34 0 00-6.34 6.34 6.34 6.34 0 006.34 6.34 6.34 6.34 0 006.33-6.34V8.75a8.2 8.2 0 004.79 1.53V6.83a4.85 4.85 0 01-1.02-.14z"/>
+                    </svg>
+                  </a>
+                )}
+                {settings?.facebook_url && (
+                  <a
+                    href={settings.facebook_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-9 h-9 rounded-full bg-card border border-border/50 flex items-center justify-center hover:border-primary/50 hover:bg-primary/10 transition-colors"
+                    aria-label="Facebook"
+                  >
+                    <Facebook size={16} className="text-muted-foreground" />
+                  </a>
+                )}
+                {settings?.instagram_url && (
+                  <a
+                    href={settings.instagram_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-9 h-9 rounded-full bg-card border border-border/50 flex items-center justify-center hover:border-primary/50 hover:bg-primary/10 transition-colors"
+                    aria-label="Instagram"
+                  >
+                    <Instagram size={16} className="text-muted-foreground" />
+                  </a>
+                )}
               </div>
             </div>
 
@@ -176,9 +206,9 @@ export function Layout({ children }: { children: ReactNode }) {
             <div className="space-y-3">
               <h4 className="font-semibold text-sm uppercase tracking-wide text-muted-foreground">Legal</h4>
               <div className="flex flex-col gap-2">
-                <a href="#" className="text-sm text-muted-foreground hover:text-primary transition-colors">Terms & Conditions</a>
-                <a href="#" className="text-sm text-muted-foreground hover:text-primary transition-colors">Privacy Policy</a>
-                <a href="#" className="text-sm text-muted-foreground hover:text-primary transition-colors">Refund Policy</a>
+                <Link href="/terms" className="text-sm text-muted-foreground hover:text-primary transition-colors">Terms & Conditions</Link>
+                <Link href="/privacy" className="text-sm text-muted-foreground hover:text-primary transition-colors">Privacy Policy</Link>
+                <Link href="/refund" className="text-sm text-muted-foreground hover:text-primary transition-colors">Refund Policy</Link>
               </div>
             </div>
           </div>
@@ -187,7 +217,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <p className="text-xs text-muted-foreground/70">
               &copy; {new Date().getFullYear()} Vitu Movies. All rights reserved.
             </p>
-            <p className="text-xs text-muted-foreground/50">Made with love in Uganda 🇺🇬</p>
+            <p className="text-xs text-muted-foreground/50">Made with love by Zionn Technologies</p>
           </div>
         </div>
       </footer>
