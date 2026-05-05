@@ -310,6 +310,8 @@ export const GetAdminStatsResponse = zod.object({
       viewCount: zod.number(),
     }),
   ),
+  totalDownloads: zod.number().optional(),
+  onlineUsers: zod.number().optional(),
 });
 
 /**
@@ -325,6 +327,80 @@ export const ListUsersResponseItem = zod.object({
   createdAt: zod.string(),
 });
 export const ListUsersResponse = zod.array(ListUsersResponseItem);
+
+/**
+ * @summary Get count of users currently online (heartbeat in last 2 min)
+ */
+export const GetOnlineUsersResponse = zod.object({
+  online: zod.number(),
+  windowMinutes: zod.number(),
+});
+
+/**
+ * @summary Get download counts per movie
+ */
+export const GetMovieDownloadsResponseItem = zod.object({
+  movieId: zod.number(),
+  title: zod.string(),
+  downloads: zod.number(),
+});
+export const GetMovieDownloadsResponse = zod.array(
+  GetMovieDownloadsResponseItem,
+);
+
+/**
+ * @summary Get time-series analytics (downloads, signups, signins)
+ */
+export const GetAnalyticsQueryParams = zod.object({
+  range: zod.enum(["day", "week", "month", "year"]),
+});
+
+export const GetAnalyticsResponse = zod.object({
+  range: zod.string(),
+  buckets: zod.array(
+    zod.object({
+      bucket: zod.string(),
+      downloads: zod.number(),
+      signups: zod.number(),
+      signins: zod.number(),
+      newSubscribers: zod.number(),
+    }),
+  ),
+  totals: zod.object({
+    downloads: zod.number(),
+    signups: zod.number(),
+    signins: zod.number(),
+    newSubscribers: zod.number(),
+  }),
+});
+
+/**
+ * @summary Mark current user as online
+ */
+export const UserHeartbeatResponse = zod.object({
+  success: zod.boolean(),
+  message: zod.string(),
+});
+
+/**
+ * @summary Record a sign-in event for analytics
+ */
+export const RecordSigninResponse = zod.object({
+  success: zod.boolean(),
+  message: zod.string(),
+});
+
+/**
+ * @summary Record a movie download event
+ */
+export const RecordMovieDownloadParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const RecordMovieDownloadResponse = zod.object({
+  success: zod.boolean(),
+  message: zod.string(),
+});
 
 /**
  * @summary Get currently active announcements (public)

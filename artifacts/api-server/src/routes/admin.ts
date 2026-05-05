@@ -1,14 +1,27 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { moviesTable, usersTable } from "@workspace/db";
-import { eq, sql } from "drizzle-orm";
+import { moviesTable, usersTable, downloadsTable } from "@workspace/db";
+import { eq, sql, gte } from "drizzle-orm";
 import { AdminLoginBody } from "@workspace/api-zod";
+import { getAnalytics, type Range } from "../lib/analytics";
+
+const ONLINE_WINDOW_MINUTES = 2;
 
 const router = Router();
 
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME || "bitbyte790@gmail.com";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "VituM.@26";
 const ADMIN_TOKEN = "vitu-admin-token-2024-secure";
+
+// Protect every /admin/* route except /login.
+router.use((req, res, next) => {
+  if (req.path === "/login") return next();
+  const token = req.header("x-admin-token");
+  if (token !== ADMIN_TOKEN) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+  return next();
+});
 
 router.post("/login", async (req, res) => {
   const body = AdminLoginBody.safeParse(req.body);
@@ -26,7 +39,8 @@ router.post("/login", async (req, res) => {
 });
 
 router.get("/stats", async (_req, res) => {
-  const [totalMovies, totalUsers, subscribedUsers, freeMovies, featuredMovies, totalViews, topMovies] = await Promise.all([
+  const onlineSince = new Date(Date.now() - ONLINE_WINDOW_MINUTES * 60 * 1000);
+  const [totalMovies, totalUsers, subscribedUsers, freeMovies, featuredMovies, totalViews, topMovies, totalDownloads, onlineUsers] = await Promise.all([
     db.select({ count: sql<number>`count(*)` }).from(moviesTable),
     db.select({ count: sql<number>`count(*)` }).from(usersTable),
     db.select({ count: sql<number>`count(*)` }).from(usersTable).where(eq(usersTable.isSubscribed, true)),
@@ -37,6 +51,8 @@ router.get("/stats", async (_req, res) => {
       .from(moviesTable)
       .orderBy(sql`${moviesTable.viewCount} desc`)
       .limit(5),
+    db.select({ count: sql<number>`count(*)` }).from(downloadsTable),
+    db.select({ count: sql<number>`count(*)` }).from(usersTable).where(gte(usersTable.lastSeenAt, onlineSince)),
   ]);
 
   return res.json({
@@ -47,7 +63,40 @@ router.get("/stats", async (_req, res) => {
     featuredMovies: Number(featuredMovies[0]?.count ?? 0),
     totalViews: Number(totalViews[0]?.sum ?? 0),
     topMovies: topMovies.map((m) => ({ id: m.id, title: m.title, viewCount: Number(m.viewCount ?? 0) })),
+    totalDownloads: Number(totalDownloads[0]?.count ?? 0),
+    onlineUsers: Number(onlineUsers[0]?.count ?? 0),
   });
+});
+
+router.get("/online", async (_req, res) => {
+  const since = new Date(Date.now() - ONLINE_WINDOW_MINUTES * 60 * 1000);
+  const [row] = await db.select({ count: sql<number>`count(*)` }).from(usersTable).where(gte(usersTable.lastSeenAt, since));
+  return res.json({ online: Number(row?.count ?? 0), windowMinutes: ONLINE_WINDOW_MINUTES });
+});
+
+router.get("/movies/downloads", async (_req, res) => {
+  // Left-join movies → downloads so movies with zero downloads still appear
+  const rows = await db
+    .select({
+      movieId: moviesTable.id,
+      title: moviesTable.title,
+      downloads: sql<number>`count(${downloadsTable.id})`,
+    })
+    .from(moviesTable)
+    .leftJoin(downloadsTable, eq(downloadsTable.movieId, moviesTable.id))
+    .groupBy(moviesTable.id, moviesTable.title)
+    .orderBy(sql`count(${downloadsTable.id}) desc`);
+
+  return res.json(rows.map((r) => ({ movieId: r.movieId, title: r.title, downloads: Number(r.downloads ?? 0) })));
+});
+
+router.get("/analytics", async (req, res) => {
+  const range = (req.query.range as Range | undefined) ?? "week";
+  if (!["day", "week", "month", "year"].includes(range)) {
+    return res.status(400).json({ error: "range must be day|week|month|year" });
+  }
+  const data = await getAnalytics(range);
+  return res.json(data);
 });
 
 router.get("/users", async (_req, res) => {

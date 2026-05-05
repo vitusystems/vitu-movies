@@ -1,6 +1,7 @@
 import { Router } from "express";
+import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
-import { moviesTable } from "@workspace/db";
+import { moviesTable, downloadsTable, usersTable } from "@workspace/db";
 import { eq, ilike, and, sql, or, desc } from "drizzle-orm";
 import {
   ListMoviesQueryParams,
@@ -115,6 +116,26 @@ router.post("/:id/view", async (req, res) => {
 
   if (!updated) return res.status(404).json({ error: "Movie not found" });
   return res.json({ viewCount: updated.viewCount });
+});
+
+router.post("/:id/download", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isFinite(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
+
+  const auth = getAuth(req);
+  let userId: number | null = null;
+  if (auth?.userId) {
+    const [u] = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.clerkUserId, auth.userId)).limit(1);
+    userId = u?.id ?? null;
+  }
+
+  await db.insert(downloadsTable).values({
+    movieId: id,
+    userId,
+    clerkUserId: auth?.userId ?? null,
+  });
+
+  return res.json({ success: true, message: "ok" });
 });
 
 router.post("/", async (req, res) => {

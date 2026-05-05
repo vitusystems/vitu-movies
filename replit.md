@@ -52,6 +52,15 @@ A movie streaming and selling platform targeting Ugandan film lovers. Built with
 
 - `movies` — Movie catalog with image URL, video URL, genre, free/featured flags
 - `subscription_plans` — 8 plan tiers with payment links (admin-configurable)
-- `users` — User records with subscription status and expiry
+- `users` — User records with subscription status, expiry, and `last_seen_at` (presence)
+- `downloads` — Per-movie download events (movieId, userId, clerkUserId, createdAt)
+- `signin_events` — Per-session sign-in events for analytics
+
+## Analytics
+
+- Online users = `users.lastSeenAt` within last 2 minutes (heartbeat every 45s + on tab visible)
+- Admin dashboard shows live online count, total downloads, and time-series charts
+  (downloads / sign-ups / sign-ins / new subscribers) over day/week/month/year
+- Per-movie download counts visible on admin movies table and dashboard "Top Downloaded"
 
 See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details.

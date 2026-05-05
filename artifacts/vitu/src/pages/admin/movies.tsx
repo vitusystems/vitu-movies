@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useListMovies, useCreateMovie, useUpdateMovie, useDeleteMovie } from "@workspace/api-client-react";
+import { useListMovies, useCreateMovie, useUpdateMovie, useDeleteMovie, useGetMovieDownloads, getGetMovieDownloadsQueryKey } from "@workspace/api-client-react";
 import { AdminLayout } from "@/components/admin-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, Edit, Trash2, Search, PlusCircle, Minus, ChevronDown, ChevronUp, Eye, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, Edit, Trash2, Search, PlusCircle, Minus, ChevronDown, ChevronUp, Eye, Download, ChevronLeft, ChevronRight } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { useQueryClient } from "@tanstack/react-query";
@@ -34,6 +34,13 @@ export default function AdminMovies() {
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
   });
+
+  const { data: downloadsData } = useGetMovieDownloads({
+    query: { queryKey: getGetMovieDownloadsQueryKey(), refetchInterval: 60_000 },
+  });
+  const downloadsByMovie = new Map<number, number>(
+    (downloadsData ?? []).map((d) => [d.movieId, d.downloads]),
+  );
 
   const total = moviesData?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -342,13 +349,14 @@ export default function AdminMovies() {
                 <TableHead>Genre</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Views</TableHead>
+                <TableHead className="text-right">Downloads</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">Loading movies...</TableCell>
+                  <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">Loading movies...</TableCell>
                 </TableRow>
               ) : moviesData?.movies && moviesData.movies.length > 0 ? (
                 moviesData.movies.map((movie: any) => (
@@ -381,6 +389,12 @@ export default function AdminMovies() {
                       </div>
                     </TableCell>
                     <TableCell className="text-right">
+                      <div className="inline-flex items-center gap-1.5 text-sm font-medium tabular-nums text-foreground">
+                        <Download size={14} className="text-muted-foreground" />
+                        {(downloadsByMovie.get(movie.id) ?? 0).toLocaleString()}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
                         <Button variant="ghost" size="icon" onClick={() => handleEditOpen(movie)}><Edit size={16} /></Button>
                         <Button variant="ghost" size="icon" className="text-destructive" onClick={() => handleDelete(movie.id)}><Trash2 size={16} /></Button>
@@ -390,7 +404,7 @@ export default function AdminMovies() {
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">No movies found</TableCell>
+                  <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">No movies found</TableCell>
                 </TableRow>
               )}
             </TableBody>

@@ -12,6 +12,7 @@ export const usersTable = pgTable("users", {
   isSubscribed: boolean("is_subscribed").notNull().default(false),
   subscriptionPlan: text("subscription_plan"),
   subscriptionExpiresAt: timestamp("subscription_expires_at"),
+  lastSeenAt: timestamp("last_seen_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

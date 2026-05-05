@@ -1,8 +1,8 @@
 import { Router } from "express";
 import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
-import { usersTable, subscriptionPlansTable } from "@workspace/db";
-import { eq, or } from "drizzle-orm";
+import { usersTable, signinEventsTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
 import { CreateUserBody, GetUserSubscriptionParams, GrantUserSubscriptionParams, GrantUserSubscriptionBody } from "@workspace/api-zod";
 
 const router = Router();
@@ -64,6 +64,36 @@ router.put("/me", async (req, res) => {
   const [user] = await db.update(usersTable).set(updates).where(eq(usersTable.clerkUserId, auth.userId)).returning();
   if (!user) return res.status(404).json({ error: "User not found" });
   return res.json(formatUser(user));
+});
+
+router.post("/heartbeat", async (req, res) => {
+  const auth = getAuth(req);
+  if (!auth?.userId) return res.status(401).json({ error: "Unauthorized" });
+
+  await db
+    .update(usersTable)
+    .set({ lastSeenAt: new Date() })
+    .where(eq(usersTable.clerkUserId, auth.userId));
+
+  return res.json({ success: true, message: "ok" });
+});
+
+router.post("/signin-event", async (req, res) => {
+  const auth = getAuth(req);
+  if (!auth?.userId) return res.status(401).json({ error: "Unauthorized" });
+
+  const [user] = await db
+    .select({ id: usersTable.id })
+    .from(usersTable)
+    .where(eq(usersTable.clerkUserId, auth.userId))
+    .limit(1);
+
+  await db.insert(signinEventsTable).values({
+    userId: user?.id ?? null,
+    clerkUserId: auth.userId,
+  });
+
+  return res.json({ success: true, message: "ok" });
 });
 
 router.get("/:id/subscription", async (req, res) => {

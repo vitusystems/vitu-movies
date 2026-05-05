@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Play, Pause, Volume2, VolumeX, Maximize, Minimize, SkipForward, Download, RotateCcw, RotateCw } from "lucide-react";
+import { Play, Pause, Volume2, VolumeX, Maximize, Minimize, SkipForward, SkipBack, Download, RotateCcw, RotateCw } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
 
@@ -16,11 +16,12 @@ interface VideoPlayerProps {
   onEpisodeChange?: (season: number, episode: number, url: string) => void;
   downloadable?: boolean;
   downloadTitle?: string;
+  onDownload?: () => void;
 }
 
 export function VideoPlayer({
   src, poster, onEnded, seasons, currentSeason, currentEpisode, onEpisodeChange,
-  downloadable, downloadTitle,
+  downloadable, downloadTitle, onDownload,
 }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -172,14 +173,43 @@ export function VideoPlayer({
     }
   };
 
+  const isSeriesMode = !!(seasons && currentSeason !== undefined && currentEpisode !== undefined && onEpisodeChange);
+
   const hasNext = (() => {
-    if (!seasons || currentSeason === undefined || currentEpisode === undefined) return false;
+    if (!isSeriesMode || !seasons || currentSeason === undefined || currentEpisode === undefined) return false;
     const season = seasons.find((s) => s.season === currentSeason);
     if (!season) return false;
     const epIndex = season.episodes.findIndex((e) => e.ep === currentEpisode);
     if (epIndex !== -1 && epIndex < season.episodes.length - 1) return true;
     return !!seasons.find((s) => s.season === currentSeason + 1);
   })();
+
+  const hasPrev = (() => {
+    if (!isSeriesMode || !seasons || currentSeason === undefined || currentEpisode === undefined) return false;
+    const season = seasons.find((s) => s.season === currentSeason);
+    if (!season) return false;
+    const epIndex = season.episodes.findIndex((e) => e.ep === currentEpisode);
+    if (epIndex > 0) return true;
+    const prevSeason = seasons.find((s) => s.season === currentSeason - 1);
+    return !!(prevSeason && prevSeason.episodes.length > 0);
+  })();
+
+  const playPrev = () => {
+    if (!isSeriesMode || !seasons || currentSeason === undefined || currentEpisode === undefined || !onEpisodeChange) return;
+    const season = seasons.find((s) => s.season === currentSeason);
+    if (!season) return;
+    const epIndex = season.episodes.findIndex((e) => e.ep === currentEpisode);
+    if (epIndex > 0) {
+      const prev = season.episodes[epIndex - 1];
+      onEpisodeChange(currentSeason, prev.ep, prev.url);
+      return;
+    }
+    const prevSeason = seasons.find((s) => s.season === currentSeason - 1);
+    if (prevSeason?.episodes.length) {
+      const last = prevSeason.episodes[prevSeason.episodes.length - 1];
+      onEpisodeChange(prevSeason.season, last.ep, last.url);
+    }
+  };
 
   const formatTime = (t: number) => {
     if (isNaN(t)) return "00:00";
@@ -278,11 +308,28 @@ export function VideoPlayer({
               <RotateCw size={18} />
             </button>
 
-            {/* Next episode */}
-            {hasNext && onEpisodeChange && (
-              <button onClick={autoplayNext} className="text-white hover:text-primary transition-colors outline-none" title="Next Episode">
-                <SkipForward size={20} />
-              </button>
+            {/* Series-only: Previous / Next episode */}
+            {isSeriesMode && (
+              <>
+                <button
+                  onClick={playPrev}
+                  disabled={!hasPrev}
+                  className="text-white hover:text-primary transition-colors outline-none disabled:opacity-30 disabled:cursor-not-allowed"
+                  title="Previous Episode"
+                  aria-label="Previous episode"
+                >
+                  <SkipBack size={20} />
+                </button>
+                <button
+                  onClick={autoplayNext}
+                  disabled={!hasNext}
+                  className="text-white hover:text-primary transition-colors outline-none disabled:opacity-30 disabled:cursor-not-allowed"
+                  title="Next Episode"
+                  aria-label="Next episode"
+                >
+                  <SkipForward size={20} />
+                </button>
+              </>
             )}
 
             {/* Volume */}
@@ -316,7 +363,7 @@ export function VideoPlayer({
                 rel="noopener noreferrer"
                 className="text-white/70 hover:text-primary transition-colors outline-none"
                 title="Download"
-                onClick={(e) => e.stopPropagation()}
+                onClick={(e) => { e.stopPropagation(); onDownload?.(); }}
               >
                 <Download size={18} />
               </a>

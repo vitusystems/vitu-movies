@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useRoute, Link } from "wouter";
-import { useGetMovie, getGetMovieQueryKey, useIncrementMovieView } from "@workspace/api-client-react";
+import { useGetMovie, getGetMovieQueryKey, useIncrementMovieView, useRecordMovieDownload } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { VideoPlayer } from "@/components/video-player";
 import { CommentsSection } from "@/components/comments-section";
@@ -64,6 +64,11 @@ export default function MovieDetail() {
   });
 
   const incrementView = useIncrementMovieView();
+  const recordDownload = useRecordMovieDownload();
+  const logDownload = () => {
+    if (!movieId) return;
+    recordDownload.mutate({ id: movieId });
+  };
   useEffect(() => {
     if (!movieId) return;
     const key = `vitu-viewed-${movieId}`;
@@ -176,6 +181,7 @@ export default function MovieDetail() {
                 onEpisodeChange={handleEpisodeChange}
                 downloadable={subscription.canDownload}
                 downloadTitle={movie.title}
+                onDownload={logDownload}
               />
             </div>
           )}
@@ -226,6 +232,7 @@ export default function MovieDetail() {
                     download={movie.title}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={logDownload}
                     className="flex items-center gap-2 px-4 py-2 rounded-full border border-primary/30 bg-primary/10 text-primary text-sm font-medium hover:bg-primary/20 transition-colors"
                   >
                     <Download size={15} /> Download

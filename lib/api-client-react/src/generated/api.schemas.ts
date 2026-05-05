@@ -128,6 +128,40 @@ export interface AdminStats {
   featuredMovies: number;
   totalViews: number;
   topMovies: AdminStatsTopMoviesItem[];
+  totalDownloads?: number;
+  onlineUsers?: number;
+}
+
+export interface OnlineUsersResponse {
+  online: number;
+  windowMinutes: number;
+}
+
+export interface MovieDownloads {
+  movieId: number;
+  title: string;
+  downloads: number;
+}
+
+export interface AnalyticsBucket {
+  bucket: string;
+  downloads: number;
+  signups: number;
+  signins: number;
+  newSubscribers: number;
+}
+
+export type AnalyticsResponseTotals = {
+  downloads: number;
+  signups: number;
+  signins: number;
+  newSubscribers: number;
+};
+
+export interface AnalyticsResponse {
+  range: string;
+  buckets: AnalyticsBucket[];
+  totals: AnalyticsResponseTotals;
 }
 
 export interface SuccessResponse {
@@ -202,3 +236,17 @@ export type IncrementMovieView200 = {
 export type UpdateSubscriptionPlansBody = {
   plans: UpdateSubscriptionPlanBody[];
 };
+
+export type GetAnalyticsParams = {
+  range: GetAnalyticsRange;
+};
+
+export type GetAnalyticsRange =
+  (typeof GetAnalyticsRange)[keyof typeof GetAnalyticsRange];
+
+export const GetAnalyticsRange = {
+  day: "day",
+  week: "week",
+  month: "month",
+  year: "year",
+} as const;

@@ -20,18 +20,22 @@ import type {
   AdminLoginBody,
   AdminLoginResponse,
   AdminStats,
+  AnalyticsResponse,
   Announcement,
   AnnouncementBody,
   CreateMovieBody,
   CreateUserBody,
   ErrorResponse,
+  GetAnalyticsParams,
   GrantSubscriptionBody,
   HealthStatus,
   IncrementMovieView200,
   ListMovies200,
   ListMoviesParams,
   Movie,
+  MovieDownloads,
   MovieStats,
+  OnlineUsersResponse,
   SubscriptionPlan,
   SubscriptionStatus,
   SuccessResponse,
@@ -1514,6 +1518,496 @@ export function useListUsers<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Get count of users currently online (heartbeat in last 2 min)
+ */
+export const getGetOnlineUsersUrl = () => {
+  return `/api/admin/online`;
+};
+
+export const getOnlineUsers = async (
+  options?: RequestInit,
+): Promise<OnlineUsersResponse> => {
+  return customFetch<OnlineUsersResponse>(getGetOnlineUsersUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetOnlineUsersQueryKey = () => {
+  return [`/api/admin/online`] as const;
+};
+
+export const getGetOnlineUsersQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOnlineUsers>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getOnlineUsers>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetOnlineUsersQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getOnlineUsers>>> = ({
+    signal,
+  }) => getOnlineUsers({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getOnlineUsers>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetOnlineUsersQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getOnlineUsers>>
+>;
+export type GetOnlineUsersQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get count of users currently online (heartbeat in last 2 min)
+ */
+
+export function useGetOnlineUsers<
+  TData = Awaited<ReturnType<typeof getOnlineUsers>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getOnlineUsers>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetOnlineUsersQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get download counts per movie
+ */
+export const getGetMovieDownloadsUrl = () => {
+  return `/api/admin/movies/downloads`;
+};
+
+export const getMovieDownloads = async (
+  options?: RequestInit,
+): Promise<MovieDownloads[]> => {
+  return customFetch<MovieDownloads[]>(getGetMovieDownloadsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetMovieDownloadsQueryKey = () => {
+  return [`/api/admin/movies/downloads`] as const;
+};
+
+export const getGetMovieDownloadsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMovieDownloads>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMovieDownloads>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetMovieDownloadsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getMovieDownloads>>
+  > = ({ signal }) => getMovieDownloads({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMovieDownloads>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetMovieDownloadsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getMovieDownloads>>
+>;
+export type GetMovieDownloadsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get download counts per movie
+ */
+
+export function useGetMovieDownloads<
+  TData = Awaited<ReturnType<typeof getMovieDownloads>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMovieDownloads>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetMovieDownloadsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get time-series analytics (downloads, signups, signins)
+ */
+export const getGetAnalyticsUrl = (params: GetAnalyticsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/admin/analytics?${stringifiedParams}`
+    : `/api/admin/analytics`;
+};
+
+export const getAnalytics = async (
+  params: GetAnalyticsParams,
+  options?: RequestInit,
+): Promise<AnalyticsResponse> => {
+  return customFetch<AnalyticsResponse>(getGetAnalyticsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetAnalyticsQueryKey = (params?: GetAnalyticsParams) => {
+  return [`/api/admin/analytics`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetAnalyticsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAnalytics>>,
+  TError = ErrorType<unknown>,
+>(
+  params: GetAnalyticsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAnalytics>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAnalyticsQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getAnalytics>>> = ({
+    signal,
+  }) => getAnalytics(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAnalytics>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetAnalyticsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAnalytics>>
+>;
+export type GetAnalyticsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get time-series analytics (downloads, signups, signins)
+ */
+
+export function useGetAnalytics<
+  TData = Awaited<ReturnType<typeof getAnalytics>>,
+  TError = ErrorType<unknown>,
+>(
+  params: GetAnalyticsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAnalytics>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAnalyticsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Mark current user as online
+ */
+export const getUserHeartbeatUrl = () => {
+  return `/api/users/heartbeat`;
+};
+
+export const userHeartbeat = async (
+  options?: RequestInit,
+): Promise<SuccessResponse> => {
+  return customFetch<SuccessResponse>(getUserHeartbeatUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getUserHeartbeatMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof userHeartbeat>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof userHeartbeat>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["userHeartbeat"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof userHeartbeat>>,
+    void
+  > = () => {
+    return userHeartbeat(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UserHeartbeatMutationResult = NonNullable<
+  Awaited<ReturnType<typeof userHeartbeat>>
+>;
+
+export type UserHeartbeatMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Mark current user as online
+ */
+export const useUserHeartbeat = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof userHeartbeat>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof userHeartbeat>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getUserHeartbeatMutationOptions(options));
+};
+
+/**
+ * @summary Record a sign-in event for analytics
+ */
+export const getRecordSigninUrl = () => {
+  return `/api/users/signin-event`;
+};
+
+export const recordSignin = async (
+  options?: RequestInit,
+): Promise<SuccessResponse> => {
+  return customFetch<SuccessResponse>(getRecordSigninUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getRecordSigninMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof recordSignin>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof recordSignin>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["recordSignin"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof recordSignin>>,
+    void
+  > = () => {
+    return recordSignin(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RecordSigninMutationResult = NonNullable<
+  Awaited<ReturnType<typeof recordSignin>>
+>;
+
+export type RecordSigninMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Record a sign-in event for analytics
+ */
+export const useRecordSignin = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof recordSignin>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof recordSignin>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getRecordSigninMutationOptions(options));
+};
+
+/**
+ * @summary Record a movie download event
+ */
+export const getRecordMovieDownloadUrl = (id: number) => {
+  return `/api/movies/${id}/download`;
+};
+
+export const recordMovieDownload = async (
+  id: number,
+  options?: RequestInit,
+): Promise<SuccessResponse> => {
+  return customFetch<SuccessResponse>(getRecordMovieDownloadUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getRecordMovieDownloadMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof recordMovieDownload>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof recordMovieDownload>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["recordMovieDownload"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof recordMovieDownload>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return recordMovieDownload(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RecordMovieDownloadMutationResult = NonNullable<
+  Awaited<ReturnType<typeof recordMovieDownload>>
+>;
+
+export type RecordMovieDownloadMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Record a movie download event
+ */
+export const useRecordMovieDownload = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof recordMovieDownload>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof recordMovieDownload>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getRecordMovieDownloadMutationOptions(options));
+};
 
 /**
  * @summary Get currently active announcements (public)

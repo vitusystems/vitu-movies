@@ -379,6 +379,99 @@ paths:
                 items:
                   $ref: "#/components/schemas/User"
 
+  /admin/online:
+    get:
+      operationId: getOnlineUsers
+      tags: [admin]
+      summary: Get count of users currently online (heartbeat in last 2 min)
+      responses:
+        "200":
+          description: Online users
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnlineUsersResponse"
+
+  /admin/movies/downloads:
+    get:
+      operationId: getMovieDownloads
+      tags: [admin]
+      summary: Get download counts per movie
+      responses:
+        "200":
+          description: Movie downloads list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MovieDownloads"
+
+  /admin/analytics:
+    get:
+      operationId: getAnalytics
+      tags: [admin]
+      summary: Get time-series analytics (downloads, signups, signins)
+      parameters:
+        - in: query
+          name: range
+          required: true
+          schema:
+            type: string
+            enum: [day, week, month, year]
+      responses:
+        "200":
+          description: Analytics buckets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyticsResponse"
+
+  /users/heartbeat:
+    post:
+      operationId: userHeartbeat
+      tags: [users]
+      summary: Mark current user as online
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /users/signin-event:
+    post:
+      operationId: recordSignin
+      tags: [users]
+      summary: Record a sign-in event for analytics
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /movies/{id}/download:
+    post:
+      operationId: recordMovieDownload
+      tags: [movies]
+      summary: Record a movie download event
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
   /announcements/active:
     get:
       operationId: listActiveAnnouncements
@@ -722,7 +815,69 @@ components:
               viewCount:
                 type: integer
             required: [id, title, viewCount]
+        totalDownloads:
+          type: integer
+        onlineUsers:
+          type: integer
       required: [totalMovies, totalUsers, subscribedUsers, freeMovies, featuredMovies, totalViews, topMovies]
+
+    OnlineUsersResponse:
+      type: object
+      properties:
+        online:
+          type: integer
+        windowMinutes:
+          type: integer
+      required: [online, windowMinutes]
+
+    MovieDownloads:
+      type: object
+      properties:
+        movieId:
+          type: integer
+        title:
+          type: string
+        downloads:
+          type: integer
+      required: [movieId, title, downloads]
+
+    AnalyticsBucket:
+      type: object
+      properties:
+        bucket:
+          type: string
+        downloads:
+          type: integer
+        signups:
+          type: integer
+        signins:
+          type: integer
+        newSubscribers:
+          type: integer
+      required: [bucket, downloads, signups, signins, newSubscribers]
+
+    AnalyticsResponse:
+      type: object
+      properties:
+        range:
+          type: string
+        buckets:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnalyticsBucket"
+        totals:
+          type: object
+          properties:
+            downloads:
+              type: integer
+            signups:
+              type: integer
+            signins:
+              type: integer
+            newSubscribers:
+              type: integer
+          required: [downloads, signups, signins, newSubscribers]
+      required: [range, buckets, totals]
 
     SuccessResponse:
       type: object

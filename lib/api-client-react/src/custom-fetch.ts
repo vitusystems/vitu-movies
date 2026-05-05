@@ -18,6 +18,14 @@ const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
 let _baseUrl: string | null = null;
 let _authTokenGetter: AuthTokenGetter | null = null;
 
+// Admin-token getter: if configured, attaches an `x-admin-token` header
+// to requests whose URL path matches `/admin/`. Used by the Vitu admin UI.
+let _adminTokenGetter: AuthTokenGetter | null = null;
+
+export function setAdminTokenGetter(getter: AuthTokenGetter | null): void {
+  _adminTokenGetter = getter;
+}
+
 /**
  * Set a base URL that is prepended to every relative request URL
  * (i.e. paths that start with `/`).
@@ -359,6 +367,15 @@ export async function customFetch<T = unknown>(
   }
 
   const requestInfo = { method, url: resolveUrl(input) };
+
+  // Attach admin token when an admin-getter is configured and the request
+  // is targeting an /admin/* endpoint.
+  if (_adminTokenGetter && !headers.has("x-admin-token") && requestInfo.url.includes("/admin/")) {
+    const adminToken = await _adminTokenGetter();
+    if (adminToken) {
+      headers.set("x-admin-token", adminToken);
+    }
+  }
 
   const response = await fetch(input, { ...init, method, headers });
 

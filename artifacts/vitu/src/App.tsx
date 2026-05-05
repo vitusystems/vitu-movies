@@ -4,6 +4,11 @@ import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/reac
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ClerkProvider, SignIn, SignUp, useClerk, useUser, useAuth } from "@clerk/react";
+import { setAdminTokenGetter } from "@workspace/api-client-react";
+
+setAdminTokenGetter(() => {
+  try { return localStorage.getItem("vitu_admin_token"); } catch { return null; }
+});
 import { shadcn } from "@clerk/themes";
 import { InstallBanner, PushNotificationPrompt, registerServiceWorker, useNewMoviesBadge } from "@/components/install-banner";
 import NotFound from "@/pages/not-found";
@@ -156,12 +161,56 @@ function UserSyncOnSignIn() {
           body: JSON.stringify(updates),
         });
 
+        // Record this sign-in for analytics (once per session/user)
+        const sessionKey = `vitu_signin_recorded_${user.id}`;
+        if (!sessionStorage.getItem(sessionKey)) {
+          await fetch(`${basePath}/api/users/signin-event`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` },
+          }).catch(() => {});
+          try { sessionStorage.setItem(sessionKey, "1"); } catch {}
+        }
+
         syncedRef.current = user.id;
       } catch {}
     }
 
     sync();
   }, [isLoaded, isSignedIn, user, getToken]);
+
+  return null;
+}
+
+function PresenceHeartbeat() {
+  const { isSignedIn, isLoaded } = useUser();
+  const { getToken } = useAuth();
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn) return;
+
+    let cancelled = false;
+    const ping = async () => {
+      try {
+        const token = await getToken();
+        if (!token || cancelled) return;
+        await fetch(`${basePath}/api/users/heartbeat`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } catch {}
+    };
+
+    ping();
+    const interval = setInterval(ping, 45_000);
+    const onVisible = () => { if (document.visibilityState === "visible") ping(); };
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [isSignedIn, isLoaded, getToken]);
 
   return null;
 }
@@ -225,6 +274,7 @@ function ClerkProviderWithRoutes() {
           <ClerkQueryClientCacheInvalidator />
           <AdminAutoGrant />
           <UserSyncOnSignIn />
+          <PresenceHeartbeat />
           <Router />
           <Toaster />
         </TooltipProvider>
