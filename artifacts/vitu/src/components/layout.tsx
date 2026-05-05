@@ -11,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { User, LogOut, Film, Shield } from "lucide-react";
+import { User, LogOut, Film, Shield, Twitter, MessageCircle } from "lucide-react";
 import { useClerk } from "@clerk/react";
 
 const ADMIN_EMAIL = "bitbyte790@gmail.com";
@@ -121,14 +121,73 @@ export function Layout({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      <footer className="border-t border-border py-8 md:py-12 mt-auto">
-        <div className="container mx-auto px-4 md:px-8 flex flex-col md:flex-row justify-between items-center gap-4">
-          <div className="flex flex-col gap-2">
-            <span className="font-bold text-xl tracking-tighter text-primary uppercase">VITU</span>
-            <p className="text-sm text-muted-foreground">Premium African Cinema</p>
+      <footer className="border-t border-border/40 bg-background/80 py-10 md:py-14 mt-auto">
+        <div className="container mx-auto px-4 md:px-8">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-8">
+            {/* Brand */}
+            <div className="space-y-3">
+              <span className="font-bold text-2xl tracking-tighter text-primary uppercase">VITU</span>
+              <p className="text-sm text-muted-foreground">Premium African Cinema — stream and download the best Ugandan movies, anytime.</p>
+              {/* Social Links */}
+              <div className="flex items-center gap-3 pt-1">
+                <a
+                  href="https://twitter.com/vitumovies"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-9 h-9 rounded-full bg-card border border-border/50 flex items-center justify-center hover:border-primary/50 hover:bg-primary/10 transition-colors"
+                  aria-label="Twitter / X"
+                >
+                  <Twitter size={16} className="text-muted-foreground" />
+                </a>
+                <a
+                  href="https://wa.me/256700000000"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-9 h-9 rounded-full bg-card border border-border/50 flex items-center justify-center hover:border-primary/50 hover:bg-primary/10 transition-colors"
+                  aria-label="WhatsApp"
+                >
+                  <MessageCircle size={16} className="text-muted-foreground" />
+                </a>
+                <a
+                  href="https://tiktok.com/@vitumovies"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-9 h-9 rounded-full bg-card border border-border/50 flex items-center justify-center hover:border-primary/50 hover:bg-primary/10 transition-colors"
+                  aria-label="TikTok"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" className="text-muted-foreground">
+                    <path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-2.88 2.5 2.89 2.89 0 01-2.89-2.89 2.89 2.89 0 012.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 00-.79-.05 6.34 6.34 0 00-6.34 6.34 6.34 6.34 0 006.34 6.34 6.34 6.34 0 006.33-6.34V8.75a8.2 8.2 0 004.79 1.53V6.83a4.85 4.85 0 01-1.02-.14z"/>
+                  </svg>
+                </a>
+              </div>
+            </div>
+
+            {/* Links */}
+            <div className="space-y-3">
+              <h4 className="font-semibold text-sm uppercase tracking-wide text-muted-foreground">Navigation</h4>
+              <div className="flex flex-col gap-2">
+                <Link href="/" className="text-sm text-muted-foreground hover:text-primary transition-colors">Home</Link>
+                <Link href="/subscribe" className="text-sm text-muted-foreground hover:text-primary transition-colors">Plans</Link>
+                <Link href="/profile" className="text-sm text-muted-foreground hover:text-primary transition-colors">My Profile</Link>
+              </div>
+            </div>
+
+            {/* Legal */}
+            <div className="space-y-3">
+              <h4 className="font-semibold text-sm uppercase tracking-wide text-muted-foreground">Legal</h4>
+              <div className="flex flex-col gap-2">
+                <a href="#" className="text-sm text-muted-foreground hover:text-primary transition-colors">Terms & Conditions</a>
+                <a href="#" className="text-sm text-muted-foreground hover:text-primary transition-colors">Privacy Policy</a>
+                <a href="#" className="text-sm text-muted-foreground hover:text-primary transition-colors">Refund Policy</a>
+              </div>
+            </div>
           </div>
-          <div className="flex gap-6">
-            <Link href="/subscribe" className="text-sm text-muted-foreground hover:text-primary">Plans</Link>
+
+          <div className="border-t border-border/30 pt-6 flex flex-col sm:flex-row justify-between items-center gap-2">
+            <p className="text-xs text-muted-foreground/70">
+              &copy; {new Date().getFullYear()} Vitu Movies. All rights reserved.
+            </p>
+            <p className="text-xs text-muted-foreground/50">Made with love in Uganda 🇺🇬</p>
           </div>
         </div>
       </footer>

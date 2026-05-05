@@ -1,81 +1,179 @@
-import { useState } from "react";
-import { useListMovies, useGetFeaturedMovies, useListGenres, useListSubscriptionPlans } from "@workspace/api-client-react";
+import { useState, useEffect, useRef } from "react";
+import { useListMovies, useGetFeaturedMovies, useListGenres } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { MovieCard } from "@/components/movie-card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "wouter";
-import { Play, CreditCard, ChevronRight } from "lucide-react";
-import { motion } from "framer-motion";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Play, CreditCard, ChevronRight, Search, ChevronLeft, X } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+function useVJs() {
+  const [vjs, setVjs] = useState<string[]>([]);
+  useEffect(() => {
+    fetch(`${basePath}/api/movies/vjs-list`)
+      .then((r) => r.json())
+      .then((data) => setVjs(Array.isArray(data) ? data : []))
+      .catch(() => {});
+  }, []);
+  return vjs;
+}
 
 export default function Home() {
   const [selectedGenre, setSelectedGenre] = useState<string | undefined>();
-  
+  const [selectedVj, setSelectedVj] = useState<string | undefined>();
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [heroIndex, setHeroIndex] = useState(0);
+  const heroTimerRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+
   const { data: featuredMovies, isLoading: isLoadingFeatured } = useGetFeaturedMovies();
   const { data: genres } = useListGenres();
-  const { data: moviesData, isLoading: isLoadingMovies } = useListMovies({ 
-    genre: selectedGenre, 
-    limit: 20 
+  const vjs = useVJs();
+  const { data: moviesData, isLoading: isLoadingMovies } = useListMovies({
+    genre: selectedGenre,
+    search: debouncedSearch || undefined,
+    limit: 20,
+    ...(selectedVj ? { vj: selectedVj } as any : {}),
   });
-  const { data: plans } = useListSubscriptionPlans();
 
-  const heroMovie = featuredMovies && featuredMovies.length > 0 ? featuredMovies[0] : null;
+  // Debounce search
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchInput), 400);
+    return () => clearTimeout(t);
+  }, [searchInput]);
+
+  // Hero auto-scroll every 5s
+  useEffect(() => {
+    if (!featuredMovies || featuredMovies.length <= 1) return;
+    heroTimerRef.current = setInterval(() => {
+      setHeroIndex((i) => (i + 1) % featuredMovies.length);
+    }, 5000);
+    return () => clearInterval(heroTimerRef.current);
+  }, [featuredMovies]);
+
+  const heroMovies = featuredMovies ?? [];
+  const heroMovie = heroMovies[heroIndex] ?? null;
+
+  const goHero = (idx: number) => {
+    setHeroIndex(idx);
+    clearInterval(heroTimerRef.current);
+    heroTimerRef.current = setInterval(() => {
+      setHeroIndex((i) => (i + 1) % heroMovies.length);
+    }, 5000);
+  };
+
+  const hasActiveFilter = !!debouncedSearch || !!selectedGenre || !!selectedVj;
 
   return (
     <Layout>
       {/* Hero Section */}
-      <section className="relative w-full h-[70vh] min-h-[500px] flex items-end">
+      <section className="relative w-full h-[72vh] min-h-[520px] flex items-end overflow-hidden">
         {isLoadingFeatured ? (
           <Skeleton className="absolute inset-0 w-full h-full bg-muted" />
         ) : heroMovie ? (
           <>
-            <div className="absolute inset-0 z-0">
-              <img 
-                src={heroMovie.imageUrl} 
-                alt={heroMovie.title} 
-                className="w-full h-full object-cover object-top opacity-60"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-transparent"></div>
-              <div className="absolute inset-0 bg-gradient-to-r from-background via-background/40 to-transparent"></div>
-            </div>
-            
-            <div className="container relative z-10 mx-auto px-4 md:px-8 pb-16">
-              <motion.div 
-                initial={{ opacity: 0, y: 30 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6 }}
-                className="max-w-2xl"
+            <AnimatePresence mode="sync">
+              <motion.div
+                key={heroMovie.id}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.7 }}
+                className="absolute inset-0 z-0"
               >
-                <div className="flex gap-2 mb-4 text-sm font-medium text-primary">
-                  <span className="bg-primary/20 text-primary px-2 py-1 rounded">{heroMovie.year}</span>
-                  <span className="bg-primary/20 text-primary px-2 py-1 rounded">{heroMovie.rating}</span>
-                  <span className="bg-primary/20 text-primary px-2 py-1 rounded">{heroMovie.duration}</span>
-                </div>
-                <h1 className="text-5xl md:text-7xl font-bold tracking-tighter mb-4 text-white">
-                  {heroMovie.title}
-                </h1>
-                <p className="text-lg md:text-xl text-gray-300 mb-8 line-clamp-3">
-                  {heroMovie.description}
-                </p>
-                <div className="flex gap-4">
-                  <Link href={`/movie/${heroMovie.id}`}>
-                    <Button size="lg" className="gap-2 text-md shadow-[0_0_20px_rgba(74,222,128,0.3)]">
-                      <Play fill="currentColor" size={20} />
-                      Watch Now
-                    </Button>
-                  </Link>
-                  {!heroMovie.isFree && (
-                    <Link href="/subscribe">
-                      <Button size="lg" variant="outline" className="gap-2 border-primary/50 text-white hover:bg-primary/20">
-                        <CreditCard size={20} />
-                        Subscribe
+                <img
+                  src={heroMovie.imageUrl}
+                  alt={heroMovie.title}
+                  className="w-full h-full object-cover object-top"
+                  style={{ opacity: 0.75 }}
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-background via-background/50 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-r from-background/70 via-background/20 to-transparent" />
+              </motion.div>
+            </AnimatePresence>
+
+            <div className="container relative z-10 mx-auto px-4 md:px-8 pb-16">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={heroMovie.id}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  transition={{ duration: 0.5 }}
+                  className="max-w-2xl"
+                >
+                  <div className="flex gap-2 mb-4 text-sm font-medium">
+                    <span className="bg-primary/20 text-primary px-2 py-1 rounded">{heroMovie.year}</span>
+                    <span className="bg-primary/20 text-primary px-2 py-1 rounded">{heroMovie.rating}</span>
+                    <span className="bg-primary/20 text-primary px-2 py-1 rounded">{heroMovie.duration}</span>
+                    {(heroMovie as any).vj && (
+                      <span className="bg-white/10 text-white/80 px-2 py-1 rounded text-xs">VJ: {(heroMovie as any).vj}</span>
+                    )}
+                  </div>
+                  <h1 className="text-5xl md:text-7xl font-bold tracking-tighter mb-4 text-white drop-shadow-lg">
+                    {heroMovie.title}
+                  </h1>
+                  <p className="text-lg md:text-xl text-gray-200 mb-8 line-clamp-3 drop-shadow">
+                    {heroMovie.description}
+                  </p>
+                  <div className="flex gap-4">
+                    <Link href={`/movie/${heroMovie.id}`}>
+                      <Button size="lg" className="gap-2 text-md shadow-[0_0_20px_rgba(74,222,128,0.3)]">
+                        <Play fill="currentColor" size={20} />
+                        Watch Now
                       </Button>
                     </Link>
-                  )}
-                </div>
-              </motion.div>
+                    {!heroMovie.isFree && (
+                      <Link href="/subscribe">
+                        <Button size="lg" variant="outline" className="gap-2 border-white/30 text-white hover:bg-white/10">
+                          <CreditCard size={20} />
+                          Subscribe
+                        </Button>
+                      </Link>
+                    )}
+                  </div>
+                </motion.div>
+              </AnimatePresence>
             </div>
+
+            {/* Hero indicators & navigation */}
+            {heroMovies.length > 1 && (
+              <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2">
+                {heroMovies.map((_, i) => (
+                  <button
+                    key={i}
+                    onClick={() => goHero(i)}
+                    className={`transition-all duration-300 rounded-full ${
+                      i === heroIndex
+                        ? "w-6 h-2 bg-primary"
+                        : "w-2 h-2 bg-white/40 hover:bg-white/60"
+                    }`}
+                    aria-label={`Go to slide ${i + 1}`}
+                  />
+                ))}
+              </div>
+            )}
+
+            {heroMovies.length > 1 && (
+              <>
+                <button
+                  onClick={() => goHero((heroIndex - 1 + heroMovies.length) % heroMovies.length)}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/40 flex items-center justify-center text-white hover:bg-black/60 transition-colors"
+                >
+                  <ChevronLeft size={20} />
+                </button>
+                <button
+                  onClick={() => goHero((heroIndex + 1) % heroMovies.length)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/40 flex items-center justify-center text-white hover:bg-black/60 transition-colors"
+                >
+                  <ChevronRight size={20} />
+                </button>
+              </>
+            )}
           </>
         ) : (
           <div className="absolute inset-0 bg-muted flex items-center justify-center">
@@ -86,39 +184,85 @@ export default function Home() {
 
       {/* Main Content */}
       <div className="container mx-auto px-4 md:px-8 py-12 space-y-16">
-        
-        {/* Movie Grid Section */}
         <section>
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
-            <h2 className="text-3xl font-bold tracking-tight">Browse Library</h2>
-            
-            {/* Genres Filter */}
-            <div className="flex overflow-x-auto pb-2 -mx-4 px-4 md:mx-0 md:px-0 hide-scrollbar gap-2">
+          <div className="flex flex-col gap-5 mb-8">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <h2 className="text-3xl font-bold tracking-tight">Browse Library</h2>
+              {/* Search */}
+              <div className="relative w-full sm:w-72">
+                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Search by title, actor, year..."
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  className="pl-9 pr-9 bg-card border-border/50 h-9 text-sm"
+                />
+                {searchInput && (
+                  <button
+                    onClick={() => setSearchInput("")}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Genre Filter */}
+            <div className="flex overflow-x-auto pb-1 -mx-4 px-4 md:mx-0 md:px-0 hide-scrollbar gap-2 flex-wrap">
               <Button
-                variant={selectedGenre === undefined ? "default" : "outline"}
-                onClick={() => setSelectedGenre(undefined)}
-                className={selectedGenre === undefined ? "shadow-[0_0_10px_rgba(74,222,128,0.2)]" : "border-border/50 text-muted-foreground hover:text-white"}
+                variant={selectedGenre === undefined && !selectedVj ? "default" : "outline"}
+                onClick={() => { setSelectedGenre(undefined); setSelectedVj(undefined); }}
                 size="sm"
+                className={!selectedGenre && !selectedVj ? "shadow-[0_0_10px_rgba(74,222,128,0.2)]" : "border-border/50 text-muted-foreground hover:text-white"}
               >
                 All
               </Button>
-              {genres?.map(genre => (
+              {genres?.map((genre) => (
                 <Button
                   key={genre}
                   variant={selectedGenre === genre ? "default" : "outline"}
-                  onClick={() => setSelectedGenre(genre)}
-                  className={selectedGenre === genre ? "shadow-[0_0_10px_rgba(74,222,128,0.2)]" : "border-border/50 text-muted-foreground hover:text-white"}
+                  onClick={() => { setSelectedGenre(genre); setSelectedVj(undefined); }}
                   size="sm"
+                  className={selectedGenre === genre ? "shadow-[0_0_10px_rgba(74,222,128,0.2)]" : "border-border/50 text-muted-foreground hover:text-white"}
                 >
                   {genre}
                 </Button>
               ))}
+
+              {/* VJ Filter */}
+              {vjs.length > 0 && (
+                <>
+                  <div className="w-px h-6 bg-border/40 self-center mx-1" />
+                  <span className="text-xs text-muted-foreground self-center font-medium">VJ:</span>
+                  {vjs.map((vj) => (
+                    <Button
+                      key={vj}
+                      variant={selectedVj === vj ? "default" : "outline"}
+                      onClick={() => { setSelectedVj(vj === selectedVj ? undefined : vj); setSelectedGenre(undefined); }}
+                      size="sm"
+                      className={selectedVj === vj ? "shadow-[0_0_10px_rgba(74,222,128,0.2)]" : "border-border/50 text-muted-foreground hover:text-white"}
+                    >
+                      {vj}
+                    </Button>
+                  ))}
+                </>
+              )}
             </div>
+
+            {hasActiveFilter && (
+              <button
+                onClick={() => { setSelectedGenre(undefined); setSelectedVj(undefined); setSearchInput(""); }}
+                className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1 self-start"
+              >
+                <X size={12} /> Clear filters
+              </button>
+            )}
           </div>
-          
+
           {isLoadingMovies ? (
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 md:gap-6">
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => (
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => (
                 <Skeleton key={i} className="aspect-[2/3] rounded-xl" />
               ))}
             </div>
@@ -130,27 +274,34 @@ export default function Home() {
             </div>
           ) : (
             <div className="py-20 text-center border border-border/50 rounded-xl bg-card/50">
+              <Search size={40} className="mx-auto mb-4 text-muted-foreground opacity-40" />
               <p className="text-muted-foreground text-lg">No movies found.</p>
+              {hasActiveFilter && (
+                <button
+                  onClick={() => { setSelectedGenre(undefined); setSelectedVj(undefined); setSearchInput(""); }}
+                  className="mt-3 text-sm text-primary hover:underline"
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
           )}
         </section>
 
         {/* Subscription Banner */}
         <section className="relative overflow-hidden rounded-2xl border border-primary/20 bg-card">
-          <div className="absolute inset-0 bg-primary/5"></div>
-          <div className="absolute -top-24 -right-24 w-96 h-96 bg-primary/20 blur-[100px] rounded-full"></div>
-          <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-primary/10 blur-[100px] rounded-full"></div>
-          
+          <div className="absolute inset-0 bg-primary/5" />
+          <div className="absolute -top-24 -right-24 w-96 h-96 bg-primary/20 blur-[100px] rounded-full" />
+          <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-primary/10 blur-[100px] rounded-full" />
           <div className="relative p-8 md:p-12 flex flex-col md:flex-row items-center justify-between gap-8 text-center md:text-left z-10">
             <div>
               <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-4 text-white">
                 Unlock Premium African Cinema
               </h2>
               <p className="text-muted-foreground text-lg max-w-xl">
-                Get unlimited access to our entire library of exclusive movies. Pay conveniently with Mobile Money.
+                Get unlimited access to our entire library. Pay conveniently with MTN MoMo or Airtel Money.
               </p>
             </div>
-            
             <Link href="/subscribe">
               <Button size="lg" className="text-lg px-8 h-14 shadow-[0_0_20px_rgba(74,222,128,0.4)]">
                 View Subscription Plans

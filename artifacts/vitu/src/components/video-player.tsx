@@ -1,18 +1,10 @@
-import { useState, useRef, useEffect } from "react";
-import { Play, Pause, Volume2, VolumeX, Maximize, Minimize, SkipForward } from "lucide-react";
+import { useState, useRef, useEffect, useCallback } from "react";
+import { Play, Pause, Volume2, VolumeX, Maximize, Minimize, SkipForward, Download, RotateCcw, RotateCw } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
 
-interface Episode {
-  ep: number;
-  title: string;
-  url: string;
-}
-
-interface Season {
-  season: number;
-  episodes: Episode[];
-}
+interface Episode { ep: number; title: string; url: string; }
+interface Season { season: number; episodes: Episode[]; }
 
 interface VideoPlayerProps {
   src: string;
@@ -22,22 +14,28 @@ interface VideoPlayerProps {
   currentSeason?: number;
   currentEpisode?: number;
   onEpisodeChange?: (season: number, episode: number, url: string) => void;
+  downloadable?: boolean;
+  downloadTitle?: string;
 }
 
-export function VideoPlayer({ src, poster, onEnded, seasons, currentSeason, currentEpisode, onEpisodeChange }: VideoPlayerProps) {
+export function VideoPlayer({
+  src, poster, onEnded, seasons, currentSeason, currentEpisode, onEpisodeChange,
+  downloadable, downloadTitle,
+}: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [buffered, setBuffered] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
+  const [isTouching, setIsTouching] = useState(false);
   const controlsTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  // When src changes (episode switch), reset and autoplay
   useEffect(() => {
     if (videoRef.current) {
       videoRef.current.load();
@@ -45,28 +43,34 @@ export function VideoPlayer({ src, poster, onEnded, seasons, currentSeason, curr
     }
   }, [src]);
 
+  const scheduleHideControls = useCallback(() => {
+    if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+    controlsTimeoutRef.current = setTimeout(() => setShowControls(false), 3000);
+  }, []);
+
   const togglePlay = () => {
-    if (videoRef.current) {
-      if (isPlaying) {
-        videoRef.current.pause();
-      } else {
-        videoRef.current.play();
-      }
-      setIsPlaying(!isPlaying);
+    if (!videoRef.current) return;
+    if (isPlaying) {
+      videoRef.current.pause();
+    } else {
+      videoRef.current.play();
     }
+    setIsPlaying(!isPlaying);
   };
 
   const handleTimeUpdate = () => {
-    if (videoRef.current) {
-      setCurrentTime(videoRef.current.currentTime);
-      setProgress((videoRef.current.currentTime / videoRef.current.duration) * 100);
+    if (!videoRef.current) return;
+    setCurrentTime(videoRef.current.currentTime);
+    setProgress((videoRef.current.currentTime / videoRef.current.duration) * 100 || 0);
+
+    const buf = videoRef.current.buffered;
+    if (buf.length > 0) {
+      setBuffered((buf.end(buf.length - 1) / videoRef.current.duration) * 100 || 0);
     }
   };
 
   const handleLoadedMetadata = () => {
-    if (videoRef.current) {
-      setDuration(videoRef.current.duration);
-    }
+    if (videoRef.current) setDuration(videoRef.current.duration);
   };
 
   const handleSeek = (value: number[]) => {
@@ -79,10 +83,9 @@ export function VideoPlayer({ src, poster, onEnded, seasons, currentSeason, curr
   };
 
   const toggleMute = () => {
-    if (videoRef.current) {
-      videoRef.current.muted = !isMuted;
-      setIsMuted(!isMuted);
-    }
+    if (!videoRef.current) return;
+    videoRef.current.muted = !isMuted;
+    setIsMuted(!isMuted);
   };
 
   const handleVolumeChange = (value: number[]) => {
@@ -94,13 +97,29 @@ export function VideoPlayer({ src, poster, onEnded, seasons, currentSeason, curr
     }
   };
 
-  const toggleFullscreen = () => {
+  const toggleFullscreen = async () => {
     if (!containerRef.current) return;
-    if (!document.fullscreenElement) {
-      containerRef.current.requestFullscreen().catch(() => {});
-    } else {
-      document.exitFullscreen();
-    }
+    try {
+      if (!document.fullscreenElement) {
+        await containerRef.current.requestFullscreen();
+        if ("orientation" in screen && (screen.orientation as any).lock) {
+          (screen.orientation as any).lock("landscape").catch(() => {});
+        }
+      } else {
+        await document.exitFullscreen();
+        if ("orientation" in screen && (screen.orientation as any).unlock) {
+          (screen.orientation as any).unlock();
+        }
+      }
+    } catch {}
+  };
+
+  const skipBack = () => {
+    if (videoRef.current) videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
+  };
+
+  const skipForward = () => {
+    if (videoRef.current) videoRef.current.currentTime = Math.min(duration, videoRef.current.currentTime + 10);
   };
 
   useEffect(() => {
@@ -111,14 +130,17 @@ export function VideoPlayer({ src, poster, onEnded, seasons, currentSeason, curr
 
   const handleMouseMove = () => {
     setShowControls(true);
-    if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
-    if (isPlaying) {
-      controlsTimeoutRef.current = setTimeout(() => setShowControls(false), 3000);
-    }
+    if (isPlaying) scheduleHideControls();
   };
 
   const handleMouseLeave = () => {
-    if (isPlaying) setShowControls(false);
+    if (isPlaying && !isTouching) setShowControls(false);
+  };
+
+  const handleTouchStart = () => {
+    setIsTouching(true);
+    setShowControls(true);
+    if (isPlaying) scheduleHideControls();
   };
 
   const handleEnded = () => {
@@ -141,7 +163,7 @@ export function VideoPlayer({ src, poster, onEnded, seasons, currentSeason, curr
       onEpisodeChange(currentSeason, next.ep, next.url);
     } else {
       const nextSeason = seasons.find((s) => s.season === currentSeason + 1);
-      if (nextSeason && nextSeason.episodes.length > 0) {
+      if (nextSeason?.episodes.length) {
         const first = nextSeason.episodes[0];
         onEpisodeChange(nextSeason.season, first.ep, first.url);
       } else {
@@ -159,11 +181,13 @@ export function VideoPlayer({ src, poster, onEnded, seasons, currentSeason, curr
     return !!seasons.find((s) => s.season === currentSeason + 1);
   })();
 
-  const formatTime = (timeInSeconds: number) => {
-    if (isNaN(timeInSeconds)) return "00:00";
-    const minutes = Math.floor(timeInSeconds / 60);
-    const seconds = Math.floor(timeInSeconds % 60);
-    return `${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
+  const formatTime = (t: number) => {
+    if (isNaN(t)) return "00:00";
+    const h = Math.floor(t / 3600);
+    const m = Math.floor((t % 3600) / 60);
+    const s = Math.floor(t % 60);
+    if (h > 0) return `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
+    return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
   };
 
   return (
@@ -172,6 +196,7 @@ export function VideoPlayer({ src, poster, onEnded, seasons, currentSeason, curr
       className="relative w-full aspect-video bg-black rounded-lg overflow-hidden group flex items-center justify-center"
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
+      onTouchStart={handleTouchStart}
     >
       <video
         ref={videoRef}
@@ -186,9 +211,10 @@ export function VideoPlayer({ src, poster, onEnded, seasons, currentSeason, curr
         controlsList="nodownload"
         disablePictureInPicture
         playsInline
+        preload="auto"
       />
 
-      {/* Center Play Button Overlay */}
+      {/* Center Play/Pause Overlay */}
       {!isPlaying && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/40 pointer-events-none">
           <div className="w-20 h-20 rounded-full bg-primary/90 flex items-center justify-center text-primary-foreground shadow-[0_0_30px_rgba(74,222,128,0.5)]">
@@ -197,42 +223,74 @@ export function VideoPlayer({ src, poster, onEnded, seasons, currentSeason, curr
         </div>
       )}
 
-      {/* Controls Overlay */}
+      {/* Skip buttons (tap zones) */}
+      <div className="absolute inset-0 flex pointer-events-none">
+        <button
+          className="flex-1 flex items-center justify-center pointer-events-auto opacity-0"
+          onDoubleClick={skipBack}
+          onClick={togglePlay}
+          aria-label="Skip back 10s"
+        />
+        <button
+          className="flex-1 flex items-center justify-center pointer-events-auto opacity-0"
+          onDoubleClick={skipForward}
+          onClick={togglePlay}
+          aria-label="Skip forward 10s"
+        />
+      </div>
+
+      {/* Controls */}
       <div
         className={cn(
-          "absolute bottom-0 left-0 right-0 p-6 bg-gradient-to-t from-black/90 to-transparent transition-opacity duration-300 flex flex-col gap-4",
-          showControls ? "opacity-100" : "opacity-0"
+          "absolute bottom-0 left-0 right-0 px-4 pb-4 pt-10 bg-gradient-to-t from-black/95 via-black/60 to-transparent transition-opacity duration-300 flex flex-col gap-3",
+          showControls ? "opacity-100" : "opacity-0 pointer-events-none"
         )}
       >
-        <div className="w-full flex items-center gap-4">
-          <span className="text-xs text-white font-mono min-w-12">{formatTime(currentTime)}</span>
+        {/* Progress bar */}
+        <div className="relative w-full h-1.5 bg-white/20 rounded-full cursor-pointer group/bar">
+          {/* Buffered */}
+          <div
+            className="absolute left-0 top-0 h-full bg-white/30 rounded-full transition-all"
+            style={{ width: `${buffered}%` }}
+          />
           <Slider
             value={[progress]}
             max={100}
             step={0.1}
             onValueChange={handleSeek}
-            className="flex-1 cursor-pointer [&>span:first-child]:bg-white/30 [&_[role=slider]]:bg-primary [&_[role=slider]]:border-primary [&>span>span]:bg-primary"
+            className="absolute inset-0 w-full [&>span:first-child]:bg-transparent [&_[role=slider]]:bg-primary [&_[role=slider]]:border-primary [&_[role=slider]]:w-3 [&_[role=slider]]:h-3 [&>span>span]:bg-primary [&>span>span]:h-1.5"
           />
-          <span className="text-xs text-white font-mono min-w-12">{formatTime(duration)}</span>
         </div>
 
+        {/* Buttons row */}
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-4">
+            {/* Play/Pause */}
             <button onClick={togglePlay} className="text-white hover:text-primary transition-colors outline-none">
-              {isPlaying ? <Pause size={24} /> : <Play size={24} />}
+              {isPlaying ? <Pause size={22} /> : <Play size={22} />}
             </button>
 
+            {/* Skip ±10s */}
+            <button onClick={skipBack} className="text-white/70 hover:text-white transition-colors outline-none hidden sm:block" title="-10s">
+              <RotateCcw size={18} />
+            </button>
+            <button onClick={skipForward} className="text-white/70 hover:text-white transition-colors outline-none hidden sm:block" title="+10s">
+              <RotateCw size={18} />
+            </button>
+
+            {/* Next episode */}
             {hasNext && onEpisodeChange && (
               <button onClick={autoplayNext} className="text-white hover:text-primary transition-colors outline-none" title="Next Episode">
-                <SkipForward size={22} />
+                <SkipForward size={20} />
               </button>
             )}
 
+            {/* Volume */}
             <div className="flex items-center gap-2 group/volume">
               <button onClick={toggleMute} className="text-white hover:text-primary transition-colors outline-none">
                 {isMuted || volume === 0 ? <VolumeX size={20} /> : <Volume2 size={20} />}
               </button>
-              <div className="w-0 overflow-hidden group-hover/volume:w-24 transition-all duration-300">
+              <div className="w-0 overflow-hidden group-hover/volume:w-20 transition-all duration-300">
                 <Slider
                   value={[isMuted ? 0 : volume * 100]}
                   max={100}
@@ -241,9 +299,30 @@ export function VideoPlayer({ src, poster, onEnded, seasons, currentSeason, curr
                 />
               </div>
             </div>
+
+            {/* Time */}
+            <span className="text-xs text-white/80 font-mono hidden sm:block">
+              {formatTime(currentTime)} / {formatTime(duration)}
+            </span>
           </div>
 
-          <div>
+          <div className="flex items-center gap-3">
+            {/* Download */}
+            {downloadable && src && (
+              <a
+                href={src}
+                download={downloadTitle || "vitu-movie"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-white/70 hover:text-primary transition-colors outline-none"
+                title="Download"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <Download size={18} />
+              </a>
+            )}
+
+            {/* Fullscreen */}
             <button onClick={toggleFullscreen} className="text-white hover:text-primary transition-colors outline-none">
               {isFullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
             </button>

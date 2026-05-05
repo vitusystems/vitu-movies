@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { moviesTable } from "@workspace/db";
-import { eq, ilike, and, sql } from "drizzle-orm";
+import { eq, ilike, and, sql, or, desc } from "drizzle-orm";
 import {
   ListMoviesQueryParams,
   CreateMovieBody,
@@ -10,6 +10,7 @@ import {
   UpdateMovieParams,
   DeleteMovieParams,
 } from "@workspace/api-zod";
+import { sendPushToAll } from "../lib/push-helpers";
 
 const router = Router();
 
@@ -19,16 +20,30 @@ router.get("/", async (req, res) => {
     return res.status(400).json({ error: "Invalid query params" });
   }
   const { genre, isFree, search, limit = 50, offset = 0 } = query.data;
+  const vj = req.query.vj as string | undefined;
+  const actor = req.query.actor as string | undefined;
+  const year = req.query.year ? Number(req.query.year) : undefined;
 
   const conditions = [];
   if (genre) conditions.push(eq(moviesTable.genre, genre));
   if (isFree !== undefined) conditions.push(eq(moviesTable.isFree, isFree));
-  if (search) conditions.push(ilike(moviesTable.title, `%${search}%`));
+  if (vj) conditions.push(ilike(moviesTable.vj, `%${vj}%`));
+  if (!isNaN(year ?? NaN) && year) conditions.push(eq(moviesTable.year, year));
+  if (search) {
+    conditions.push(
+      or(
+        ilike(moviesTable.title, `%${search}%`),
+        ilike(moviesTable.actors, `%${search}%`),
+        sql`${moviesTable.year}::text ilike ${"%" + search + "%"}`
+      )!
+    );
+  }
+  if (actor) conditions.push(ilike(moviesTable.actors, `%${actor}%`));
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
   const [movies, countResult] = await Promise.all([
-    db.select().from(moviesTable).where(whereClause).limit(limit).offset(offset).orderBy(moviesTable.createdAt),
+    db.select().from(moviesTable).where(whereClause).limit(limit).offset(offset).orderBy(desc(moviesTable.createdAt)),
     db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(whereClause),
   ]);
 
@@ -36,8 +51,18 @@ router.get("/", async (req, res) => {
 });
 
 router.get("/featured", async (_req, res) => {
-  const movies = await db.select().from(moviesTable).where(eq(moviesTable.isFeatured, true)).limit(6);
+  const movies = await db
+    .select()
+    .from(moviesTable)
+    .where(eq(moviesTable.isFeatured, true))
+    .orderBy(desc(moviesTable.createdAt))
+    .limit(5);
   return res.json(movies.map(formatMovie));
+});
+
+router.get("/vjs", async (_req, res) => {
+  const rows = await db.selectDistinct({ vj: moviesTable.vj }).from(moviesTable).where(sql`${moviesTable.vj} is not null and ${moviesTable.vj} != ''`);
+  return res.json(rows.map((r) => r.vj).filter(Boolean));
 });
 
 router.get("/stats", async (_req, res) => {
@@ -62,6 +87,11 @@ router.get("/genres", async (_req, res) => {
   return res.json(rows.map((r) => r.genre));
 });
 
+router.get("/vjs-list", async (_req, res) => {
+  const rows = await db.selectDistinct({ vj: moviesTable.vj }).from(moviesTable).where(sql`${moviesTable.vj} is not null and trim(${moviesTable.vj}) != ''`);
+  return res.json(rows.map((r) => r.vj).filter(Boolean));
+});
+
 router.get("/:id", async (req, res) => {
   const params = GetMovieParams.safeParse({ id: Number(req.params.id) });
   if (!params.success) return res.status(400).json({ error: "Invalid id" });
@@ -75,7 +105,18 @@ router.post("/", async (req, res) => {
   const body = CreateMovieBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Invalid body" });
 
-  const [movie] = await db.insert(moviesTable).values(body.data).returning();
+  const data: any = body.data;
+  if (req.body.actors !== undefined) data.actors = req.body.actors || null;
+  if (req.body.vj !== undefined) data.vj = req.body.vj || null;
+
+  const [movie] = await db.insert(moviesTable).values(data).returning();
+
+  sendPushToAll({
+    title: `New Movie: ${movie.title}`,
+    body: `${movie.genre} • ${movie.year}${movie.isFree ? " • FREE" : ""}`,
+    url: `/movie/${movie.id}`,
+  }).catch(() => {});
+
   return res.status(201).json(formatMovie(movie));
 });
 
@@ -86,7 +127,11 @@ router.put("/:id", async (req, res) => {
   const body = UpdateMovieBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Invalid body" });
 
-  const [movie] = await db.update(moviesTable).set(body.data).where(eq(moviesTable.id, params.data.id)).returning();
+  const data: any = { ...body.data };
+  if (req.body.actors !== undefined) data.actors = req.body.actors || null;
+  if (req.body.vj !== undefined) data.vj = req.body.vj || null;
+
+  const [movie] = await db.update(moviesTable).set(data).where(eq(moviesTable.id, params.data.id)).returning();
   if (!movie) return res.status(404).json({ error: "Movie not found" });
   return res.json(formatMovie(movie));
 });
@@ -114,6 +159,8 @@ function formatMovie(movie: typeof moviesTable.$inferSelect) {
     isSeries: movie.isSeries,
     duration: movie.duration,
     seasons: movie.seasons ?? null,
+    actors: movie.actors ?? null,
+    vj: movie.vj ?? null,
     createdAt: movie.createdAt.toISOString(),
   };
 }

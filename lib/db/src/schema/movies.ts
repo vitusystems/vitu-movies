@@ -29,6 +29,8 @@ export const moviesTable = pgTable("movies", {
   isSeries: boolean("is_series").notNull().default(false),
   duration: text("duration").notNull().default("0:00"),
   seasons: jsonb("seasons").$type<z.infer<typeof seasonsSchema>>(),
+  actors: text("actors"),
+  vj: text("vj"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

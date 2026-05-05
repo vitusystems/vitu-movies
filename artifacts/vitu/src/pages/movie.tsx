@@ -1,17 +1,59 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRoute, Link } from "wouter";
 import { useGetMovie, getGetMovieQueryKey } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { VideoPlayer } from "@/components/video-player";
+import { CommentsSection } from "@/components/comments-section";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, Lock, ChevronDown, ChevronUp, Play } from "lucide-react";
-import { useUser } from "@clerk/react";
+import { Separator } from "@/components/ui/separator";
+import { AlertCircle, Lock, ChevronDown, ChevronUp, Play, Heart, Download, Crown } from "lucide-react";
+import { useUser, useAuth } from "@clerk/react";
 import { cn } from "@/lib/utils";
+import { useSubscription } from "@/hooks/use-subscription";
+
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 interface Episode { ep: number; title: string; url: string; }
 interface Season { season: number; episodes: Episode[]; }
+
+function useLikes(movieId: number) {
+  const { getToken, isSignedIn } = useAuth();
+  const [liked, setLiked] = useState(false);
+  const [count, setCount] = useState(0);
+  const [isToggling, setIsToggling] = useState(false);
+
+  useEffect(() => {
+    if (!movieId) return;
+    getToken().then((token) => {
+      fetch(`${basePath}/api/likes/${movieId}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+        .then((r) => r.json())
+        .then((data) => { setLiked(data.liked); setCount(data.count); })
+        .catch(() => {});
+    });
+  }, [movieId, isSignedIn, getToken]);
+
+  const toggle = async () => {
+    if (!isSignedIn || isToggling) return;
+    setIsToggling(true);
+    try {
+      const token = await getToken();
+      const res = await fetch(`${basePath}/api/likes/${movieId}/toggle`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = await res.json();
+      setLiked(data.liked);
+      setCount(data.count);
+    } catch {}
+    finally { setIsToggling(false); }
+  };
+
+  return { liked, count, toggle, isToggling };
+}
 
 export default function MovieDetail() {
   const [, params] = useRoute("/movie/:id");
@@ -23,11 +65,15 @@ export default function MovieDetail() {
 
   const { user, isLoaded } = useUser();
   const isSignedIn = !!user;
-  const isSubscribed = false;
-  const canWatch = movie?.isFree || isSubscribed;
+  const subscription = useSubscription();
+  const { liked, count: likeCount, toggle: toggleLike } = useLikes(movieId);
+
+  const canWatch = (movie?.isFree) || subscription.isSubscribed;
 
   const seasons: Season[] = (movie as any)?.seasons ?? [];
   const isSeries = (movie as any)?.isSeries ?? false;
+  const actors: string | null = (movie as any)?.actors ?? null;
+  const vj: string | null = (movie as any)?.vj ?? null;
 
   const firstEp = seasons[0]?.episodes[0];
   const [activeSeason, setActiveSeason] = useState<number>(seasons[0]?.season ?? 1);
@@ -73,7 +119,7 @@ export default function MovieDetail() {
     <Layout>
       <div className="container mx-auto px-4 md:px-8 py-6 md:py-10 max-w-6xl">
 
-        {/* Episode label for series */}
+        {/* Episode label */}
         {isSeries && canWatch && isSignedIn && activeUrl && (
           <div className="mb-2 text-sm text-muted-foreground">
             Season {activeSeason} • Episode {activeEpisode} –{" "}
@@ -103,7 +149,9 @@ export default function MovieDetail() {
                 Subscribe to unlock this {isSeries ? "series" : "movie"} and get access to the full premium library.
               </p>
               <Link href="/subscribe">
-                <Button size="lg" className="shadow-[0_0_20px_rgba(74,222,128,0.3)]">View Subscription Plans</Button>
+                <Button size="lg" className="shadow-[0_0_20px_rgba(74,222,128,0.3)] gap-2">
+                  <Crown size={18} /> View Subscription Plans
+                </Button>
               </Link>
             </div>
           ) : (
@@ -115,13 +163,16 @@ export default function MovieDetail() {
                 currentSeason={activeSeason}
                 currentEpisode={activeEpisode}
                 onEpisodeChange={handleEpisodeChange}
+                downloadable={subscription.canDownload}
+                downloadTitle={movie.title}
               />
             </div>
           )}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-2 space-y-6">
+          <div className="lg:col-span-2 space-y-8">
+            {/* Title + Badges */}
             <div>
               <div className="flex flex-wrap items-center gap-2 mb-3">
                 <Badge variant="outline" className="text-muted-foreground border-border/60">{movie.year}</Badge>
@@ -131,11 +182,48 @@ export default function MovieDetail() {
                 {isSeries && <Badge variant="outline" className="text-purple-400 border-purple-400/30">Series</Badge>}
                 {movie.isFree && <Badge className="bg-primary text-primary-foreground border-none font-bold">FREE</Badge>}
               </div>
-              <h1 className="text-4xl font-bold tracking-tight mb-4">{movie.title}</h1>
-              <p className="text-muted-foreground text-lg leading-relaxed">{movie.description}</p>
+              <h1 className="text-4xl font-bold tracking-tight mb-2">{movie.title}</h1>
+              {actors && (
+                <p className="text-sm text-muted-foreground mb-3">
+                  <span className="text-muted-foreground/60">Cast: </span>{actors}
+                </p>
+              )}
+              <p className="text-muted-foreground text-lg leading-relaxed mb-4">{movie.description}</p>
+
+              {/* Like button */}
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={toggleLike}
+                  disabled={!isSignedIn}
+                  className={cn(
+                    "flex items-center gap-2 px-4 py-2 rounded-full border text-sm font-medium transition-all",
+                    liked
+                      ? "border-red-500/50 bg-red-500/10 text-red-400"
+                      : "border-border/50 bg-card text-muted-foreground hover:border-red-500/30 hover:text-red-400",
+                    !isSignedIn && "opacity-50 cursor-not-allowed"
+                  )}
+                  title={isSignedIn ? (liked ? "Unlike" : "Like") : "Sign in to like"}
+                >
+                  <Heart size={16} className={cn(liked && "fill-current")} />
+                  <span>{likeCount}</span>
+                </button>
+
+                {/* Download badge (if subscribed 3days+) */}
+                {subscription.canDownload && (
+                  <a
+                    href={videoSrc}
+                    download={movie.title}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2 px-4 py-2 rounded-full border border-primary/30 bg-primary/10 text-primary text-sm font-medium hover:bg-primary/20 transition-colors"
+                  >
+                    <Download size={15} /> Download
+                  </a>
+                )}
+              </div>
             </div>
 
-            {/* Season / Episode Selector */}
+            {/* Episode Selector */}
             {isSeries && canWatch && isSignedIn && seasons.length > 0 && (
               <div className="space-y-3">
                 <h3 className="font-semibold text-lg">Episodes</h3>
@@ -184,14 +272,30 @@ export default function MovieDetail() {
                 ))}
               </div>
             )}
+
+            <Separator className="border-border/30" />
+
+            {/* Comments Section */}
+            <CommentsSection movieId={movieId} />
           </div>
 
+          {/* Sidebar */}
           <div className="space-y-4">
-            {!isSubscribed && (
-              <div className="p-4 rounded-xl bg-card border border-border/50">
-                <h3 className="font-semibold mb-2">Get Full Access</h3>
-                <p className="text-sm text-muted-foreground mb-4">Unlock all movies &amp; series from UGX 800</p>
-                <Link href="/subscribe"><Button className="w-full">See Plans</Button></Link>
+            {!subscription.isSubscribed && (
+              <div className="p-4 rounded-xl bg-card border border-primary/20 relative overflow-hidden">
+                <div className="absolute inset-0 bg-primary/5 pointer-events-none" />
+                <div className="relative">
+                  <Crown size={18} className="text-primary mb-2" />
+                  <h3 className="font-semibold mb-1">Get Full Access</h3>
+                  <p className="text-sm text-muted-foreground mb-4">Unlock all movies &amp; series from UGX 800</p>
+                  <Link href="/subscribe"><Button className="w-full gap-2">See Plans</Button></Link>
+                </div>
+              </div>
+            )}
+            {subscription.isSubscribed && subscription.canDownload && (
+              <div className="p-3 rounded-xl bg-primary/10 border border-primary/20 text-center">
+                <Download size={16} className="mx-auto text-primary mb-1" />
+                <p className="text-xs text-primary font-medium">Download enabled with your plan</p>
               </div>
             )}
             <div className="p-4 rounded-xl bg-card border border-border/50 space-y-3">
@@ -209,6 +313,17 @@ export default function MovieDetail() {
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Duration</span><span>{movie.duration}</span>
                 </div>
+                {actors && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted-foreground flex-shrink-0">Cast</span>
+                    <span className="text-right text-xs leading-relaxed">{actors}</span>
+                  </div>
+                )}
+                {vj && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">VJ</span><span>{vj}</span>
+                  </div>
+                )}
                 {isSeries && (
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Seasons</span>

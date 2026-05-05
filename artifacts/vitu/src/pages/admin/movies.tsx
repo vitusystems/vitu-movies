@@ -37,6 +37,7 @@ export default function AdminMovies() {
     genre: "", year: new Date().getFullYear(), rating: "PG",
     duration: "120 min", isFree: false, isFeatured: false,
     isSeries: false, seasons: [] as Season[],
+    actors: "", vj: "",
   };
 
   const [formData, setFormData] = useState(defaultMovieForm);
@@ -108,6 +109,8 @@ export default function AdminMovies() {
       duration: movie.duration, isFree: movie.isFree, isFeatured: movie.isFeatured,
       isSeries: movie.isSeries ?? false,
       seasons: movie.seasons ?? [],
+      actors: movie.actors ?? "",
+      vj: movie.vj ?? "",
     });
     setEditingId(movie.id);
     setExpandedSeason(null);
@@ -183,6 +186,17 @@ export default function AdminMovies() {
         <div className="space-y-2">
           <Label>Duration</Label>
           <Input required value={formData.duration} placeholder="e.g. 120 min" onChange={e => setFormData({ ...formData, duration: e.target.value })} />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        <div className="space-y-2">
+          <Label>Actors / Cast</Label>
+          <Input value={formData.actors} placeholder="e.g. Kansiime Anne, Salvado..." onChange={e => setFormData({ ...formData, actors: e.target.value })} />
+        </div>
+        <div className="space-y-2">
+          <Label>VJ Name</Label>
+          <Input value={formData.vj} placeholder="e.g. VJ Junior, VJ Shiru..." onChange={e => setFormData({ ...formData, vj: e.target.value })} />
         </div>
       </div>
 
