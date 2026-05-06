@@ -4,13 +4,14 @@ import { pushSubscriptionsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { logger } from "./logger";
 
-const VAPID_PUBLIC_KEY =
-  process.env.VAPID_PUBLIC_KEY ||
-  "BDV4w9V7iLrrPSm8g_qJgOUNpnffRBu1cQWP3-ORbjiGXoN8BSzhzWFqq55QPL3NPYNVn4KRZBq01lLefRqNrT0";
-const VAPID_PRIVATE_KEY =
-  process.env.VAPID_PRIVATE_KEY || "p2kczPJImFOW_j-PejJ3yF_-0tiKFLgBwS3duuomH_4";
+const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY;
+const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY;
 
-webpush.setVapidDetails("mailto:bitbyte790@gmail.com", VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
+  webpush.setVapidDetails("mailto:bitbyte790@gmail.com", VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+} else {
+  logger.warn("VAPID keys not configured — push notifications disabled");
+}
 
 export interface PushPayload {
   title: string;

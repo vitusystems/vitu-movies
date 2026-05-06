@@ -31,6 +31,10 @@ localPort = 8081
 externalPort = 8081
 
 [[ports]]
+localPort = 8082
+externalPort = 3001
+
+[[ports]]
 localPort = 20311
 externalPort = 3000
 
@@ -38,3 +42,5 @@ externalPort = 3000
 
 [userenv.shared]
 VITE_CLERK_PUBLISHABLE_KEY = "pk_test_ZGl2ZXJzZS1tYXJtb3NldC0yOC5jbGVyay5hY2NvdW50cy5kZXYk"
+VAPID_PUBLIC_KEY = "BL1jElD0Q6Cr8-veS5kSRU-6FlVCRMPYYqkR1JubRe1DcD4PXG5fq5W36KbBtsFvH8zXoZqmPgijmFNclaikcmY"
+VAPID_PRIVATE_KEY = "ffqlZ6t3qJErbnYaU1HNhuRKF1-A_sxAenCRaFGRVPQ"
