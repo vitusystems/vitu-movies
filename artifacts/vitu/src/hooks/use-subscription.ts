@@ -40,7 +40,16 @@ export function useSubscription(): UserSubscription {
       try {
         const token = await getToken();
         if (!token) return;
-        const res = await fetch(`${basePath}/api/users/me`, {
+
+        // Include any pending referral code captured before sign-in so the
+        // first /users/me call carries it (avoids a race with UserSyncOnSignIn).
+        let refCode: string | null = null;
+        try { refCode = localStorage.getItem("vitu_pending_ref"); } catch {}
+        const url = refCode
+          ? `${basePath}/api/users/me?ref=${encodeURIComponent(refCode)}`
+          : `${basePath}/api/users/me`;
+
+        const res = await fetch(url, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!res.ok) throw new Error("Failed");

@@ -111,8 +111,20 @@ router.get("/me", async (req, res) => {
     user = updated;
   }
 
-  // Apply referral if new user provided a valid code and isn't already attributed
-  if (isNewUser && refCodeRaw && refCodeRaw !== user.referralCode && !user.referredBy) {
+  // Apply referral if a code was provided and the user isn't already attributed.
+  // We allow attribution for users created within the last 10 minutes to handle
+  // a race with other /users/me callers (e.g. useSubscription) that may create
+  // the row before UserSyncOnSignIn delivers the ref. After 10 minutes a
+  // long-time user can no longer attach themselves to a referrer.
+  const REF_GRACE_MS = 10 * 60 * 1000;
+  const createdRecently =
+    !!user.createdAt && Date.now() - new Date(user.createdAt).getTime() < REF_GRACE_MS;
+  if (
+    refCodeRaw &&
+    refCodeRaw !== user.referralCode &&
+    !user.referredBy &&
+    (isNewUser || createdRecently)
+  ) {
     const [referrer] = await db.select().from(usersTable).where(eq(usersTable.referralCode, refCodeRaw)).limit(1);
     if (referrer && referrer.id !== user.id) {
       // Grant 4-hour welcome to new user
