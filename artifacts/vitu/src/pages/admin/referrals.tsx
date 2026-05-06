@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "wouter";
 import { AdminLayout } from "@/components/admin-layout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -35,13 +36,21 @@ function authHeaders(): HeadersInit {
 export default function AdminReferrals() {
   const [data, setData] = useState<ReferralData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [, setLocation] = useLocation();
 
   useEffect(() => {
     fetch(`${basePath}/api/admin/referrals`, { headers: authHeaders() })
-      .then((r) => (r.ok ? r.json() : null))
+      .then(async (r) => {
+        if (r.status === 401) {
+          localStorage.removeItem("vitu_admin_token");
+          setLocation("/admin");
+          return null;
+        }
+        return r.ok ? r.json() : null;
+      })
       .then((d) => setData(d))
       .finally(() => setLoading(false));
-  }, []);
+  }, [setLocation]);
 
   return (
     <AdminLayout>

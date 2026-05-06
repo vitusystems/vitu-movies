@@ -13,9 +13,24 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   const [location, setLocation] = useLocation();
 
   useEffect(() => {
-    if (!getAdminToken()) {
+    const token = getAdminToken();
+    if (!token) {
       setLocation("/admin");
+      return;
     }
+    // Validate the stored token against the server. If it's stale (e.g. left
+    // over from before the auth lockdown, or expired), clear it and bounce
+    // to login instead of letting every admin page fail with 401.
+    fetch(`${basePath}/api/admin/stats`, {
+      headers: { "x-admin-token": token },
+    })
+      .then((r) => {
+        if (r.status === 401) {
+          clearAdminToken();
+          setLocation("/admin");
+        }
+      })
+      .catch(() => {});
   }, [location, setLocation]);
 
   const handleLogout = async () => {

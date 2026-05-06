@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useLocation } from "wouter";
 import { AdminLayout } from "@/components/admin-layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,8 +29,14 @@ export default function AdminPayments() {
   const [isLoading, setIsLoading] = useState(true);
   const [processingId, setProcessingId] = useState<number | null>(null);
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
 
   const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+  const handleUnauthorized = () => {
+    localStorage.removeItem("vitu_admin_token");
+    setLocation("/admin");
+  };
 
   const fetchPayments = async () => {
     setIsLoading(true);
@@ -37,7 +44,11 @@ export default function AdminPayments() {
       const res = await fetch(`${basePath}/api/payments`, {
         headers: { "x-admin-token": getAdminToken() ?? "" },
       });
-      if (!res.ok) throw new Error("Unauthorized");
+      if (res.status === 401) {
+        handleUnauthorized();
+        return;
+      }
+      if (!res.ok) throw new Error("Failed");
       const data = await res.json();
       setPayments(data);
     } catch {
@@ -56,6 +67,7 @@ export default function AdminPayments() {
         method: "PATCH",
         headers: { "x-admin-token": getAdminToken() ?? "" },
       });
+      if (res.status === 401) { handleUnauthorized(); return; }
       if (!res.ok) throw new Error("Failed");
       toast({ title: "Payment approved & subscription activated!" });
       await fetchPayments();
@@ -74,6 +86,7 @@ export default function AdminPayments() {
         method: "PATCH",
         headers: { "x-admin-token": getAdminToken() ?? "" },
       });
+      if (res.status === 401) { handleUnauthorized(); return; }
       if (!res.ok) throw new Error("Failed");
       toast({ title: "Payment rejected" });
       await fetchPayments();
