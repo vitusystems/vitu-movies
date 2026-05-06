@@ -188,25 +188,27 @@ export function PushNotificationPrompt() {
 
   useEffect(() => {
     if (!("Notification" in window) || !("PushManager" in window)) return;
-    if (localStorage.getItem(PUSH_DISMISSED_KEY)) return;
     if (Notification.permission === "granted") {
       setSubscribed(true);
       return;
     }
     if (Notification.permission === "denied") return;
-    setTimeout(() => setVisible(true), 8000);
+    const dismissedAt = parseInt(localStorage.getItem(PUSH_DISMISSED_KEY) ?? "0", 10);
+    const SEVEN_DAYS = 7 * 24 * 60 * 60 * 1000;
+    if (dismissedAt && Date.now() - dismissedAt < SEVEN_DAYS) return;
+    setTimeout(() => setVisible(true), 5000);
   }, []);
 
   const handleAllow = async () => {
     const result = await subscribeToPush();
     setSubscribed(result.ok);
     setVisible(false);
-    if (result.ok) localStorage.setItem(PUSH_DISMISSED_KEY, "1");
+    if (result.ok) localStorage.removeItem(PUSH_DISMISSED_KEY);
   };
 
   const handleDismiss = () => {
     setVisible(false);
-    localStorage.setItem(PUSH_DISMISSED_KEY, "1");
+    localStorage.setItem(PUSH_DISMISSED_KEY, String(Date.now()));
   };
 
   if (!visible || subscribed) return null;

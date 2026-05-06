@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { AlertCircle, Lock, ChevronDown, ChevronUp, Play, Heart, Download, Crown } from "lucide-react";
+import { AlertCircle, Lock, ChevronDown, ChevronUp, Play, Heart, Download, Crown, SkipBack, SkipForward } from "lucide-react";
 import { useUser, useAuth } from "@clerk/react";
 import { cn } from "@/lib/utils";
 import { useSubscription } from "@/hooks/use-subscription";
@@ -96,12 +96,62 @@ export default function MovieDetail() {
   const [activeEpisode, setActiveEpisode] = useState<number>(firstEp?.ep ?? 1);
   const [activeUrl, setActiveUrl] = useState<string>(firstEp?.url ?? "");
   const [expandedSeason, setExpandedSeason] = useState<number | null>(seasons[0]?.season ?? null);
+  const [visibleCounts, setVisibleCounts] = useState<Record<number, number>>({});
 
   const handleEpisodeChange = (season: number, ep: number, url: string) => {
     setActiveSeason(season);
     setActiveEpisode(ep);
     setActiveUrl(url);
+    setExpandedSeason(season);
+    setVisibleCounts((prev) => {
+      const seasonObj = seasons.find((s) => s.season === season);
+      if (!seasonObj) return prev;
+      const idx = seasonObj.episodes.findIndex((e) => e.ep === ep);
+      const minNeeded = Math.max(5, Math.ceil((idx + 1) / 5) * 5);
+      const current = prev[season] ?? 5;
+      if (current >= minNeeded) return prev;
+      return { ...prev, [season]: minNeeded };
+    });
   };
+
+  const goToAdjacentEpisode = (direction: 1 | -1) => {
+    if (!seasons.length) return;
+    const sIdx = seasons.findIndex((s) => s.season === activeSeason);
+    if (sIdx === -1) return;
+    const season = seasons[sIdx];
+    const eIdx = season.episodes.findIndex((e) => e.ep === activeEpisode);
+    if (eIdx === -1) return;
+    const nextEpIdx = eIdx + direction;
+    if (nextEpIdx >= 0 && nextEpIdx < season.episodes.length) {
+      const ep = season.episodes[nextEpIdx];
+      handleEpisodeChange(season.season, ep.ep, ep.url);
+      return;
+    }
+    const nextSeason = seasons[sIdx + direction];
+    if (nextSeason?.episodes.length) {
+      const ep = direction === 1 ? nextSeason.episodes[0] : nextSeason.episodes[nextSeason.episodes.length - 1];
+      handleEpisodeChange(nextSeason.season, ep.ep, ep.url);
+    }
+  };
+
+  const hasNextEpisode = (() => {
+    if (!seasons.length) return false;
+    const sIdx = seasons.findIndex((s) => s.season === activeSeason);
+    if (sIdx === -1) return false;
+    const season = seasons[sIdx];
+    const eIdx = season.episodes.findIndex((e) => e.ep === activeEpisode);
+    if (eIdx < season.episodes.length - 1) return true;
+    return !!seasons[sIdx + 1]?.episodes.length;
+  })();
+
+  const hasPrevEpisode = (() => {
+    if (!seasons.length) return false;
+    const sIdx = seasons.findIndex((s) => s.season === activeSeason);
+    if (sIdx === -1) return false;
+    const eIdx = seasons[sIdx].episodes.findIndex((e) => e.ep === activeEpisode);
+    if (eIdx > 0) return true;
+    return !!seasons[sIdx - 1]?.episodes.length;
+  })();
 
   const videoSrc = isSeries && activeUrl ? activeUrl : (movie?.videoUrl ?? "");
 
@@ -185,6 +235,33 @@ export default function MovieDetail() {
               />
             </div>
           )}
+
+          {/* Prev / Next episode buttons (below player) */}
+          {isSeries && canWatch && isSignedIn && seasons.length > 0 && (
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!hasPrevEpisode}
+                onClick={() => goToAdjacentEpisode(-1)}
+                className="gap-2"
+              >
+                <SkipBack size={16} /> Previous Episode
+              </Button>
+              <span className="text-xs text-muted-foreground hidden sm:inline">
+                S{activeSeason} • E{activeEpisode}
+              </span>
+              <Button
+                variant="default"
+                size="sm"
+                disabled={!hasNextEpisode}
+                onClick={() => goToAdjacentEpisode(1)}
+                className="gap-2"
+              >
+                Next Episode <SkipForward size={16} />
+              </Button>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -205,6 +282,97 @@ export default function MovieDetail() {
                   <span className="text-muted-foreground/60">Cast: </span>{actors}
                 </p>
               )}
+
+              {/* Episode Selector — above description for series */}
+              {isSeries && canWatch && isSignedIn && seasons.length > 0 && (
+                <div className="space-y-3 mb-5">
+                  <h3 className="font-semibold text-lg">Episodes</h3>
+                  {seasons.map((season) => {
+                    const visible = visibleCounts[season.season] ?? 5;
+                    const shown = season.episodes.slice(0, visible);
+                    const remaining = season.episodes.length - shown.length;
+                    const isExpanded = expandedSeason === season.season;
+                    return (
+                      <div key={season.season} className="rounded-xl border border-border/50 bg-card overflow-hidden">
+                        <button
+                          className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-muted/30 transition-colors"
+                          onClick={() => setExpandedSeason(isExpanded ? null : season.season)}
+                        >
+                          <span className="font-semibold">Season {season.season}</span>
+                          <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                            {season.episodes.length} episodes
+                            {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                          </span>
+                        </button>
+                        {isExpanded && (
+                          <>
+                            <div className="divide-y divide-border/30">
+                              {shown.map((ep) => {
+                                const isActive = activeSeason === season.season && activeEpisode === ep.ep;
+                                return (
+                                  <button
+                                    key={ep.ep}
+                                    onClick={() => handleEpisodeChange(season.season, ep.ep, ep.url)}
+                                    className={cn(
+                                      "w-full flex items-center gap-4 px-4 py-3 text-left hover:bg-muted/30 transition-colors",
+                                      isActive && "bg-primary/10"
+                                    )}
+                                  >
+                                    <div className={cn(
+                                      "flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold",
+                                      isActive ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+                                    )}>
+                                      {isActive ? <Play size={14} className="ml-0.5" /> : ep.ep}
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                      <p className={cn("font-medium truncate", isActive && "text-primary")}>
+                                        Episode {ep.ep}: {ep.title}
+                                      </p>
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            {remaining > 0 && (
+                              <div className="border-t border-border/30 p-2 flex justify-center">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="text-primary gap-1"
+                                  onClick={() =>
+                                    setVisibleCounts((prev) => ({
+                                      ...prev,
+                                      [season.season]: (prev[season.season] ?? 5) + 5,
+                                    }))
+                                  }
+                                >
+                                  More ({Math.min(5, remaining)} of {remaining})
+                                  <ChevronDown size={14} />
+                                </Button>
+                              </div>
+                            )}
+                            {visible > 5 && remaining === 0 && season.episodes.length > 5 && (
+                              <div className="border-t border-border/30 p-2 flex justify-center">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="text-muted-foreground gap-1"
+                                  onClick={() =>
+                                    setVisibleCounts((prev) => ({ ...prev, [season.season]: 5 }))
+                                  }
+                                >
+                                  Show less <ChevronUp size={14} />
+                                </Button>
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
               <p className="text-muted-foreground text-lg leading-relaxed mb-4">{movie.description}</p>
 
               {/* Like button */}
@@ -240,56 +408,6 @@ export default function MovieDetail() {
                 )}
               </div>
             </div>
-
-            {/* Episode Selector */}
-            {isSeries && canWatch && isSignedIn && seasons.length > 0 && (
-              <div className="space-y-3">
-                <h3 className="font-semibold text-lg">Episodes</h3>
-                {seasons.map((season) => (
-                  <div key={season.season} className="rounded-xl border border-border/50 bg-card overflow-hidden">
-                    <button
-                      className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-muted/30 transition-colors"
-                      onClick={() => setExpandedSeason(expandedSeason === season.season ? null : season.season)}
-                    >
-                      <span className="font-semibold">Season {season.season}</span>
-                      <span className="flex items-center gap-2 text-sm text-muted-foreground">
-                        {season.episodes.length} episodes
-                        {expandedSeason === season.season ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                      </span>
-                    </button>
-                    {expandedSeason === season.season && (
-                      <div className="divide-y divide-border/30">
-                        {season.episodes.map((ep) => {
-                          const isActive = activeSeason === season.season && activeEpisode === ep.ep;
-                          return (
-                            <button
-                              key={ep.ep}
-                              onClick={() => handleEpisodeChange(season.season, ep.ep, ep.url)}
-                              className={cn(
-                                "w-full flex items-center gap-4 px-4 py-3 text-left hover:bg-muted/30 transition-colors",
-                                isActive && "bg-primary/10"
-                              )}
-                            >
-                              <div className={cn(
-                                "flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold",
-                                isActive ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
-                              )}>
-                                {isActive ? <Play size={14} className="ml-0.5" /> : ep.ep}
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <p className={cn("font-medium truncate", isActive && "text-primary")}>
-                                  Episode {ep.ep}: {ep.title}
-                                </p>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
 
             <Separator className="border-border/30" />
 
