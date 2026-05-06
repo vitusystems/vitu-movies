@@ -9,6 +9,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { Crown, Camera, Save, Mail, Loader2, Phone, Bell, BellOff, CheckCircle2, Gift, Copy, Share2, Check } from "lucide-react";
 import { motion } from "framer-motion";
@@ -77,6 +78,7 @@ function ProfileContent() {
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [serverUser, setServerUser] = useState<ServerUser | null>(null);
   const [pushPermission, setPushPermission] = useState<NotificationPermission>("default");
+  const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [referral, setReferral] = useState<{
     code: string;
@@ -120,7 +122,24 @@ function ProfileContent() {
   }, [isLoaded, user, getToken]);
 
   useEffect(() => {
-    if ("Notification" in window) setPushPermission(Notification.permission);
+    if (!("Notification" in window)) return;
+    setPushPermission(Notification.permission);
+
+    // Reflect the *real* push subscription state, not just permission. A user
+    // can have permission "granted" but no active subscription (e.g. cleared
+    // site data, switched browser profiles, or reset on a different device).
+    let cancelled = false;
+    (async () => {
+      try {
+        if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if (!cancelled) setPushSubscribed(!!sub && Notification.permission === "granted");
+      } catch {
+        /* ignore */
+      }
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   // Load referral info
@@ -238,26 +257,27 @@ function ProfileContent() {
     }
   };
 
-  const handleEnablePush = async () => {
+  const handleTogglePush = async (next: boolean) => {
+    if (pushBusy) return;
     setPushBusy(true);
     try {
-      const result = await subscribeToPush();
-      if (result.ok) {
-        setPushPermission("granted");
-        toast({ title: "Notifications enabled — you'll be notified when new movies drop" });
+      if (next) {
+        const result = await subscribeToPush();
+        if (result.ok) {
+          setPushPermission("granted");
+          setPushSubscribed(true);
+          toast({ title: "Notifications enabled — you'll be alerted when new movies drop" });
+        } else {
+          // Re-sync from the browser in case permission was denied
+          if ("Notification" in window) setPushPermission(Notification.permission);
+          setPushSubscribed(false);
+          toast({ title: result.reason ?? "Could not enable notifications", variant: "destructive" });
+        }
       } else {
-        toast({ title: result.reason ?? "Could not enable notifications", variant: "destructive" });
+        await unsubscribeFromPush();
+        setPushSubscribed(false);
+        toast({ title: "Notifications disabled on this device" });
       }
-    } finally {
-      setPushBusy(false);
-    }
-  };
-
-  const handleDisablePush = async () => {
-    setPushBusy(true);
-    try {
-      await unsubscribeFromPush();
-      toast({ title: "Notifications disabled on this device" });
     } finally {
       setPushBusy(false);
     }
@@ -566,40 +586,40 @@ function ProfileContent() {
             </CardHeader>
             <CardContent>
               <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="font-medium text-sm">
-                    {pushPermission === "granted" ? "Notifications enabled" : pushPermission === "denied" ? "Notifications blocked" : "Notifications disabled"}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    {pushPermission === "granted"
-                      ? "You'll receive a vibration + alert when new movies are uploaded."
-                      : pushPermission === "denied"
-                        ? "Unblock notifications in your browser settings to receive alerts."
-                        : "Allow notifications to be alerted when new movies drop."}
-                  </p>
+                <div className="min-w-0 flex items-start gap-3">
+                  <div
+                    className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                      pushSubscribed ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {pushSubscribed ? <Bell size={16} /> : <BellOff size={16} />}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-medium text-sm">
+                      {pushSubscribed
+                        ? "Notifications enabled"
+                        : pushPermission === "denied"
+                          ? "Notifications blocked"
+                          : "Notifications disabled"}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {pushSubscribed
+                        ? "You'll receive a vibration + alert when new movies are uploaded."
+                        : pushPermission === "denied"
+                          ? "Unblock notifications in your browser settings, then toggle on."
+                          : "Toggle on to be alerted the moment new movies drop."}
+                    </p>
+                  </div>
                 </div>
-                {pushPermission === "granted" ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="border-border/50 gap-1.5 shrink-0"
-                    onClick={handleDisablePush}
-                    disabled={pushBusy}
-                  >
-                    {pushBusy ? <Loader2 size={14} className="animate-spin" /> : <BellOff size={14} />}
-                    Disable
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    className="gap-1.5 shrink-0 shadow-[0_0_12px_rgba(74,222,128,0.2)]"
-                    onClick={handleEnablePush}
+                <div className="flex items-center gap-2 shrink-0">
+                  {pushBusy && <Loader2 size={14} className="animate-spin text-muted-foreground" />}
+                  <Switch
+                    checked={pushSubscribed}
+                    onCheckedChange={handleTogglePush}
                     disabled={pushBusy || pushPermission === "denied"}
-                  >
-                    {pushBusy ? <Loader2 size={14} className="animate-spin" /> : <Bell size={14} />}
-                    Enable
-                  </Button>
-                )}
+                    aria-label="Toggle new movie notifications"
+                  />
+                </div>
               </div>
             </CardContent>
           </Card>
