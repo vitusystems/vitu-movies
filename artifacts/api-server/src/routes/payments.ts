@@ -4,6 +4,7 @@ import { paymentRequestsTable, usersTable, subscriptionPlansTable } from "@works
 import { eq, desc } from "drizzle-orm";
 import { sendPaymentConfirmationEmail, sendSubscriptionApprovedEmail } from "../lib/email";
 import { logger } from "../lib/logger";
+import { requireAdmin } from "../lib/admin-auth";
 
 const router = Router();
 
@@ -41,21 +42,12 @@ router.post("/submit", async (req, res) => {
   }
 });
 
-router.get("/", async (req, res) => {
-  const adminToken = req.headers["x-admin-token"];
-  if (adminToken !== "vitu-admin-token-2024-secure") {
-    return res.status(401).json({ error: "Unauthorized" });
-  }
+router.get("/", requireAdmin, async (_req, res) => {
   const payments = await db.select().from(paymentRequestsTable).orderBy(desc(paymentRequestsTable.createdAt));
   return res.json(payments);
 });
 
-router.patch("/:id/approve", async (req, res) => {
-  const adminToken = req.headers["x-admin-token"];
-  if (adminToken !== "vitu-admin-token-2024-secure") {
-    return res.status(401).json({ error: "Unauthorized" });
-  }
-
+router.patch("/:id/approve", requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
 
@@ -88,12 +80,7 @@ router.patch("/:id/approve", async (req, res) => {
   return res.json({ success: true });
 });
 
-router.patch("/:id/reject", async (req, res) => {
-  const adminToken = req.headers["x-admin-token"];
-  if (adminToken !== "vitu-admin-token-2024-secure") {
-    return res.status(401).json({ error: "Unauthorized" });
-  }
-
+router.patch("/:id/reject", requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
 

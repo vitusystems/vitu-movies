@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { LayoutDashboard, Film, Users, CreditCard, LogOut, Shield, Receipt, Megaphone, Settings, Gift } from "lucide-react";
 
 const ADMIN_TOKEN_KEY = "vitu_admin_token";
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 function getAdminToken() { return localStorage.getItem(ADMIN_TOKEN_KEY); }
 function clearAdminToken() { localStorage.removeItem(ADMIN_TOKEN_KEY); }
@@ -17,8 +18,17 @@ export function AdminLayout({ children }: { children: ReactNode }) {
     }
   }, [location, setLocation]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    const token = getAdminToken();
     clearAdminToken();
+    if (token) {
+      try {
+        await fetch(`${basePath}/api/admin/logout`, {
+          method: "POST",
+          headers: { "x-admin-token": token },
+        });
+      } catch {}
+    }
     setLocation("/admin");
   };
 

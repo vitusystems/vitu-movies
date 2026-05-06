@@ -5,6 +5,7 @@ import { db } from "@workspace/db";
 import { pushSubscriptionsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { logger } from "../lib/logger";
+import { requireAdmin } from "../lib/admin-auth";
 
 const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY ?? "";
 const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY ?? "";
@@ -54,12 +55,7 @@ router.delete("/unsubscribe", async (req, res) => {
   return res.json({ success: true });
 });
 
-router.post("/send", async (req, res) => {
-  const adminToken = req.headers["x-admin-token"];
-  if (adminToken !== "vitu-admin-token-2024-secure") {
-    return res.status(401).json({ error: "Unauthorized" });
-  }
-
+router.post("/send", requireAdmin, async (req, res) => {
   const { title, body, url } = req.body;
   if (!title) return res.status(400).json({ error: "title is required" });
 

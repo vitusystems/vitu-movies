@@ -4,6 +4,7 @@ import { db } from "@workspace/db";
 import { usersTable, signinEventsTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { CreateUserBody, GetUserSubscriptionParams, GrantUserSubscriptionParams, GrantUserSubscriptionBody } from "@workspace/api-zod";
+import { requireAdmin } from "../lib/admin-auth";
 
 const router = Router();
 
@@ -253,7 +254,7 @@ router.get("/:id/subscription", async (req, res) => {
   });
 });
 
-router.post("/:id/grant-subscription", async (req, res) => {
+router.post("/:id/grant-subscription", requireAdmin, async (req, res) => {
   const params = GrantUserSubscriptionParams.safeParse({ id: Number(req.params.id) });
   if (!params.success) return res.status(400).json({ error: "Invalid id" });
 

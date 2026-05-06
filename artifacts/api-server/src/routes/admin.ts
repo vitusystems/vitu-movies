@@ -4,6 +4,8 @@ import { moviesTable, usersTable, downloadsTable } from "@workspace/db";
 import { eq, sql, gte } from "drizzle-orm";
 import { AdminLoginBody } from "@workspace/api-zod";
 import { getAnalytics, type Range } from "../lib/analytics";
+import { issueAdminToken, revokeAdminToken, requireAdmin } from "../lib/admin-auth";
+import { timingSafeEqual } from "crypto";
 
 const ONLINE_WINDOW_MINUTES = 2;
 
@@ -11,16 +13,18 @@ const router = Router();
 
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME || "bitbyte790@gmail.com";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "VituM.@26";
-const ADMIN_TOKEN = "vitu-admin-token-2024-secure";
 
-// Protect every /admin/* route except /login.
+function safeStrEq(a: string, b: string): boolean {
+  const aBuf = Buffer.from(a);
+  const bBuf = Buffer.from(b);
+  if (aBuf.length !== bBuf.length) return false;
+  return timingSafeEqual(aBuf, bBuf);
+}
+
+// Protect every /admin/* route except /login and /logout.
 router.use((req, res, next) => {
-  if (req.path === "/login") return next();
-  const token = req.header("x-admin-token");
-  if (token !== ADMIN_TOKEN) {
-    return res.status(401).json({ error: "Unauthorized" });
-  }
-  return next();
+  if (req.path === "/login" || req.path === "/logout") return next();
+  return requireAdmin(req, res, next);
 });
 
 router.post("/login", async (req, res) => {
@@ -29,13 +33,21 @@ router.post("/login", async (req, res) => {
 
   const [username, password] = body.data.password.split("::");
   const isValid =
-    username === ADMIN_USERNAME && password === ADMIN_PASSWORD;
+    !!username && !!password &&
+    safeStrEq(username, ADMIN_USERNAME) &&
+    safeStrEq(password, ADMIN_PASSWORD);
 
   if (!isValid) {
     return res.status(401).json({ error: "Invalid credentials" });
   }
 
-  return res.json({ success: true, token: ADMIN_TOKEN });
+  const { token, expiresAt } = issueAdminToken();
+  return res.json({ success: true, token, expiresAt });
+});
+
+router.post("/logout", async (req, res) => {
+  revokeAdminToken(req.header("x-admin-token"));
+  return res.json({ success: true });
 });
 
 router.get("/stats", async (_req, res) => {

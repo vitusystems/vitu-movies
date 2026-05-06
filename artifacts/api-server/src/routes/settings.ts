@@ -3,10 +3,9 @@ import { db } from "@workspace/db";
 import { siteSettingsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { logger } from "../lib/logger";
+import { requireAdmin } from "../lib/admin-auth";
 
 const router = Router();
-
-const ADMIN_TOKEN = "vitu-admin-token-2024-secure";
 
 const ALLOWED_KEYS = [
   "terms_content",
@@ -49,12 +48,7 @@ router.get("/", async (_req, res) => {
   }
 });
 
-router.put("/", async (req, res) => {
-  const adminToken = req.headers["x-admin-token"];
-  if (adminToken !== ADMIN_TOKEN) {
-    return res.status(401).json({ error: "Unauthorized" });
-  }
-
+router.put("/", requireAdmin, async (req, res) => {
   const updates = req.body as Record<string, string>;
   if (!updates || typeof updates !== "object") {
     return res.status(400).json({ error: "Invalid body" });

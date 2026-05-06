@@ -305,7 +305,6 @@ function ClerkProviderWithRoutes() {
         <TooltipProvider>
           <ClerkQueryClientCacheInvalidator />
           <ReferralCapture />
-          <AdminAutoGrant />
           <UserSyncOnSignIn />
           <PresenceHeartbeat />
           <Router />
@@ -316,28 +315,8 @@ function ClerkProviderWithRoutes() {
   );
 }
 
-const ADMIN_EMAIL = "bitbyte790@gmail.com";
-const ADMIN_TOKEN = "vitu-admin-token-2024-secure";
-const ADMIN_TOKEN_KEY = "vitu_admin_token";
-
-function AdminAutoGrant() {
-  const { user, isLoaded } = useUser();
-
-  useEffect(() => {
-    if (!isLoaded) return;
-    const email = user?.emailAddresses?.[0]?.emailAddress ?? "";
-    if (email === ADMIN_EMAIL) {
-      localStorage.setItem(ADMIN_TOKEN_KEY, ADMIN_TOKEN);
-    } else {
-      const stored = localStorage.getItem(ADMIN_TOKEN_KEY);
-      if (stored === ADMIN_TOKEN && email && email !== ADMIN_EMAIL) {
-        localStorage.removeItem(ADMIN_TOKEN_KEY);
-      }
-    }
-  }, [user, isLoaded]);
-
-  return null;
-}
+// Admin auth is now session-based: an admin must explicitly log in via /admin
+// to receive a server-minted, expiring token. There is no client-side auto-grant.
 
 function PwaBootstrap() {
   useEffect(() => { registerServiceWorker(); }, []);
