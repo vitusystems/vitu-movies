@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   useGetAdminStats,
   useGetMovieDownloads,
@@ -11,7 +12,7 @@ import { AdminLayout } from "@/components/admin-layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { Film, Users, Crown, Gift, Star, Eye, TrendingUp, Download, Wifi, BarChart3 } from "lucide-react";
+import { Film, Users, Crown, Gift, Star, Eye, TrendingUp, Download, Wifi, BarChart3, RefreshCw } from "lucide-react";
 import { Link } from "wouter";
 import {
   ResponsiveContainer,
@@ -33,18 +34,41 @@ const RANGE_LABELS: Record<Range, string> = {
 };
 
 export default function AdminDashboard() {
-  const { data: stats, isLoading } = useGetAdminStats({
-    query: { queryKey: getGetAdminStatsQueryKey(), refetchInterval: 30_000 },
+  const queryClient = useQueryClient();
+
+  // Real-time-ish polling: refresh every 10s, keep polling while the tab is
+  // hidden, and refetch immediately on window focus / remount so admins always
+  // see fresh numbers within seconds of any user activity.
+  const liveQueryOpts = {
+    refetchInterval: 10_000,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: true,
+    refetchOnMount: true,
+    staleTime: 0,
+  } as const;
+
+  const { data: stats, isLoading, dataUpdatedAt: statsUpdatedAt } = useGetAdminStats({
+    query: { queryKey: getGetAdminStatsQueryKey(), ...liveQueryOpts },
   });
   const { data: downloads } = useGetMovieDownloads({
-    query: { queryKey: getGetMovieDownloadsQueryKey(), refetchInterval: 60_000 },
+    query: { queryKey: getGetMovieDownloadsQueryKey(), ...liveQueryOpts },
   });
 
   const [range, setRange] = useState<Range>("week");
-  const { data: analytics, isLoading: analyticsLoading } = useGetAnalytics(
+  const { data: analytics, isLoading: analyticsLoading, isFetching: analyticsFetching } = useGetAnalytics(
     { range },
-    { query: { queryKey: getGetAnalyticsQueryKey({ range }), refetchInterval: 60_000 } },
+    { query: { queryKey: getGetAnalyticsQueryKey({ range }), ...liveQueryOpts } },
   );
+
+  const refreshAll = () => {
+    queryClient.invalidateQueries({ queryKey: getGetAdminStatsQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetMovieDownloadsQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetAnalyticsQueryKey({ range }) });
+  };
+
+  const lastUpdatedLabel = statsUpdatedAt
+    ? new Date(statsUpdatedAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    : "—";
 
   if (isLoading) {
     return (
@@ -122,9 +146,20 @@ export default function AdminDashboard() {
   return (
     <AdminLayout>
       <div className="space-y-8">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight mb-2">Dashboard Overview</h1>
-          <p className="text-muted-foreground">Welcome to the Vitu administration panel.</p>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight mb-2">Dashboard Overview</h1>
+            <p className="text-muted-foreground">Welcome to the Vitu administration panel.</p>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-muted-foreground hidden sm:inline">
+              Live · updated {lastUpdatedLabel}
+            </span>
+            <Button variant="outline" size="sm" onClick={refreshAll} className="gap-2">
+              <RefreshCw size={14} className={analyticsFetching ? "animate-spin" : ""} />
+              Refresh
+            </Button>
+          </div>
         </div>
 
         {/* KPI cards */}
