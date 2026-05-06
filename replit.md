@@ -23,7 +23,8 @@ A movie streaming and selling platform targeting Ugandan film lovers. Built with
 - **Custom video player** — No default browser controls; fully custom UI with no download affordance
 - **Free movies** — Movies can be marked free (with FREE badge); non-subscribers cannot download
 - **Subscription plans** — 8 tiers in UGX: 4hrs (800), 1 day (1,500), 3 days (3,000), 1 week (5,000), 3 weeks (10,000), 1 month (15,000), 1 year (50,000), Lifetime (110,000)
-- **Admin dashboard** — Password-protected (default: `admin123`) — post movies, manage payment links, grant subscriptions to users
+- **Refer & Earn** — Each user gets a unique 8-char referral code/link on profile. New signups via `?ref=CODE` get a free 4-hour pass; referrer earns a 3-day pass after 10 successful signups. Admin monitors at `/admin/referrals`.
+- **Admin dashboard** — Password-protected (default: `admin123`) — post movies, manage payment links, grant subscriptions to users, monitor referrals
 - **User identity** — Name + phone stored in localStorage, creates user record on first visit
 
 ## Key Commands
@@ -52,7 +53,7 @@ A movie streaming and selling platform targeting Ugandan film lovers. Built with
 
 - `movies` — Movie catalog with image URL, video URL, genre, free/featured flags
 - `subscription_plans` — 8 plan tiers with payment links (admin-configurable)
-- `users` — User records with subscription status, expiry, and `last_seen_at` (presence)
+- `users` — User records with subscription status, expiry, `last_seen_at` (presence), and referral fields (`referral_code`, `referred_by`, `referral_reward_granted`)
 - `downloads` — Per-movie download events (movieId, userId, clerkUserId, createdAt)
 - `signin_events` — Per-session sign-in events for analytics
 

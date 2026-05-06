@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { Crown, Camera, Save, Mail, Loader2, Phone, Bell, BellOff, CheckCircle2 } from "lucide-react";
+import { Crown, Camera, Save, Mail, Loader2, Phone, Bell, BellOff, CheckCircle2, Gift, Copy, Share2, Check } from "lucide-react";
 import { motion } from "framer-motion";
 import { subscribeToPush, unsubscribeFromPush } from "@/components/install-banner";
 
@@ -78,6 +78,16 @@ function ProfileContent() {
   const [serverUser, setServerUser] = useState<ServerUser | null>(null);
   const [pushPermission, setPushPermission] = useState<NotificationPermission>("default");
   const [pushBusy, setPushBusy] = useState(false);
+  const [referral, setReferral] = useState<{
+    code: string;
+    referralCount: number;
+    threshold: number;
+    rewardPlan: string;
+    welcomePlan: string;
+    rewardGranted: boolean;
+    remaining: number;
+  } | null>(null);
+  const [copied, setCopied] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Load profile data from server (single source of truth for first/last/phone)
@@ -112,6 +122,57 @@ function ProfileContent() {
   useEffect(() => {
     if ("Notification" in window) setPushPermission(Notification.permission);
   }, []);
+
+  // Load referral info
+  useEffect(() => {
+    if (!isLoaded || !user) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await getToken();
+        if (!token) return;
+        const res = await fetch(`${basePath}/api/users/me/referral`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled) setReferral(data);
+      } catch {}
+    })();
+    return () => { cancelled = true; };
+  }, [isLoaded, user, getToken]);
+
+  const referralLink = referral
+    ? `${window.location.origin}${import.meta.env.BASE_URL}?ref=${referral.code}`
+    : "";
+
+  const handleCopyReferral = async () => {
+    if (!referralLink) return;
+    try {
+      await navigator.clipboard.writeText(referralLink);
+      setCopied(true);
+      toast({ title: "Referral link copied!" });
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast({ title: "Could not copy link", variant: "destructive" });
+    }
+  };
+
+  const handleShareReferral = async () => {
+    if (!referralLink || !referral) return;
+    const shareData = {
+      title: "Join Vitu Movies",
+      text: `Join me on Vitu Movies and watch the best of African cinema! Sign up with my link and get a free 4-hour pass on the house.`,
+      url: referralLink,
+    };
+    if (navigator.share) {
+      try {
+        await navigator.share(shareData);
+      } catch {}
+    } else {
+      handleCopyReferral();
+    }
+  };
 
   const handleAvatarClick = () => fileInputRef.current?.click();
 
@@ -423,6 +484,72 @@ function ProfileContent() {
                       {isExpired ? "Renew" : "Upgrade"}
                     </Button>
                   </a>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Refer & Earn */}
+          <Card className="border-primary/20 bg-card relative overflow-hidden">
+            <div className="absolute -bottom-16 -left-16 w-48 h-48 bg-primary/10 blur-[60px] rounded-full pointer-events-none" />
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Gift size={18} className="text-primary" />
+                Refer & Earn
+              </CardTitle>
+              <CardDescription>
+                Share Vitu with friends — they get a free 4-hour pass, and you earn a 3-day pass when 10 friends sign up.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {!referral ? (
+                <Skeleton className="h-32 w-full" />
+              ) : (
+                <div className="space-y-4">
+                  <div className="rounded-lg bg-background/60 border border-border/40 p-3">
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Your referral code</p>
+                    <p className="text-2xl font-mono font-bold tracking-widest mt-1 text-primary">{referral.code}</p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-xs">Your referral link</Label>
+                    <div className="flex gap-2">
+                      <Input value={referralLink} readOnly className="bg-background font-mono text-xs" />
+                      <Button size="sm" variant="outline" onClick={handleCopyReferral} className="shrink-0 gap-1.5">
+                        {copied ? <Check size={14} /> : <Copy size={14} />}
+                        {copied ? "Copied" : "Copy"}
+                      </Button>
+                    </div>
+                    <Button size="sm" onClick={handleShareReferral} className="w-full sm:w-auto gap-1.5 shadow-[0_0_12px_rgba(74,222,128,0.2)]">
+                      <Share2 size={14} /> Share Link
+                    </Button>
+                  </div>
+
+                  <div className="pt-2 border-t border-border/30 space-y-2">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground">Friends signed up</span>
+                      <span className="font-semibold">
+                        {referral.referralCount} / {referral.threshold}
+                      </span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-background/60 overflow-hidden">
+                      <div
+                        className="h-full bg-primary transition-all"
+                        style={{ width: `${Math.min(100, (referral.referralCount / referral.threshold) * 100)}%` }}
+                      />
+                    </div>
+                    {referral.rewardGranted ? (
+                      <p className="text-xs text-primary flex items-center gap-1.5 mt-2">
+                        <CheckCircle2 size={12} /> 3-day reward unlocked! Thanks for spreading the word.
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground mt-2">
+                        {referral.remaining > 0
+                          ? `${referral.remaining} more signup${referral.remaining === 1 ? "" : "s"} until your free 3-day pass.`
+                          : "Reward will be granted on your next eligible referral."}
+                      </p>
+                    )}
+                  </div>
                 </div>
               )}
             </CardContent>

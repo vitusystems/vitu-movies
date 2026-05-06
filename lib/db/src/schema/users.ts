@@ -13,6 +13,9 @@ export const usersTable = pgTable("users", {
   subscriptionPlan: text("subscription_plan"),
   subscriptionExpiresAt: timestamp("subscription_expires_at"),
   lastSeenAt: timestamp("last_seen_at"),
+  referralCode: text("referral_code").unique(),
+  referredBy: text("referred_by"),
+  referralRewardGranted: boolean("referral_reward_granted").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

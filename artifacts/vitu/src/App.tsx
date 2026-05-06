@@ -23,6 +23,7 @@ import AdminDashboard from "@/pages/admin/dashboard";
 import AdminMovies from "@/pages/admin/movies";
 import AdminSubscriptions from "@/pages/admin/subscriptions";
 import AdminUsers from "@/pages/admin/users";
+import AdminReferrals from "@/pages/admin/referrals";
 import AdminPayments from "@/pages/admin/payments";
 import AdminAnnouncements from "@/pages/admin/announcements";
 import AdminSettings from "@/pages/admin/settings";
@@ -124,6 +125,21 @@ function ClerkQueryClientCacheInvalidator() {
   return null;
 }
 
+// Capture ?ref=CODE from the URL on every load, *before* the user signs in.
+// Stored in localStorage and applied later by UserSyncOnSignIn on first /users/me sync.
+function ReferralCapture() {
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      const ref = url.searchParams.get("ref");
+      if (ref && /^[A-Z0-9]{6,12}$/i.test(ref)) {
+        localStorage.setItem("vitu_pending_ref", ref.toUpperCase());
+      }
+    } catch {}
+  }, []);
+  return null;
+}
+
 function UserSyncOnSignIn() {
   const { user, isLoaded, isSignedIn } = useUser();
   const { getToken } = useAuth();
@@ -139,9 +155,24 @@ function UserSyncOnSignIn() {
         const token = await getToken();
         if (!token) return;
 
-        await fetch(`${basePath}/api/users/me`, {
+        // Pick up referral code (captured on landing in ReferralCapture, even pre-signup)
+        let refCode: string | null = null;
+        try {
+          refCode = localStorage.getItem("vitu_pending_ref");
+        } catch {}
+
+        const meUrl = refCode
+          ? `${basePath}/api/users/me?ref=${encodeURIComponent(refCode)}`
+          : `${basePath}/api/users/me`;
+
+        const meRes = await fetch(meUrl, {
           headers: { Authorization: `Bearer ${token}` },
         });
+
+        // Only clear pending ref on a successful response so transient errors don't lose attribution
+        if (meRes.ok && refCode) {
+          try { localStorage.removeItem("vitu_pending_ref"); } catch {}
+        }
 
         const email = user.emailAddresses?.[0]?.emailAddress ?? undefined;
         const name = user.fullName || user.firstName || "Vitu User";
@@ -233,6 +264,7 @@ function Router() {
       <Route path="/admin/movies" component={AdminMovies} />
       <Route path="/admin/subscriptions" component={AdminSubscriptions} />
       <Route path="/admin/users" component={AdminUsers} />
+      <Route path="/admin/referrals" component={AdminReferrals} />
       <Route path="/admin/payments" component={AdminPayments} />
       <Route path="/admin/announcements" component={AdminAnnouncements} />
       <Route path="/admin/settings" component={AdminSettings} />
@@ -272,6 +304,7 @@ function ClerkProviderWithRoutes() {
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <ClerkQueryClientCacheInvalidator />
+          <ReferralCapture />
           <AdminAutoGrant />
           <UserSyncOnSignIn />
           <PresenceHeartbeat />

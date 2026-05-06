@@ -2,10 +2,58 @@ import { Router } from "express";
 import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
 import { usersTable, signinEventsTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { CreateUserBody, GetUserSubscriptionParams, GrantUserSubscriptionParams, GrantUserSubscriptionBody } from "@workspace/api-zod";
 
 const router = Router();
+
+const REFERRAL_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function generateReferralCode(): string {
+  let code = "";
+  for (let i = 0; i < 8; i++) {
+    code += REFERRAL_ALPHABET[Math.floor(Math.random() * REFERRAL_ALPHABET.length)];
+  }
+  return code;
+}
+
+async function generateUniqueReferralCode(): Promise<string> {
+  // 32^8 = ~1.1 trillion possibilities; collisions extremely rare. Retry to be safe.
+  for (let attempt = 0; attempt < 16; attempt++) {
+    const code = generateReferralCode();
+    const existing = await db
+      .select({ id: usersTable.id })
+      .from(usersTable)
+      .where(eq(usersTable.referralCode, code))
+      .limit(1);
+    if (!existing[0]) return code;
+  }
+  // Last resort — return a fresh 8-char code; the unique constraint will reject duplicates
+  // and the caller's request will surface the rare error rather than emit a non-spec code.
+  return generateReferralCode();
+}
+
+const PLAN_DAYS: Record<string, number> = {
+  "4hours": 1 / 6,
+  "1day": 1,
+  "3days": 3,
+  "1week": 7,
+  "3weeks": 21,
+  "1month": 30,
+  "1year": 365,
+};
+
+function extendSubscription(currentExpiry: Date | null, currentPlan: string | null, addPlan: string) {
+  if (currentPlan === "lifetime") return { plan: "lifetime", expiresAt: null as Date | null };
+  const days = PLAN_DAYS[addPlan] ?? 0;
+  const ms = days * 24 * 60 * 60 * 1000;
+  const now = Date.now();
+  const baseTime = currentExpiry && currentExpiry.getTime() > now ? currentExpiry.getTime() : now;
+  return { plan: addPlan, expiresAt: new Date(baseTime + ms) };
+}
+
+const REFERRAL_REWARD_THRESHOLD = 10;
+const REFERRAL_REWARD_PLAN = "3days";
+const REFERRAL_WELCOME_PLAN = "4hours";
 
 router.post("/", async (req, res) => {
   const body = CreateUserBody.safeParse(req.body);
@@ -39,15 +87,104 @@ router.get("/me", async (req, res) => {
   const auth = getAuth(req);
   if (!auth?.userId) return res.status(401).json({ error: "Unauthorized" });
 
-  let user = await db.select().from(usersTable).where(eq(usersTable.clerkUserId, auth.userId)).limit(1);
-  if (!user[0]) {
+  const refCodeRaw = typeof req.query.ref === "string" ? req.query.ref.toUpperCase().trim() : null;
+
+  let [user] = await db.select().from(usersTable).where(eq(usersTable.clerkUserId, auth.userId)).limit(1);
+  let isNewUser = false;
+
+  if (!user) {
+    isNewUser = true;
+    const newCode = await generateUniqueReferralCode();
     const [created] = await db.insert(usersTable).values({
       clerkUserId: auth.userId,
       name: "Vitu User",
+      referralCode: newCode,
     }).returning();
-    return res.json(formatUser(created));
+    user = created;
+  } else if (!user.referralCode) {
+    const newCode = await generateUniqueReferralCode();
+    const [updated] = await db.update(usersTable)
+      .set({ referralCode: newCode })
+      .where(eq(usersTable.id, user.id))
+      .returning();
+    user = updated;
   }
-  return res.json(formatUser(user[0]));
+
+  // Apply referral if new user provided a valid code and isn't already attributed
+  if (isNewUser && refCodeRaw && refCodeRaw !== user.referralCode && !user.referredBy) {
+    const [referrer] = await db.select().from(usersTable).where(eq(usersTable.referralCode, refCodeRaw)).limit(1);
+    if (referrer && referrer.id !== user.id) {
+      // Grant 4-hour welcome to new user
+      const welcome = extendSubscription(user.subscriptionExpiresAt, user.subscriptionPlan, REFERRAL_WELCOME_PLAN);
+      const [updatedNew] = await db.update(usersTable).set({
+        referredBy: refCodeRaw,
+        isSubscribed: true,
+        subscriptionPlan: welcome.plan,
+        subscriptionExpiresAt: welcome.expiresAt,
+      }).where(eq(usersTable.id, user.id)).returning();
+      user = updatedNew;
+
+      // Check if referrer now hits threshold and hasn't been rewarded yet
+      const [{ count }] = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(usersTable)
+        .where(eq(usersTable.referredBy, refCodeRaw));
+      const referralCount = Number(count);
+
+      if (referralCount >= REFERRAL_REWARD_THRESHOLD && !referrer.referralRewardGranted) {
+        // Re-read referrer with a conditional update to avoid double-granting under concurrency
+        const [latestReferrer] = await db
+          .select()
+          .from(usersTable)
+          .where(eq(usersTable.id, referrer.id))
+          .limit(1);
+        if (latestReferrer && !latestReferrer.referralRewardGranted) {
+          const reward = extendSubscription(latestReferrer.subscriptionExpiresAt, latestReferrer.subscriptionPlan, REFERRAL_REWARD_PLAN);
+          await db.update(usersTable).set({
+            isSubscribed: true,
+            subscriptionPlan: reward.plan,
+            subscriptionExpiresAt: reward.expiresAt,
+            referralRewardGranted: true,
+          }).where(sql`${usersTable.id} = ${latestReferrer.id} AND ${usersTable.referralRewardGranted} = false`);
+        }
+      }
+    }
+  }
+
+  return res.json(formatUser(user));
+});
+
+router.get("/me/referral", async (req, res) => {
+  const auth = getAuth(req);
+  if (!auth?.userId) return res.status(401).json({ error: "Unauthorized" });
+
+  let [user] = await db.select().from(usersTable).where(eq(usersTable.clerkUserId, auth.userId)).limit(1);
+  if (!user) return res.status(404).json({ error: "User not found" });
+
+  if (!user.referralCode) {
+    const newCode = await generateUniqueReferralCode();
+    const [updated] = await db.update(usersTable)
+      .set({ referralCode: newCode })
+      .where(eq(usersTable.id, user.id))
+      .returning();
+    user = updated;
+  }
+
+  const [{ count }] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(usersTable)
+    .where(eq(usersTable.referredBy, user.referralCode!));
+
+  const total = Number(count);
+  return res.json({
+    code: user.referralCode,
+    referralCount: total,
+    threshold: REFERRAL_REWARD_THRESHOLD,
+    rewardPlan: REFERRAL_REWARD_PLAN,
+    welcomePlan: REFERRAL_WELCOME_PLAN,
+    rewardGranted: user.referralRewardGranted,
+    remaining: Math.max(0, REFERRAL_REWARD_THRESHOLD - total),
+  });
 });
 
 router.put("/me", async (req, res) => {

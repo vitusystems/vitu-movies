@@ -116,6 +116,57 @@ router.get("/users", async (_req, res) => {
   );
 });
 
+router.get("/referrals", async (_req, res) => {
+  // Top referrers (by count) plus aggregate totals
+  const refRows = await db
+    .select({ referredBy: usersTable.referredBy, count: sql<number>`count(*)` })
+    .from(usersTable)
+    .where(sql`${usersTable.referredBy} is not null`)
+    .groupBy(usersTable.referredBy);
+
+  const totalReferrals = refRows.reduce((s, r) => s + Number(r.count ?? 0), 0);
+  const codeToCount: Record<string, number> = {};
+  for (const r of refRows) {
+    if (r.referredBy) codeToCount[r.referredBy] = Number(r.count ?? 0);
+  }
+
+  const referrerCodes = Object.keys(codeToCount);
+  let referrers: any[] = [];
+  if (referrerCodes.length > 0) {
+    referrers = await db
+      .select()
+      .from(usersTable)
+      .where(sql`${usersTable.referralCode} in (${sql.join(referrerCodes.map((c) => sql`${c}`), sql`, `)})`);
+  }
+
+  const leaderboard = referrers
+    .map((u) => ({
+      id: u.id,
+      name: u.name,
+      email: u.email ?? null,
+      phone: u.phone ?? null,
+      referralCode: u.referralCode,
+      referralCount: codeToCount[u.referralCode!] ?? 0,
+      rewardGranted: u.referralRewardGranted,
+    }))
+    .sort((a, b) => b.referralCount - a.referralCount);
+
+  const [{ count: rewardedCount }] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(usersTable)
+    .where(eq(usersTable.referralRewardGranted, true));
+
+  return res.json({
+    totalReferrals,
+    totalReferrers: leaderboard.length,
+    rewardedReferrers: Number(rewardedCount ?? 0),
+    threshold: 10,
+    rewardPlan: "3days",
+    welcomePlan: "4hours",
+    leaderboard,
+  });
+});
+
 router.get("/users/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
