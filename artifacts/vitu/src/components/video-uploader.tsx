@@ -1,0 +1,123 @@
+import { useState, useRef } from "react";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { UploadCloud, X, CheckCircle2 } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+interface Props {
+  kind: "video" | "image";
+  /** Either an admin token or VJ token will be attached automatically */
+  authMode?: "admin" | "vj";
+  onUploaded: (publicUrl: string) => void;
+  accept?: string;
+  label?: string;
+}
+
+export function MediaUploader({ kind, authMode = "admin", onUploaded, accept, label }: Props) {
+  const [progress, setProgress] = useState<number | null>(null);
+  const [filename, setFilename] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const { toast } = useToast();
+
+  const presignHeaders = (): HeadersInit => {
+    const h: Record<string, string> = { "Content-Type": "application/json" };
+    try {
+      if (authMode === "admin") {
+        const t = localStorage.getItem("vitu_admin_token");
+        if (t) h["x-admin-token"] = t;
+      } else {
+        const t = localStorage.getItem("vitu_vj_token");
+        if (t) h["x-vj-token"] = t;
+      }
+    } catch {}
+    return h;
+  };
+
+  const handleFile = async (file: File) => {
+    setFilename(file.name);
+    setDone(false);
+    setProgress(0);
+    try {
+      const presignRes = await fetch(`${basePath}/api/uploads/presign`, {
+        method: "POST",
+        headers: presignHeaders(),
+        body: JSON.stringify({ filename: file.name, contentType: file.type || "application/octet-stream", kind }),
+      });
+      if (!presignRes.ok) {
+        const err = await presignRes.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to get upload URL");
+      }
+      const { uploadUrl, publicUrl } = await presignRes.json();
+
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("PUT", uploadUrl);
+        xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) setProgress(Math.round((e.loaded / e.total) * 100));
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) resolve();
+          else reject(new Error(`Upload failed (${xhr.status})`));
+        };
+        xhr.onerror = () => reject(new Error("Network error during upload"));
+        xhr.send(file);
+      });
+
+      setProgress(100);
+      setDone(true);
+      onUploaded(publicUrl);
+      toast({ title: `${kind === "video" ? "Video" : "Image"} uploaded`, description: file.name });
+    } catch (err: any) {
+      toast({ title: "Upload failed", description: err?.message ?? String(err), variant: "destructive" });
+      setProgress(null);
+      setDone(false);
+    }
+  };
+
+  const reset = () => {
+    setProgress(null);
+    setFilename(null);
+    setDone(false);
+    if (inputRef.current) inputRef.current.value = "";
+  };
+
+  return (
+    <div className="space-y-2">
+      <input
+        ref={inputRef}
+        type="file"
+        accept={accept ?? (kind === "video" ? "video/*" : "image/*")}
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) handleFile(f);
+        }}
+      />
+      {progress === null ? (
+        <Button type="button" variant="outline" className="gap-2 w-full" onClick={() => inputRef.current?.click()}>
+          <UploadCloud size={16} /> {label ?? `Upload ${kind === "video" ? "Video" : "Image"} to Wasabi`}
+        </Button>
+      ) : (
+        <div className="space-y-2 border border-border/50 rounded-lg p-3 bg-muted/20">
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <span className="truncate flex items-center gap-2">
+              {done ? <CheckCircle2 size={14} className="text-primary" /> : <UploadCloud size={14} />}
+              <span className="truncate">{filename}</span>
+            </span>
+            <button type="button" onClick={reset} className="text-muted-foreground hover:text-destructive">
+              <X size={14} />
+            </button>
+          </div>
+          <Progress value={progress} className="h-2" />
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {done ? "Uploaded" : `${progress}%`}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}

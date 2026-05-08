@@ -1,0 +1,213 @@
+import { Router } from "express";
+import bcrypt from "bcryptjs";
+import { db, subAdminsTable, moviesTable, withdrawalsTable } from "@workspace/db";
+import { eq, sql } from "drizzle-orm";
+import { requireAdmin } from "../lib/admin-auth";
+import { issueSubAdminToken, revokeSubAdminToken, requireSubAdmin, type SubAdminAuthedRequest } from "../lib/sub-admin-auth";
+
+const router = Router();
+
+const VIEW_RATE_UGX = 10; // 100 views = 1000 UGX
+
+function publicSubAdmin(s: typeof subAdminsTable.$inferSelect) {
+  return {
+    id: s.id,
+    username: s.username,
+    displayName: s.displayName,
+    email: s.email ?? null,
+    phone: s.phone ?? null,
+    role: s.role,
+    isActive: s.isActive,
+    mobileMoneyNumber: s.mobileMoneyNumber ?? null,
+    createdAt: s.createdAt.toISOString(),
+  };
+}
+
+// ---- VJ login (public) ----
+router.post("/login", async (req, res) => {
+  const username = String(req.body?.username ?? "").trim().toLowerCase();
+  const password = String(req.body?.password ?? "");
+  if (!username || !password) return res.status(400).json({ error: "Missing credentials" });
+  const [row] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.username, username)).limit(1);
+  if (!row || !row.isActive) return res.status(401).json({ error: "Invalid credentials" });
+  const ok = await bcrypt.compare(password, row.passwordHash);
+  if (!ok) return res.status(401).json({ error: "Invalid credentials" });
+  const { token, expiresAt } = issueSubAdminToken(row.id, row.role);
+  return res.json({ success: true, token, expiresAt, subAdmin: publicSubAdmin(row) });
+});
+
+router.post("/logout", async (req, res) => {
+  revokeSubAdminToken(req.header("x-vj-token"));
+  return res.json({ success: true });
+});
+
+// ---- VJ self-service ----
+router.get("/me", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
+  const [row] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.id, req.subAdmin!.id)).limit(1);
+  if (!row) return res.status(404).json({ error: "Not found" });
+  return res.json(publicSubAdmin(row));
+});
+
+router.put("/me", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
+  const { displayName, email, phone, mobileMoneyNumber } = req.body ?? {};
+  const updates: Record<string, unknown> = {};
+  if (typeof displayName === "string" && displayName.trim()) updates.displayName = displayName.trim();
+  if (typeof email === "string") updates.email = email.trim() || null;
+  if (typeof phone === "string") updates.phone = phone.trim() || null;
+  if (typeof mobileMoneyNumber === "string") updates.mobileMoneyNumber = mobileMoneyNumber.trim() || null;
+  if (Object.keys(updates).length === 0) return res.json({ success: true });
+  await db.update(subAdminsTable).set(updates).where(eq(subAdminsTable.id, req.subAdmin!.id));
+  const [row] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.id, req.subAdmin!.id)).limit(1);
+  return res.json(publicSubAdmin(row!));
+});
+
+router.post("/me/change-password", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
+  const current = String(req.body?.currentPassword ?? "");
+  const next = String(req.body?.newPassword ?? "");
+  if (next.length < 6) return res.status(400).json({ error: "New password must be at least 6 characters" });
+  const [row] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.id, req.subAdmin!.id)).limit(1);
+  if (!row) return res.status(404).json({ error: "Not found" });
+  const ok = await bcrypt.compare(current, row.passwordHash);
+  if (!ok) return res.status(401).json({ error: "Current password is wrong" });
+  const passwordHash = await bcrypt.hash(next, 10);
+  await db.update(subAdminsTable).set({ passwordHash }).where(eq(subAdminsTable.id, row.id));
+  return res.json({ success: true });
+});
+
+// ---- Earnings (VJ self) ----
+async function computeEarnings(subAdminId: number) {
+  const [movieAgg] = await db
+    .select({
+      movieCount: sql<number>`count(*)`,
+      totalViews: sql<number>`coalesce(sum(${moviesTable.viewCount}), 0)`,
+    })
+    .from(moviesTable)
+    .where(eq(moviesTable.uploadedById, subAdminId));
+
+  const [withdrawAgg] = await db
+    .select({
+      paid: sql<number>`coalesce(sum(case when ${withdrawalsTable.status} = 'paid' then ${withdrawalsTable.amountUgx} else 0 end), 0)`,
+      pending: sql<number>`coalesce(sum(case when ${withdrawalsTable.status} in ('pending','approved') then ${withdrawalsTable.amountUgx} else 0 end), 0)`,
+    })
+    .from(withdrawalsTable)
+    .where(eq(withdrawalsTable.subAdminId, subAdminId));
+
+  const totalViews = Number(movieAgg?.totalViews ?? 0);
+  const movieCount = Number(movieAgg?.movieCount ?? 0);
+  const grossUgx = totalViews * VIEW_RATE_UGX;
+  const paidUgx = Number(withdrawAgg?.paid ?? 0);
+  const pendingUgx = Number(withdrawAgg?.pending ?? 0);
+  const availableUgx = Math.max(0, grossUgx - paidUgx - pendingUgx);
+  return { movieCount, totalViews, grossUgx, paidUgx, pendingUgx, availableUgx, ratePerViewUgx: VIEW_RATE_UGX };
+}
+
+router.get("/me/earnings", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
+  const data = await computeEarnings(req.subAdmin!.id);
+  return res.json(data);
+});
+
+router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
+  const b = req.body ?? {};
+  const required = ["title", "description", "imageUrl", "videoUrl", "genre"];
+  for (const k of required) {
+    if (!b[k] || typeof b[k] !== "string") return res.status(400).json({ error: `${k} is required` });
+  }
+  const [row] = await db.insert(moviesTable).values({
+    title: b.title,
+    description: b.description,
+    imageUrl: b.imageUrl,
+    videoUrl: b.videoUrl,
+    genre: b.genre,
+    year: Number(b.year ?? new Date().getFullYear()),
+    rating: b.rating ?? "PG",
+    duration: b.duration ?? "0:00",
+    isFree: !!b.isFree,
+    isFeatured: false,
+    isSeries: !!b.isSeries,
+    seasons: Array.isArray(b.seasons) ? b.seasons : null,
+    actors: b.actors || null,
+    vj: b.vj || null,
+    uploadedById: req.subAdmin!.id,
+  }).returning();
+  return res.status(201).json({ id: row.id });
+});
+
+router.get("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
+  const rows = await db
+    .select()
+    .from(moviesTable)
+    .where(eq(moviesTable.uploadedById, req.subAdmin!.id))
+    .orderBy(sql`${moviesTable.createdAt} desc`);
+  return res.json(rows.map((m) => ({
+    id: m.id,
+    title: m.title,
+    imageUrl: m.imageUrl,
+    isSeries: m.isSeries,
+    genre: m.genre,
+    year: m.year,
+    viewCount: m.viewCount ?? 0,
+    earningsUgx: (m.viewCount ?? 0) * VIEW_RATE_UGX,
+    createdAt: m.createdAt.toISOString(),
+  })));
+});
+
+// ---- Admin: manage sub-admins ----
+router.get("/", requireAdmin, async (_req, res) => {
+  const rows = await db.select().from(subAdminsTable).orderBy(sql`${subAdminsTable.createdAt} desc`);
+  // Attach earnings per sub-admin
+  const out = await Promise.all(rows.map(async (r) => ({
+    ...publicSubAdmin(r),
+    earnings: await computeEarnings(r.id),
+  })));
+  return res.json(out);
+});
+
+router.post("/", requireAdmin, async (req, res) => {
+  const username = String(req.body?.username ?? "").trim().toLowerCase();
+  const displayName = String(req.body?.displayName ?? "").trim();
+  const password = String(req.body?.password ?? "");
+  const role = String(req.body?.role ?? "vj");
+  const email = req.body?.email ? String(req.body.email).trim() : null;
+  const phone = req.body?.phone ? String(req.body.phone).trim() : null;
+  const mobileMoneyNumber = req.body?.mobileMoneyNumber ? String(req.body.mobileMoneyNumber).trim() : null;
+  if (!username || !displayName || password.length < 6) {
+    return res.status(400).json({ error: "username, displayName, password (min 6) required" });
+  }
+  if (!["vj", "sub_admin"].includes(role)) return res.status(400).json({ error: "Invalid role" });
+  const [exists] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.username, username)).limit(1);
+  if (exists) return res.status(409).json({ error: "Username taken" });
+  const passwordHash = await bcrypt.hash(password, 10);
+  const [row] = await db.insert(subAdminsTable).values({
+    username, displayName, passwordHash, role, email, phone, mobileMoneyNumber,
+  }).returning();
+  return res.status(201).json(publicSubAdmin(row));
+});
+
+router.put("/:id", requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+  const updates: Record<string, unknown> = {};
+  if (typeof req.body?.displayName === "string") updates.displayName = req.body.displayName.trim();
+  if (typeof req.body?.email === "string") updates.email = req.body.email.trim() || null;
+  if (typeof req.body?.phone === "string") updates.phone = req.body.phone.trim() || null;
+  if (typeof req.body?.mobileMoneyNumber === "string") updates.mobileMoneyNumber = req.body.mobileMoneyNumber.trim() || null;
+  if (typeof req.body?.role === "string" && ["vj", "sub_admin"].includes(req.body.role)) updates.role = req.body.role;
+  if (typeof req.body?.isActive === "boolean") updates.isActive = req.body.isActive;
+  if (typeof req.body?.password === "string" && req.body.password.length >= 6) {
+    updates.passwordHash = await bcrypt.hash(req.body.password, 10);
+  }
+  if (Object.keys(updates).length === 0) return res.json({ success: true });
+  await db.update(subAdminsTable).set(updates).where(eq(subAdminsTable.id, id));
+  const [row] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.id, id)).limit(1);
+  if (!row) return res.status(404).json({ error: "Not found" });
+  return res.json(publicSubAdmin(row));
+});
+
+router.delete("/:id", requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+  await db.delete(subAdminsTable).where(eq(subAdminsTable.id, id));
+  return res.json({ success: true });
+});
+
+export default router;

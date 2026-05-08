@@ -1,0 +1,16 @@
+import { pgTable, serial, text, timestamp, boolean } from "drizzle-orm/pg-core";
+
+export const subAdminsTable = pgTable("sub_admins", {
+  id: serial("id").primaryKey(),
+  username: text("username").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  displayName: text("display_name").notNull(),
+  email: text("email"),
+  phone: text("phone"),
+  role: text("role").notNull().default("vj"),
+  isActive: boolean("is_active").notNull().default(true),
+  mobileMoneyNumber: text("mobile_money_number"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type SubAdmin = typeof subAdminsTable.$inferSelect;

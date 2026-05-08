@@ -27,6 +27,14 @@ import AdminReferrals from "@/pages/admin/referrals";
 import AdminPayments from "@/pages/admin/payments";
 import AdminAnnouncements from "@/pages/admin/announcements";
 import AdminSettings from "@/pages/admin/settings";
+import AdminSubAdmins from "@/pages/admin/sub-admins";
+import AdminWithdrawals from "@/pages/admin/withdrawals";
+import VjLogin from "@/pages/vj/login";
+import VjDashboard from "@/pages/vj/dashboard";
+import VjMovies from "@/pages/vj/movies";
+import VjUpload from "@/pages/vj/upload";
+import VjWithdrawals from "@/pages/vj/withdrawals";
+import Verify2FA, { isTwoFactorVerifiedLocal, markTwoFactorVerified, clearTwoFactorVerified } from "@/pages/verify-2fa";
 import LegalPage from "@/pages/legal";
 
 const queryClient = new QueryClient();
@@ -212,6 +220,63 @@ function UserSyncOnSignIn() {
   return null;
 }
 
+function TwoFactorGate() {
+  const { isLoaded, isSignedIn, user } = useUser();
+  const { sessionId, getToken } = useAuth();
+  const [location, setLocation] = useLocation();
+  const checkedSessionRef = useRef<string | null>(null);
+
+  // Admin (/admin/*) and VJ (/vj/*) portals use their own auth systems
+  // independent of Clerk, so they are intentionally exempt from Clerk 2FA.
+  const isExempt = (path: string) => {
+    const exempt = ["/verify-2fa", "/sign-in", "/sign-up", "/terms", "/privacy", "/refund", "/vj", "/admin"];
+    return exempt.some((p) => path === p || path.startsWith(`${p}/`));
+  };
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || !user || !sessionId) return;
+    if (isExempt(location)) return;
+
+    // Fast path: this Clerk session is already known-verified locally.
+    if (isTwoFactorVerifiedLocal(sessionId)) return;
+
+    // First time we see this Clerk session: check server-side authoritative state.
+    if (checkedSessionRef.current === sessionId) {
+      // Already checked; not verified — redirect.
+      setLocation("/verify-2fa");
+      return;
+    }
+    checkedSessionRef.current = sessionId;
+    (async () => {
+      try {
+        const token = await getToken();
+        const r = await fetch(`${basePath}/api/two-factor/status`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const d = await r.json().catch(() => ({}));
+        if (d?.verified) {
+          markTwoFactorVerified(sessionId);
+        } else {
+          setLocation("/verify-2fa");
+        }
+      } catch {
+        setLocation("/verify-2fa");
+      }
+    })();
+  }, [isLoaded, isSignedIn, user, sessionId, location, setLocation, getToken]);
+
+  // When Clerk session id changes (sign-out or new sign-in), drop the stale local flag.
+  const prevSessionRef = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (prevSessionRef.current !== undefined && prevSessionRef.current !== sessionId) {
+      clearTwoFactorVerified(prevSessionRef.current);
+    }
+    prevSessionRef.current = sessionId ?? null;
+  }, [sessionId]);
+
+  return null;
+}
+
 function PresenceHeartbeat() {
   const { isSignedIn, isLoaded } = useUser();
   const { getToken } = useAuth();
@@ -268,6 +333,16 @@ function Router() {
       <Route path="/admin/payments" component={AdminPayments} />
       <Route path="/admin/announcements" component={AdminAnnouncements} />
       <Route path="/admin/settings" component={AdminSettings} />
+      <Route path="/admin/sub-admins" component={AdminSubAdmins} />
+      <Route path="/admin/withdrawals" component={AdminWithdrawals} />
+
+      <Route path="/vj" component={VjLogin} />
+      <Route path="/vj/dashboard" component={VjDashboard} />
+      <Route path="/vj/movies" component={VjMovies} />
+      <Route path="/vj/upload" component={VjUpload} />
+      <Route path="/vj/withdrawals" component={VjWithdrawals} />
+
+      <Route path="/verify-2fa" component={Verify2FA} />
 
       <Route component={NotFound} />
     </Switch>
@@ -307,6 +382,7 @@ function ClerkProviderWithRoutes() {
           <ReferralCapture />
           <UserSyncOnSignIn />
           <PresenceHeartbeat />
+          <TwoFactorGate />
           <Router />
           <Toaster />
         </TooltipProvider>

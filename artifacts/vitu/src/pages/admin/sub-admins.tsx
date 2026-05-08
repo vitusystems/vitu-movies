@@ -1,0 +1,243 @@
+import { useEffect, useState } from "react";
+import { AdminLayout } from "@/components/admin-layout";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
+import { useToast } from "@/hooks/use-toast";
+import { adminJson } from "@/lib/vj-fetch";
+import { Plus, Edit, Trash2, Eye, KeyRound } from "lucide-react";
+
+interface SubAdmin {
+  id: number;
+  username: string;
+  displayName: string;
+  email: string | null;
+  phone: string | null;
+  role: string;
+  isActive: boolean;
+  mobileMoneyNumber: string | null;
+  createdAt: string;
+  earnings: {
+    movieCount: number;
+    totalViews: number;
+    grossUgx: number;
+    paidUgx: number;
+    pendingUgx: number;
+    availableUgx: number;
+  };
+}
+
+export default function AdminSubAdmins() {
+  const [rows, setRows] = useState<SubAdmin[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [editing, setEditing] = useState<SubAdmin | null>(null);
+  const { toast } = useToast();
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const data = await adminJson<SubAdmin[]>("/api/sub-admins");
+      setRows(data);
+    } catch (err: any) {
+      toast({ title: "Failed to load", description: err.message, variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const remove = async (id: number) => {
+    if (!confirm("Delete this account? Their uploaded movies stay but earnings tracking is lost.")) return;
+    try {
+      await adminJson(`/api/sub-admins/${id}`, { method: "DELETE" });
+      toast({ title: "Deleted" });
+      load();
+    } catch (err: any) {
+      toast({ title: "Delete failed", description: err.message, variant: "destructive" });
+    }
+  };
+
+  return (
+    <AdminLayout>
+      <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Sub-Admins &amp; VJs</h1>
+            <p className="text-sm text-muted-foreground mt-1">Manage VJ accounts. They earn UGX 10 per view on movies they upload.</p>
+          </div>
+          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+            <DialogTrigger asChild>
+              <Button className="gap-2"><Plus size={16} /> Add VJ / Sub-Admin</Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-lg">
+              <DialogHeader><DialogTitle>Create Account</DialogTitle></DialogHeader>
+              <SubAdminForm
+                onSaved={() => { setCreateOpen(false); load(); }}
+              />
+            </DialogContent>
+          </Dialog>
+        </div>
+
+        <Dialog open={!!editing} onOpenChange={(v) => !v && setEditing(null)}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader><DialogTitle>Edit {editing?.displayName}</DialogTitle></DialogHeader>
+            {editing && (
+              <SubAdminForm
+                initial={editing}
+                onSaved={() => { setEditing(null); load(); }}
+              />
+            )}
+          </DialogContent>
+        </Dialog>
+
+        <div className="border border-border/50 rounded-xl bg-card overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-muted/50">
+                <TableHead>Account</TableHead>
+                <TableHead>Role</TableHead>
+                <TableHead className="text-right">Movies</TableHead>
+                <TableHead className="text-right">Views</TableHead>
+                <TableHead className="text-right">Earnings (UGX)</TableHead>
+                <TableHead className="text-right">Available</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {loading ? (
+                <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
+              ) : rows.length === 0 ? (
+                <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">No accounts yet</TableCell></TableRow>
+              ) : rows.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell>
+                    <div>
+                      <div className="font-medium flex items-center gap-2">
+                        {r.displayName}
+                        {!r.isActive && <Badge variant="outline" className="text-destructive border-destructive/40">disabled</Badge>}
+                      </div>
+                      <div className="text-xs text-muted-foreground">@{r.username}{r.phone ? ` • ${r.phone}` : ""}</div>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="outline" className={r.role === "sub_admin" ? "text-amber-400 border-amber-400/30" : "text-purple-400 border-purple-400/30"}>
+                      {r.role === "sub_admin" ? "Sub-Admin" : "VJ"}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{r.earnings.movieCount}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    <span className="inline-flex items-center gap-1"><Eye size={12} />{r.earnings.totalViews.toLocaleString()}</span>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{r.earnings.grossUgx.toLocaleString()}</TableCell>
+                  <TableCell className="text-right tabular-nums text-primary font-medium">{r.earnings.availableUgx.toLocaleString()}</TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex justify-end gap-2">
+                      <Button variant="ghost" size="icon" onClick={() => setEditing(r)}><Edit size={16} /></Button>
+                      <Button variant="ghost" size="icon" className="text-destructive" onClick={() => remove(r.id)}><Trash2 size={16} /></Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+
+        <div className="text-sm text-muted-foreground p-4 rounded-lg bg-muted/30 border border-border/30">
+          <p className="flex items-center gap-2"><KeyRound size={14} className="text-primary" /> VJs sign in at <code className="text-primary">/vj</code> with the username &amp; password you set here.</p>
+        </div>
+      </div>
+    </AdminLayout>
+  );
+}
+
+function SubAdminForm({ initial, onSaved }: { initial?: SubAdmin; onSaved: () => void }) {
+  const [username, setUsername] = useState(initial?.username ?? "");
+  const [displayName, setDisplayName] = useState(initial?.displayName ?? "");
+  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState(initial?.email ?? "");
+  const [phone, setPhone] = useState(initial?.phone ?? "");
+  const [mobileMoneyNumber, setMm] = useState(initial?.mobileMoneyNumber ?? "");
+  const [role, setRole] = useState(initial?.role ?? "vj");
+  const [isActive, setActive] = useState(initial?.isActive ?? true);
+  const [busy, setBusy] = useState(false);
+  const { toast } = useToast();
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const body: any = { displayName, email, phone, mobileMoneyNumber, role, isActive };
+      if (!initial) {
+        body.username = username;
+        body.password = password;
+        await adminJson("/api/sub-admins", { method: "POST", body: JSON.stringify(body) });
+        toast({ title: "Account created" });
+      } else {
+        if (password) body.password = password;
+        await adminJson(`/api/sub-admins/${initial.id}`, { method: "PUT", body: JSON.stringify(body) });
+        toast({ title: "Saved" });
+      }
+      onSaved();
+    } catch (err: any) {
+      toast({ title: "Failed", description: err.message, variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1">
+          <Label>Username</Label>
+          <Input value={username} onChange={(e) => setUsername(e.target.value)} required disabled={!!initial} placeholder="e.g. vjjunior" />
+        </div>
+        <div className="space-y-1">
+          <Label>Display Name</Label>
+          <Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} required placeholder="VJ Junior" />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1">
+          <Label>Email (optional)</Label>
+          <Input type="email" value={email ?? ""} onChange={(e) => setEmail(e.target.value)} />
+        </div>
+        <div className="space-y-1">
+          <Label>Phone</Label>
+          <Input value={phone ?? ""} onChange={(e) => setPhone(e.target.value)} />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1">
+          <Label>Mobile Money Number</Label>
+          <Input value={mobileMoneyNumber ?? ""} onChange={(e) => setMm(e.target.value)} placeholder="e.g. 0772..." />
+        </div>
+        <div className="space-y-1">
+          <Label>Role</Label>
+          <select value={role} onChange={(e) => setRole(e.target.value)} className="w-full bg-background border border-border rounded-md h-9 px-3 text-sm">
+            <option value="vj">VJ</option>
+            <option value="sub_admin">Sub-Admin</option>
+          </select>
+        </div>
+      </div>
+      <div className="space-y-1">
+        <Label>{initial ? "New Password (leave blank to keep)" : "Password"}</Label>
+        <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required={!initial} minLength={6} />
+      </div>
+      {initial && (
+        <div className="flex items-center gap-2">
+          <input id="active" type="checkbox" checked={isActive} onChange={(e) => setActive(e.target.checked)} />
+          <Label htmlFor="active">Account active</Label>
+        </div>
+      )}
+      <div className="flex justify-end pt-2">
+        <Button type="submit" disabled={busy}>{busy ? "Saving..." : initial ? "Save Changes" : "Create"}</Button>
+      </div>
+    </form>
+  );
+}

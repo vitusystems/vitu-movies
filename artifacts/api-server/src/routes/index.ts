@@ -10,6 +10,10 @@ import pushRouter from "./push";
 import commentsRouter from "./comments";
 import likesRouter from "./likes";
 import settingsRouter from "./settings";
+import uploadsRouter from "./uploads";
+import twoFactorRouter from "./two-factor";
+import subAdminsRouter from "./sub-admins";
+import withdrawalsRouter from "./withdrawals";
 
 const router: IRouter = Router();
 
@@ -24,5 +28,9 @@ router.use("/push", pushRouter);
 router.use("/comments", commentsRouter);
 router.use("/likes", likesRouter);
 router.use("/settings", settingsRouter);
+router.use("/uploads", uploadsRouter);
+router.use("/two-factor", twoFactorRouter);
+router.use("/sub-admins", subAdminsRouter);
+router.use("/withdrawals", withdrawalsRouter);
 
 export default router;

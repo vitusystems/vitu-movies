@@ -32,6 +32,7 @@ export const moviesTable = pgTable("movies", {
   actors: text("actors"),
   vj: text("vj"),
   viewCount: integer("view_count").notNull().default(0),
+  uploadedById: integer("uploaded_by_id"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

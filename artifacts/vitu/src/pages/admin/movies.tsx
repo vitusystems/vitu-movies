@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Plus, Edit, Trash2, Search, PlusCircle, Minus, ChevronDown, ChevronUp, Eye, Download, ChevronLeft, ChevronRight, Tv } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
+import { MediaUploader } from "@/components/video-uploader";
 import { useQueryClient } from "@tanstack/react-query";
 
 interface Episode { ep: number; title: string; url: string; }
@@ -184,11 +185,13 @@ export default function AdminMovies() {
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>Image URL (Poster)</Label>
-          <Input required value={formData.imageUrl} onChange={e => setFormData({ ...formData, imageUrl: e.target.value })} />
+          <Input required value={formData.imageUrl} onChange={e => setFormData({ ...formData, imageUrl: e.target.value })} placeholder="paste URL or upload below" />
+          <MediaUploader kind="image" authMode="admin" onUploaded={(url) => setFormData(f => ({ ...f, imageUrl: url }))} label="Upload Poster to Wasabi" />
         </div>
         <div className="space-y-2">
           <Label>{formData.isSeries ? "Trailer / Preview URL" : "Video URL"}</Label>
-          <Input required value={formData.videoUrl} onChange={e => setFormData({ ...formData, videoUrl: e.target.value })} />
+          <Input required value={formData.videoUrl} onChange={e => setFormData({ ...formData, videoUrl: e.target.value })} placeholder="paste URL or upload below" />
+          <MediaUploader kind="video" authMode="admin" onUploaded={(url) => setFormData(f => ({ ...f, videoUrl: url }))} label="Upload Video to Wasabi" />
         </div>
       </div>
 
