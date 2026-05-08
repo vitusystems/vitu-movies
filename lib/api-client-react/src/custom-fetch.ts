@@ -368,12 +368,26 @@ export async function customFetch<T = unknown>(
 
   const requestInfo = { method, url: resolveUrl(input) };
 
-  // Attach admin token when an admin-getter is configured and the request
-  // is targeting an /admin/* endpoint.
-  if (_adminTokenGetter && !headers.has("x-admin-token") && requestInfo.url.includes("/admin/")) {
-    const adminToken = await _adminTokenGetter();
-    if (adminToken) {
-      headers.set("x-admin-token", adminToken);
+  // Attach admin token when an admin-getter is configured and the request is
+  // hitting our own API. Previously the gate was `url.includes("/admin/")`,
+  // which broke admin-protected endpoints living elsewhere (e.g.
+  // /users/:id/grant-subscription, /payments, /push/send, /settings). We now
+  // attach for any same-origin /api/* path, which covers every admin-guarded
+  // route on the server while avoiding leaking the token to unrelated
+  // absolute URLs that might be passed through this fetch wrapper.
+  if (_adminTokenGetter && !headers.has("x-admin-token")) {
+    const u = requestInfo.url;
+    const isOurApi =
+      u.startsWith("/api/") ||
+      u.includes("/api/") && !/^https?:\/\//i.test(u) ||
+      // Absolute URL — only attach if same-origin (browser only).
+      (typeof window !== "undefined" && /^https?:\/\//i.test(u) &&
+        (() => { try { return new URL(u).origin === window.location.origin && new URL(u).pathname.startsWith("/api/"); } catch { return false; } })());
+    if (isOurApi) {
+      const adminToken = await _adminTokenGetter();
+      if (adminToken) {
+        headers.set("x-admin-token", adminToken);
+      }
     }
   }
 

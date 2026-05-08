@@ -52,19 +52,20 @@ const PLAN_LABELS: Record<string, string> = {
   lifetime: "Lifetime Access",
 };
 
-function formatRemaining(expiresAt: string | null, plan: string | null): string {
+function formatRemaining(expiresAt: string | null, plan: string | null, now: number = Date.now()): string {
   if (plan === "lifetime") return "Never expires";
   if (!expiresAt) return "—";
-  const now = Date.now();
   const exp = new Date(expiresAt).getTime();
   const ms = exp - now;
   if (ms <= 0) return "Expired";
   const days = Math.floor(ms / (1000 * 60 * 60 * 24));
   const hours = Math.floor((ms % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
   const mins = Math.floor((ms % (1000 * 60 * 60)) / (1000 * 60));
+  const secs = Math.floor((ms % (1000 * 60)) / 1000);
   if (days > 0) return `${days}d ${hours}h remaining`;
   if (hours > 0) return `${hours}h ${mins}m remaining`;
-  return `${mins}m remaining`;
+  if (mins > 0) return `${mins}m ${secs}s remaining`;
+  return `${secs}s remaining`;
 }
 
 function ProfileContent() {
@@ -283,6 +284,16 @@ function ProfileContent() {
     }
   };
 
+  // Subscription status — tick every second so the countdown is live
+  // (especially important for the 4-hour referral welcome pass). Hooks must
+  // be declared above any early return to keep the hook order stable across
+  // the !isLoaded -> isLoaded transition.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
   if (!isLoaded) {
     return (
       <Layout>
@@ -301,16 +312,13 @@ function ProfileContent() {
       ?? "Vitu User";
   const initials = (displayName.charAt(0) ?? "V").toUpperCase();
   const email = user?.emailAddresses?.[0]?.emailAddress ?? "";
-
-  // Subscription status
-  const now = Date.now();
   const expiresAt = serverUser?.subscriptionExpiresAt ?? null;
   const planKey = serverUser?.subscriptionPlan ?? null;
   const isLifetime = planKey === "lifetime";
   const isExpired = expiresAt ? new Date(expiresAt).getTime() < now : false;
   const isActiveSub = !!serverUser?.isSubscribed && (isLifetime || !isExpired);
   const planLabel = planKey ? (PLAN_LABELS[planKey] ?? planKey) : null;
-  const remaining = formatRemaining(expiresAt, planKey);
+  const remaining = formatRemaining(expiresAt, planKey, now);
 
   return (
     <Layout>

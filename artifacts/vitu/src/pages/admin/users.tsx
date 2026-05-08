@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useListUsers, useGrantUserSubscription, useListSubscriptionPlans } from "@workspace/api-client-react";
+import { useState, useEffect } from "react";
+import { useListUsers, useGrantUserSubscription, useListSubscriptionPlans, getListUsersQueryKey } from "@workspace/api-client-react";
 import { AdminLayout } from "@/components/admin-layout";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -9,8 +9,42 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
-import { Crown, Gift, Eye, Mail, Phone, Calendar, Clock, User } from "lucide-react";
+import { Crown, Gift, Eye, Mail, Phone, Calendar, Clock, User, AlertCircle, Infinity as InfinityIcon } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+
+const PLAN_LABELS: Record<string, string> = {
+  "4hours": "4 Hours Pass",
+  "1day": "1 Day Pass",
+  "3days": "3 Days Pass",
+  "1week": "1 Week Pass",
+  "3weeks": "3 Weeks Pass",
+  "1month": "1 Month Pass",
+  "1year": "1 Year Pass",
+  lifetime: "Lifetime",
+};
+
+function formatRemainingShort(expiresAt: string | null, plan: string | null, now: number): string {
+  if (plan === "lifetime") return "Never expires";
+  if (!expiresAt) return "—";
+  const ms = new Date(expiresAt).getTime() - now;
+  if (ms <= 0) return "Expired";
+  const days = Math.floor(ms / 86_400_000);
+  const hours = Math.floor((ms % 86_400_000) / 3_600_000);
+  const mins = Math.floor((ms % 3_600_000) / 60_000);
+  const secs = Math.floor((ms % 60_000) / 1000);
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${mins}m`;
+  if (mins > 0) return `${mins}m ${secs}s`;
+  return `${secs}s`;
+}
+
+function getSubStatus(user: { isSubscribed: boolean; subscriptionPlan: string | null; subscriptionExpiresAt: string | null }, now: number) {
+  const isLifetime = user.subscriptionPlan === "lifetime";
+  const isExpired = user.subscriptionExpiresAt ? new Date(user.subscriptionExpiresAt).getTime() <= now : false;
+  if (user.isSubscribed && (isLifetime || !isExpired)) return "active" as const;
+  if (user.subscriptionPlan && isExpired) return "expired" as const;
+  return "free" as const;
+}
 
 type UserItem = {
   id: number;
@@ -25,11 +59,28 @@ type UserItem = {
 };
 
 export default function AdminUsers() {
-  const { data: users, isLoading } = useListUsers();
+  // Poll every 10s so the admin always sees fresh subscription state. The
+  // 1s ticker below handles between-fetch countdown updates on the row.
+  const { data: users, isLoading } = useListUsers({
+    query: {
+      queryKey: getListUsersQueryKey(),
+      refetchInterval: 10_000,
+      refetchIntervalInBackground: true,
+      refetchOnWindowFocus: true,
+    },
+  });
   const { data: plans } = useListSubscriptionPlans();
   const grantMutation = useGrantUserSubscription();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+
+  // Tick every second so live countdowns (e.g. the 4-hour referral pass) update
+  // smoothly without waiting for the next 10s server poll.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
 
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
   const [selectedPlanDuration, setSelectedPlanDuration] = useState<string>("");
@@ -52,9 +103,10 @@ export default function AdminUsers() {
       setSelectedUserId(null);
       setSelectedPlanDuration("");
       toast({ title: "Subscription granted successfully" });
-      queryClient.invalidateQueries({ queryKey: ["/api/users"] });
-    } catch (error) {
-      toast({ title: "Failed to grant subscription", variant: "destructive" });
+      queryClient.invalidateQueries({ queryKey: getListUsersQueryKey() });
+    } catch (error: any) {
+      const msg = error?.data?.error || error?.message || "Failed to grant subscription";
+      toast({ title: msg, variant: "destructive" });
     }
   };
 
@@ -76,7 +128,7 @@ export default function AdminUsers() {
                 <TableHead>User</TableHead>
                 <TableHead>Contact</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead>Expires At</TableHead>
+                <TableHead>Time Remaining</TableHead>
                 <TableHead>Joined</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
@@ -89,7 +141,12 @@ export default function AdminUsers() {
                   </TableCell>
                 </TableRow>
               ) : users && users.length > 0 ? (
-                (users as UserItem[]).map((user) => (
+                (users as UserItem[]).map((user) => {
+                  const status = getSubStatus(user, now);
+                  const planLabel = user.subscriptionPlan ? PLAN_LABELS[user.subscriptionPlan] ?? user.subscriptionPlan : null;
+                  const isLifetime = user.subscriptionPlan === "lifetime";
+                  const remaining = formatRemainingShort(user.subscriptionExpiresAt, user.subscriptionPlan, now);
+                  return (
                   <TableRow key={user.id} className="hover:bg-muted/30 transition-colors">
                     <TableCell>
                       <div className="flex items-center gap-3">
@@ -116,9 +173,13 @@ export default function AdminUsers() {
                       </div>
                     </TableCell>
                     <TableCell>
-                      {user.isSubscribed ? (
+                      {status === "active" ? (
                         <Badge className="bg-primary/20 text-primary border-none gap-1">
-                          <Crown size={12} /> {user.subscriptionPlan || "Premium"}
+                          <Crown size={12} /> {planLabel ?? "Premium"}
+                        </Badge>
+                      ) : status === "expired" ? (
+                        <Badge variant="outline" className="border-amber-500/40 text-amber-400 gap-1">
+                          <AlertCircle size={12} /> Expired
                         </Badge>
                       ) : (
                         <Badge variant="outline" className="text-muted-foreground border-border/50">
@@ -126,10 +187,20 @@ export default function AdminUsers() {
                         </Badge>
                       )}
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {user.subscriptionExpiresAt
-                        ? new Date(user.subscriptionExpiresAt).toLocaleDateString()
-                        : "—"}
+                    <TableCell className="text-sm">
+                      {status === "active" && isLifetime ? (
+                        <span className="inline-flex items-center gap-1 text-primary font-medium">
+                          <InfinityIcon size={13} /> Forever
+                        </span>
+                      ) : status === "active" ? (
+                        <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-primary">
+                          <Clock size={12} /> {remaining}
+                        </span>
+                      ) : status === "expired" ? (
+                        <span className="text-amber-400/80">Expired {user.subscriptionExpiresAt ? new Date(user.subscriptionExpiresAt).toLocaleDateString() : ""}</span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {new Date(user.createdAt).toLocaleDateString()}
@@ -155,7 +226,8 @@ export default function AdminUsers() {
                       </div>
                     </TableCell>
                   </TableRow>
-                ))
+                  );
+                })
               ) : (
                 <TableRow>
                   <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
