@@ -38,6 +38,23 @@ export const ListMoviesResponse = zod.object({
       rating: zod.string(),
       isFree: zod.boolean(),
       isFeatured: zod.boolean(),
+      isSeries: zod.boolean(),
+      seasons: zod
+        .array(
+          zod.object({
+            season: zod.number(),
+            episodes: zod.array(
+              zod.object({
+                ep: zod.number(),
+                title: zod.string(),
+                url: zod.string(),
+              }),
+            ),
+          }),
+        )
+        .nullish(),
+      actors: zod.string().nullish(),
+      vj: zod.string().nullish(),
       duration: zod.string(),
       viewCount: zod.number(),
       createdAt: zod.string(),
@@ -59,6 +76,23 @@ export const CreateMovieBody = zod.object({
   rating: zod.string(),
   isFree: zod.boolean(),
   isFeatured: zod.boolean(),
+  isSeries: zod.boolean().optional(),
+  seasons: zod
+    .array(
+      zod.object({
+        season: zod.number(),
+        episodes: zod.array(
+          zod.object({
+            ep: zod.number(),
+            title: zod.string(),
+            url: zod.string(),
+          }),
+        ),
+      }),
+    )
+    .nullish(),
+  actors: zod.string().nullish(),
+  vj: zod.string().nullish(),
   duration: zod.string(),
 });
 
@@ -76,6 +110,23 @@ export const GetFeaturedMoviesResponseItem = zod.object({
   rating: zod.string(),
   isFree: zod.boolean(),
   isFeatured: zod.boolean(),
+  isSeries: zod.boolean(),
+  seasons: zod
+    .array(
+      zod.object({
+        season: zod.number(),
+        episodes: zod.array(
+          zod.object({
+            ep: zod.number(),
+            title: zod.string(),
+            url: zod.string(),
+          }),
+        ),
+      }),
+    )
+    .nullish(),
+  actors: zod.string().nullish(),
+  vj: zod.string().nullish(),
   duration: zod.string(),
   viewCount: zod.number(),
   createdAt: zod.string(),
@@ -135,6 +186,23 @@ export const GetMovieResponse = zod.object({
   rating: zod.string(),
   isFree: zod.boolean(),
   isFeatured: zod.boolean(),
+  isSeries: zod.boolean(),
+  seasons: zod
+    .array(
+      zod.object({
+        season: zod.number(),
+        episodes: zod.array(
+          zod.object({
+            ep: zod.number(),
+            title: zod.string(),
+            url: zod.string(),
+          }),
+        ),
+      }),
+    )
+    .nullish(),
+  actors: zod.string().nullish(),
+  vj: zod.string().nullish(),
   duration: zod.string(),
   viewCount: zod.number(),
   createdAt: zod.string(),
@@ -157,6 +225,23 @@ export const UpdateMovieBody = zod.object({
   rating: zod.string().optional(),
   isFree: zod.boolean().optional(),
   isFeatured: zod.boolean().optional(),
+  isSeries: zod.boolean().optional(),
+  seasons: zod
+    .array(
+      zod.object({
+        season: zod.number(),
+        episodes: zod.array(
+          zod.object({
+            ep: zod.number(),
+            title: zod.string(),
+            url: zod.string(),
+          }),
+        ),
+      }),
+    )
+    .nullish(),
+  actors: zod.string().nullish(),
+  vj: zod.string().nullish(),
   duration: zod.string().optional(),
 });
 
@@ -171,6 +256,23 @@ export const UpdateMovieResponse = zod.object({
   rating: zod.string(),
   isFree: zod.boolean(),
   isFeatured: zod.boolean(),
+  isSeries: zod.boolean(),
+  seasons: zod
+    .array(
+      zod.object({
+        season: zod.number(),
+        episodes: zod.array(
+          zod.object({
+            ep: zod.number(),
+            title: zod.string(),
+            url: zod.string(),
+          }),
+        ),
+      }),
+    )
+    .nullish(),
+  actors: zod.string().nullish(),
+  vj: zod.string().nullish(),
   duration: zod.string(),
   viewCount: zod.number(),
   createdAt: zod.string(),

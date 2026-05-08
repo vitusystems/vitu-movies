@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, Edit, Trash2, Search, PlusCircle, Minus, ChevronDown, ChevronUp, Eye, Download, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, Edit, Trash2, Search, PlusCircle, Minus, ChevronDown, ChevronUp, Eye, Download, ChevronLeft, ChevronRight, Tv } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { useQueryClient } from "@tanstack/react-query";
@@ -320,15 +320,33 @@ export default function AdminMovies() {
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input placeholder="Search movies..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
             </div>
+            <Button
+              variant="outline"
+              className="gap-2"
+              onClick={() => {
+                setFormData({ ...defaultMovieForm, isSeries: false });
+                setExpandedSeason(null);
+                setIsCreateOpen(true);
+              }}
+            >
+              <Plus size={16} /> Add Movie
+            </Button>
+            <Button
+              className="gap-2 bg-purple-600 hover:bg-purple-600/90 text-white"
+              onClick={() => {
+                setFormData({ ...defaultMovieForm, isSeries: true, seasons: [defaultSeason(1)], duration: "" });
+                setExpandedSeason(1);
+                setIsCreateOpen(true);
+              }}
+            >
+              <Tv size={16} /> Add Series
+            </Button>
             <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-              <DialogTrigger asChild>
-                <Button className="gap-2" onClick={() => { setFormData(defaultMovieForm); setExpandedSeason(null); }}>
-                  <Plus size={16} /> Add Movie
-                </Button>
-              </DialogTrigger>
               <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-                <DialogHeader><DialogTitle>Add New Movie / Series</DialogTitle></DialogHeader>
-                {renderForm(handleCreate, "Add Movie", createMutation.isPending)}
+                <DialogHeader>
+                  <DialogTitle>{formData.isSeries ? "Add New Series" : "Add New Movie"}</DialogTitle>
+                </DialogHeader>
+                {renderForm(handleCreate, formData.isSeries ? "Add Series" : "Add Movie", createMutation.isPending)}
               </DialogContent>
             </Dialog>
           </div>

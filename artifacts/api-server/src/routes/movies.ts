@@ -142,11 +142,7 @@ router.post("/", async (req, res) => {
   const body = CreateMovieBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Invalid body" });
 
-  const data: any = body.data;
-  if (req.body.actors !== undefined) data.actors = req.body.actors || null;
-  if (req.body.vj !== undefined) data.vj = req.body.vj || null;
-
-  const [movie] = await db.insert(moviesTable).values(data).returning();
+  const [movie] = await db.insert(moviesTable).values(body.data as any).returning();
 
   // Build a rich, native-feeling notification for the new movie
   const tagline =
@@ -182,11 +178,7 @@ router.put("/:id", async (req, res) => {
   const body = UpdateMovieBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Invalid body" });
 
-  const data: any = { ...body.data };
-  if (req.body.actors !== undefined) data.actors = req.body.actors || null;
-  if (req.body.vj !== undefined) data.vj = req.body.vj || null;
-
-  const [movie] = await db.update(moviesTable).set(data).where(eq(moviesTable.id, params.data.id)).returning();
+  const [movie] = await db.update(moviesTable).set(body.data as any).where(eq(moviesTable.id, params.data.id)).returning();
   if (!movie) return res.status(404).json({ error: "Movie not found" });
   return res.json(formatMovie(movie));
 });

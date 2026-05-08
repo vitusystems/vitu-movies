@@ -589,6 +589,28 @@ components:
           type: string
       required: [status]
 
+    Episode:
+      type: object
+      properties:
+        ep:
+          type: integer
+        title:
+          type: string
+        url:
+          type: string
+      required: [ep, title, url]
+
+    Season:
+      type: object
+      properties:
+        season:
+          type: integer
+        episodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Episode"
+      required: [season, episodes]
+
     Movie:
       type: object
       properties:
@@ -612,13 +634,26 @@ components:
           type: boolean
         isFeatured:
           type: boolean
+        isSeries:
+          type: boolean
+        seasons:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/Season"
+        actors:
+          type: string
+          nullable: true
+        vj:
+          type: string
+          nullable: true
         duration:
           type: string
         viewCount:
           type: integer
         createdAt:
           type: string
-      required: [id, title, description, imageUrl, videoUrl, genre, year, rating, isFree, isFeatured, duration, viewCount, createdAt]
+      required: [id, title, description, imageUrl, videoUrl, genre, year, rating, isFree, isFeatured, isSeries, duration, viewCount, createdAt]
 
     CreateMovieBody:
       type: object
@@ -641,6 +676,19 @@ components:
           type: boolean
         isFeatured:
           type: boolean
+        isSeries:
+          type: boolean
+        seasons:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/Season"
+        actors:
+          type: string
+          nullable: true
+        vj:
+          type: string
+          nullable: true
         duration:
           type: string
       required: [title, description, imageUrl, videoUrl, genre, year, rating, isFree, isFeatured, duration]
@@ -666,6 +714,19 @@ components:
           type: boolean
         isFeatured:
           type: boolean
+        isSeries:
+          type: boolean
+        seasons:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/Season"
+        actors:
+          type: string
+          nullable: true
+        vj:
+          type: string
+          nullable: true
         duration:
           type: string
 

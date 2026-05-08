@@ -86,10 +86,10 @@ export default function MovieDetail() {
 
   const canWatch = (movie?.isFree) || subscription.isSubscribed;
 
-  const seasons: Season[] = (movie as any)?.seasons ?? [];
-  const isSeries = (movie as any)?.isSeries ?? false;
-  const actors: string | null = (movie as any)?.actors ?? null;
-  const vj: string | null = (movie as any)?.vj ?? null;
+  const seasons: Season[] = (movie?.seasons as Season[] | undefined) ?? [];
+  const isSeries = movie?.isSeries ?? false;
+  const actors: string | null = movie?.actors ?? null;
+  const vj: string | null = movie?.vj ?? null;
 
   const firstEp = seasons[0]?.episodes[0];
   const [activeSeason, setActiveSeason] = useState<number>(seasons[0]?.season ?? 1);

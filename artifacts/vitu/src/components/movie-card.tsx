@@ -26,11 +26,19 @@ export function MovieCard({ movie, index }: { movie: Movie, index: number }) {
         loading="lazy"
       />
       
-      {movie.isFree && (
-        <Badge className="absolute top-3 right-3 z-20 bg-primary text-primary-foreground border-none font-bold">
-          FREE
-        </Badge>
-      )}
+      {/* Top-right stack: SERIE badge above FREE badge if both apply */}
+      <div className="absolute top-3 right-3 z-20 flex flex-col items-end gap-1.5">
+        {movie.isSeries && (
+          <Badge className="bg-purple-600 text-white border-none font-bold tracking-wide shadow-[0_0_10px_rgba(168,85,247,0.5)]">
+            SERIE
+          </Badge>
+        )}
+        {movie.isFree && (
+          <Badge className="bg-primary text-primary-foreground border-none font-bold">
+            FREE
+          </Badge>
+        )}
+      </div>
 
       {(() => {
         if (!movie.createdAt) return null;

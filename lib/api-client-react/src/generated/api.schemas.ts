@@ -9,6 +9,17 @@ export interface HealthStatus {
   status: string;
 }
 
+export interface Episode {
+  ep: number;
+  title: string;
+  url: string;
+}
+
+export interface Season {
+  season: number;
+  episodes: Episode[];
+}
+
 export interface Movie {
   id: number;
   title: string;
@@ -20,6 +31,10 @@ export interface Movie {
   rating: string;
   isFree: boolean;
   isFeatured: boolean;
+  isSeries: boolean;
+  seasons?: Season[] | null;
+  actors?: string | null;
+  vj?: string | null;
   duration: string;
   viewCount: number;
   createdAt: string;
@@ -35,6 +50,10 @@ export interface CreateMovieBody {
   rating: string;
   isFree: boolean;
   isFeatured: boolean;
+  isSeries?: boolean;
+  seasons?: Season[] | null;
+  actors?: string | null;
+  vj?: string | null;
   duration: string;
 }
 
@@ -48,6 +67,10 @@ export interface UpdateMovieBody {
   rating?: string;
   isFree?: boolean;
   isFeatured?: boolean;
+  isSeries?: boolean;
+  seasons?: Season[] | null;
+  actors?: string | null;
+  vj?: string | null;
   duration?: string;
 }
 
