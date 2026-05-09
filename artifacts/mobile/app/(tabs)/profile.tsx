@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
+import { formatBytes, useDownloads } from "@/lib/downloads";
 import { useUser } from "@/lib/user";
 import { useGetUserSubscription } from "@workspace/api-client-react";
 
@@ -22,10 +23,10 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, loading, setUser } = useUser();
+  const dls = useDownloads();
+  const downloadCount = Object.keys(dls.downloads).length;
 
-  const sub = useGetUserSubscription(user?.id ?? 0, {
-    query: { enabled: !!user?.id } as never,
-  });
+  const sub = useGetUserSubscription(user?.id ?? 0, { query: { enabled: !!user?.id } as never });
 
   if (loading) {
     return (
@@ -37,28 +38,37 @@ export default function ProfileScreen() {
 
   if (!user) {
     return (
-      <View style={[styles.center, { backgroundColor: colors.background, padding: 24 }]}>
+      <ScrollView
+        style={{ flex: 1, backgroundColor: colors.background }}
+        contentContainerStyle={{ paddingTop: insets.top + 60, paddingBottom: insets.bottom + 100, paddingHorizontal: 24, alignItems: "center" }}
+      >
         <View style={[styles.avatarBig, { backgroundColor: colors.card }]}>
           <Feather name="user" size={42} color={colors.mutedForeground} />
         </View>
         <Text style={[styles.h1, { color: colors.foreground, marginTop: 20 }]}>Welcome to Vitu</Text>
         <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", textAlign: "center", marginTop: 8, lineHeight: 20 }}>
-          Sign in to track your subscription, get a referral code, and manage your account.
+          Sign in to track your subscription and manage your account.
         </Text>
         <Pressable
           onPress={() => router.push("/sign-in")}
           style={[styles.btn, { backgroundColor: colors.primary, marginTop: 24 }]}
         >
-          <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_600SemiBold", fontSize: 15 }}>
-            Sign in
+          <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_600SemiBold", fontSize: 15 }}>Sign in</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => router.push("/vj/login")}
+          style={{ marginTop: 16 }}
+          hitSlop={6}
+        >
+          <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_500Medium", fontSize: 13 }}>
+            VJ portal →
           </Text>
         </Pressable>
-      </View>
+      </ScrollView>
     );
   }
 
   const initials = user.name.trim().split(/\s+/).slice(0, 2).map((s) => s[0]?.toUpperCase()).join("");
-
   const onSignOut = () => {
     Alert.alert("Sign out", "Are you sure?", [
       { text: "Cancel", style: "cancel" },
@@ -71,7 +81,7 @@ export default function ProfileScreen() {
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={{ paddingTop: insets.top + 24, paddingBottom: insets.bottom + 100, paddingHorizontal: 16 }}
     >
-      <View style={[styles.header]}>
+      <View style={styles.header}>
         <View style={[styles.avatarBig, { backgroundColor: colors.primary }]}>
           <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_700Bold", fontSize: 26 }}>
             {initials || "?"}
@@ -83,33 +93,40 @@ export default function ProfileScreen() {
 
       <Section title="Subscription" colors={colors}>
         {sub.isLoading ? (
-          <ActivityIndicator color={colors.primary} />
+          <View style={{ padding: 14 }}><ActivityIndicator color={colors.primary} /></View>
         ) : sub.data?.isSubscribed ? (
           <Row
             icon="check-circle"
             iconColor={colors.primary}
             title={sub.data.plan ?? "Active"}
             subtitle={
-              sub.data.isLifetime
-                ? "Lifetime access"
-                : sub.data.expiresAt
-                  ? `Expires ${new Date(sub.data.expiresAt).toLocaleDateString()}`
+              sub.data.isLifetime ? "Lifetime access"
+                : sub.data.expiresAt ? `Expires ${new Date(sub.data.expiresAt).toLocaleDateString()}`
                   : ""
             }
             colors={colors}
           />
         ) : (
           <Pressable onPress={() => router.push("/subscribe")}>
-            <Row
-              icon="lock"
-              iconColor={colors.mutedForeground}
-              title="No active plan"
-              subtitle="Tap to choose a subscription"
-              colors={colors}
-              chevron
-            />
+            <Row icon="lock" iconColor={colors.mutedForeground} title="No active plan" subtitle="Tap to choose a subscription" colors={colors} chevron />
           </Pressable>
         )}
+      </Section>
+
+      <Section title="Library" colors={colors}>
+        <Pressable onPress={() => router.push("/downloads")}>
+          <Row
+            icon="download-cloud"
+            title="Downloads"
+            subtitle={
+              downloadCount === 0
+                ? "No movies downloaded"
+                : `${downloadCount} ${downloadCount === 1 ? "movie" : "movies"} · ${formatBytes(dls.totalBytes)}`
+            }
+            colors={colors}
+            chevron
+          />
+        </Pressable>
       </Section>
 
       <Section title="Account" colors={colors}>
@@ -120,6 +137,10 @@ export default function ProfileScreen() {
           }}
         >
           <Row icon="phone" title="Phone" subtitle={user.phone} colors={colors} chevron />
+        </Pressable>
+        <View style={[styles.divider, { backgroundColor: colors.border }]} />
+        <Pressable onPress={() => router.push("/vj/login")}>
+          <Row icon="film" title="VJ portal" subtitle="Sign in as a VJ" colors={colors} chevron />
         </Pressable>
         <View style={[styles.divider, { backgroundColor: colors.border }]} />
         <Pressable onPress={onSignOut}>

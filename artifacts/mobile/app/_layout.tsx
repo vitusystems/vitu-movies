@@ -17,6 +17,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { setBaseUrl } from "@workspace/api-client-react";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { DownloadsProvider } from "@/lib/downloads";
 import { UserProvider } from "@/lib/user";
 
 SplashScreen.preventAutoHideAsync();
@@ -37,7 +38,9 @@ function RootLayoutNav() {
     <Stack screenOptions={{ headerBackTitle: "Back", headerShown: false, contentStyle: { backgroundColor: "#0a0f0a" } }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="movie/[id]" options={{ animation: "fade_from_bottom" }} />
+      <Stack.Screen name="downloads" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="sign-in" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
+      <Stack.Screen name="vj" />
     </Stack>
   );
 }
@@ -63,12 +66,14 @@ export default function RootLayout() {
       <ErrorBoundary>
         <QueryClientProvider client={queryClient}>
           <UserProvider>
-            <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#0a0f0a" }}>
-              <KeyboardProvider>
-                <StatusBar style="light" />
-                <RootLayoutNav />
-              </KeyboardProvider>
-            </GestureHandlerRootView>
+            <DownloadsProvider>
+              <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#0a0f0a" }}>
+                <KeyboardProvider>
+                  <StatusBar style="light" />
+                  <RootLayoutNav />
+                </KeyboardProvider>
+              </GestureHandlerRootView>
+            </DownloadsProvider>
           </UserProvider>
         </QueryClientProvider>
       </ErrorBoundary>

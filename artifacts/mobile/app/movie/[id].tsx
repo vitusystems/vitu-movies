@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
+import { isDownloadEligible, useDownloads } from "@/lib/downloads";
 import { useUser } from "@/lib/user";
 import {
   useGetMovie,
@@ -31,6 +32,8 @@ export default function MovieDetailsScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const id = Number(params.id);
   const { user } = useUser();
+  const dls = useDownloads();
+  const dlStatus = dls.statusFor(id);
 
   const movie = useGetMovie(id, { query: { enabled: !!id } as never });
   const sub = useGetUserSubscription(user?.id ?? 0, { query: { enabled: !!user?.id } as never });
@@ -40,17 +43,16 @@ export default function MovieDetailsScreen() {
   const [playing, setPlaying] = useState(false);
   const viewRecorded = useRef(false);
 
+  const playableUri =
+    dlStatus.state === "done" ? dlStatus.localUri : movie.data?.videoUrl;
+
   const onPlay = () => {
     if (!movie.data) return;
-    if (!movie.data.isFree && !sub.data?.isSubscribed) {
-      Alert.alert(
-        "Subscription required",
-        "This movie requires an active subscription. Subscribe now to watch.",
-        [
-          { text: "Cancel", style: "cancel" },
-          { text: "Subscribe", onPress: () => router.push("/subscribe") },
-        ],
-      );
+    if (!movie.data.isFree && !sub.data?.isSubscribed && dlStatus.state !== "done") {
+      Alert.alert("Subscription required", "This movie requires an active subscription.", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Subscribe", onPress: () => router.push("/subscribe") },
+      ]);
       return;
     }
     if (!viewRecorded.current && id) {
@@ -60,24 +62,42 @@ export default function MovieDetailsScreen() {
     setPlaying(true);
   };
 
-  const onDownload = () => {
+  const onDownload = async () => {
     if (!movie.data) return;
+    if (dlStatus.state === "done") {
+      Alert.alert("Remove download?", `"${movie.data.title}" will be removed from your device.`, [
+        { text: "Cancel", style: "cancel" },
+        { text: "Remove", style: "destructive", onPress: () => dls.remove(id) },
+      ]);
+      return;
+    }
+    if (dlStatus.state === "downloading") return;
+
     if (!sub.data?.isSubscribed) {
+      Alert.alert("Subscribe to download", "Downloads require an active subscription.", [
+        { text: "Cancel", style: "cancel" },
+        { text: "View plans", onPress: () => router.push("/subscribe") },
+      ]);
+      return;
+    }
+    if (!isDownloadEligible(sub.data.plan)) {
       Alert.alert(
-        "Subscription required",
-        "Downloads are available for subscribers only.",
+        "Upgrade required",
+        "Downloads are available on the 3-day pass and longer plans. Upgrade to download.",
         [
           { text: "Cancel", style: "cancel" },
-          { text: "Subscribe", onPress: () => router.push("/subscribe") },
+          { text: "View plans", onPress: () => router.push("/subscribe") },
         ],
       );
       return;
     }
     if (id) recordDownload.mutate({ id });
-    Alert.alert(
-      "Download",
-      "Downloads are best done from a desktop browser. We've recorded your request.",
-    );
+    await dls.startDownload({
+      id: movie.data.id,
+      title: movie.data.title,
+      imageUrl: movie.data.imageUrl,
+      videoUrl: movie.data.videoUrl,
+    });
   };
 
   if (movie.isLoading) {
@@ -101,16 +121,20 @@ export default function MovieDetailsScreen() {
 
   const m = movie.data;
 
+  const downloadIcon =
+    dlStatus.state === "done" ? "check-circle"
+      : dlStatus.state === "downloading" ? "loader"
+        : "download";
+  const downloadColor =
+    dlStatus.state === "done" ? colors.primary
+      : colors.foreground;
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Hero / player */}
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 32 }} showsVerticalScrollIndicator={false}>
         <View style={styles.hero}>
-          {playing ? (
-            <PlayerView url={m.videoUrl} onClose={() => setPlaying(false)} />
+          {playing && playableUri ? (
+            <PlayerView url={playableUri} onClose={() => setPlaying(false)} />
           ) : (
             <>
               <Image source={m.imageUrl} style={StyleSheet.absoluteFill} contentFit="cover" />
@@ -118,11 +142,7 @@ export default function MovieDetailsScreen() {
                 colors={["rgba(10,15,10,0.4)", "transparent", colors.background]}
                 style={StyleSheet.absoluteFill}
               />
-              <Pressable
-                onPress={() => router.back()}
-                style={[styles.backBtn, { top: insets.top + 8 }]}
-                hitSlop={8}
-              >
+              <Pressable onPress={() => router.back()} style={[styles.backBtn, { top: insets.top + 8 }]} hitSlop={8}>
                 <Feather name="arrow-left" size={22} color="#fff" />
               </Pressable>
               <Pressable onPress={onPlay} style={styles.playOverlay}>
@@ -134,7 +154,6 @@ export default function MovieDetailsScreen() {
           )}
         </View>
 
-        {/* Title block */}
         <View style={{ paddingHorizontal: 20, marginTop: 16 }}>
           <View style={styles.titleRow}>
             {m.isFree ? (
@@ -142,9 +161,10 @@ export default function MovieDetailsScreen() {
                 <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_700Bold", fontSize: 10 }}>FREE</Text>
               </View>
             ) : null}
-            {m.isSeries ? (
-              <View style={[styles.badge, { backgroundColor: colors.secondary, marginLeft: 6 }]}>
-                <Text style={{ color: colors.foreground, fontFamily: "Inter_700Bold", fontSize: 10 }}>SERIES</Text>
+            {dlStatus.state === "done" ? (
+              <View style={[styles.badge, { backgroundColor: colors.secondary, marginLeft: 6, flexDirection: "row", alignItems: "center", gap: 4 }]}>
+                <Feather name="download" size={10} color={colors.primary} />
+                <Text style={{ color: colors.primary, fontFamily: "Inter_700Bold", fontSize: 10 }}>OFFLINE</Text>
               </View>
             ) : null}
           </View>
@@ -152,9 +172,7 @@ export default function MovieDetailsScreen() {
           <Text style={[styles.meta, { color: colors.mutedForeground }]}>
             {[m.year, m.genre, m.rating, m.duration].filter(Boolean).join("  ·  ")}
           </Text>
-          {m.vj ? (
-            <Text style={[styles.meta, { color: colors.primary, marginTop: 4 }]}>VJ {m.vj}</Text>
-          ) : null}
+          {m.vj ? <Text style={[styles.meta, { color: colors.primary, marginTop: 4 }]}>VJ {m.vj}</Text> : null}
 
           <View style={styles.actionRow}>
             <Pressable onPress={onPlay} style={[styles.actionBtn, { backgroundColor: colors.primary }]}>
@@ -163,10 +181,39 @@ export default function MovieDetailsScreen() {
                 {playing ? "Restart" : "Watch"}
               </Text>
             </Pressable>
-            <Pressable onPress={onDownload} style={[styles.actionBtnSec, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <Feather name="download" size={18} color={colors.foreground} />
+            <Pressable
+              onPress={onDownload}
+              style={[styles.actionBtnSec, { backgroundColor: colors.card, borderColor: colors.border }]}
+            >
+              {dlStatus.state === "downloading" ? (
+                <ActivityIndicator color={colors.primary} size="small" />
+              ) : (
+                <Feather name={downloadIcon} size={18} color={downloadColor} />
+              )}
             </Pressable>
           </View>
+
+          {dlStatus.state === "downloading" ? (
+            <View style={{ marginTop: 12 }}>
+              <View style={{ height: 4, backgroundColor: colors.card, borderRadius: 2, overflow: "hidden" }}>
+                <View
+                  style={{
+                    height: "100%",
+                    width: `${Math.round(dlStatus.progress * 100)}%`,
+                    backgroundColor: colors.primary,
+                  }}
+                />
+              </View>
+              <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 11, marginTop: 6 }}>
+                Downloading… {Math.round(dlStatus.progress * 100)}%
+              </Text>
+            </View>
+          ) : null}
+          {dlStatus.state === "error" ? (
+            <Text style={{ color: colors.destructive, fontFamily: "Inter_500Medium", fontSize: 12, marginTop: 8 }}>
+              {dlStatus.message}
+            </Text>
+          ) : null}
 
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Synopsis</Text>
           <Text style={[styles.body, { color: colors.mutedForeground }]}>{m.description}</Text>
@@ -187,16 +234,9 @@ export default function MovieDetailsScreen() {
                     Season {s.season}
                   </Text>
                   {s.episodes.map((e) => (
-                    <View
-                      key={e.ep}
-                      style={[styles.episodeRow, { backgroundColor: colors.card, borderColor: colors.border }]}
-                    >
-                      <Text style={{ color: colors.primary, fontFamily: "Inter_700Bold", width: 26 }}>
-                        {e.ep}
-                      </Text>
-                      <Text style={{ color: colors.foreground, fontFamily: "Inter_500Medium", flex: 1 }}>
-                        {e.title}
-                      </Text>
+                    <View key={e.ep} style={[styles.episodeRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                      <Text style={{ color: colors.primary, fontFamily: "Inter_700Bold", width: 26 }}>{e.ep}</Text>
+                      <Text style={{ color: colors.foreground, fontFamily: "Inter_500Medium", flex: 1 }}>{e.title}</Text>
                     </View>
                   ))}
                 </View>
@@ -210,16 +250,10 @@ export default function MovieDetailsScreen() {
 }
 
 function PlayerView({ url, onClose }: { url: string; onClose: () => void }) {
-  const player = useVideoPlayer(url, (p) => {
-    p.play();
-  });
-
+  const player = useVideoPlayer(url, (p) => { p.play(); });
   useEffect(() => {
-    return () => {
-      try { player.pause(); } catch { /* ignore */ }
-    };
+    return () => { try { player.pause(); } catch { /* ignore */ } };
   }, [player]);
-
   return (
     <View style={StyleSheet.absoluteFill}>
       <VideoView
@@ -230,7 +264,7 @@ function PlayerView({ url, onClose }: { url: string; onClose: () => void }) {
         allowsFullscreen
         allowsPictureInPicture
       />
-      <Pressable onPress={onClose} style={[styles.closeBtn]} hitSlop={8}>
+      <Pressable onPress={onClose} style={styles.closeBtn} hitSlop={8}>
         <Feather name="x" size={22} color="#fff" />
       </Pressable>
     </View>
@@ -241,36 +275,17 @@ const HERO_H = 280;
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  hero: {
-    width: "100%",
-    height: HERO_H,
-    backgroundColor: "#000",
-    position: "relative",
-  },
+  hero: { width: "100%", height: HERO_H, backgroundColor: "#000", position: "relative" },
   backBtn: {
-    position: "absolute",
-    left: 12,
-    width: 36, height: 36, borderRadius: 18,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    alignItems: "center", justifyContent: "center",
-    zIndex: 5,
+    position: "absolute", left: 12, width: 36, height: 36, borderRadius: 18,
+    backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center", zIndex: 5,
   },
   closeBtn: {
-    position: "absolute",
-    top: 16, right: 16,
-    width: 36, height: 36, borderRadius: 18,
-    backgroundColor: "rgba(0,0,0,0.6)",
-    alignItems: "center", justifyContent: "center",
-    zIndex: 10,
+    position: "absolute", top: 16, right: 16, width: 36, height: 36, borderRadius: 18,
+    backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center", zIndex: 10,
   },
-  playOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: "center", justifyContent: "center",
-  },
-  playCircle: {
-    width: 70, height: 70, borderRadius: 35,
-    alignItems: "center", justifyContent: "center",
-  },
+  playOverlay: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
+  playCircle: { width: 70, height: 70, borderRadius: 35, alignItems: "center", justifyContent: "center" },
   titleRow: { flexDirection: "row" },
   badge: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 4 },
   title: { fontSize: 26, fontFamily: "Inter_700Bold", marginTop: 8, lineHeight: 30 },
@@ -281,8 +296,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14, borderRadius: 10,
   },
   actionBtnSec: {
-    width: 52, alignItems: "center", justifyContent: "center",
-    borderRadius: 10, borderWidth: 1,
+    width: 52, alignItems: "center", justifyContent: "center", borderRadius: 10, borderWidth: 1,
   },
   sectionTitle: { fontSize: 15, fontFamily: "Inter_700Bold", marginTop: 24, marginBottom: 6 },
   body: { fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 21 },
