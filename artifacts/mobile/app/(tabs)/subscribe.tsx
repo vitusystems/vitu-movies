@@ -1,0 +1,139 @@
+import { Feather } from "@expo/vector-icons";
+import * as WebBrowser from "expo-web-browser";
+import React from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { useColors } from "@/hooks/useColors";
+import { useUser } from "@/lib/user";
+import {
+  useGetUserSubscription,
+  useListSubscriptionPlans,
+} from "@workspace/api-client-react";
+
+const fmtUgx = (n: number) => `UGX ${n.toLocaleString()}`;
+
+export default function SubscribeScreen() {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const { user } = useUser();
+  const plans = useListSubscriptionPlans();
+  const subStatus = useGetUserSubscription(user?.id ?? 0, {
+    query: { enabled: !!user?.id } as never,
+  });
+
+  const onSelect = async (paymentLink: string, label: string) => {
+    if (!paymentLink) {
+      Alert.alert("Coming soon", "This plan isn't set up for purchase yet. Please check back later.");
+      return;
+    }
+    try {
+      await WebBrowser.openBrowserAsync(paymentLink);
+    } catch {
+      Alert.alert("Error", `Could not open the payment link for ${label}.`);
+    }
+  };
+
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      contentContainerStyle={{
+        paddingTop: insets.top + 12,
+        paddingBottom: insets.bottom + 100,
+        paddingHorizontal: 16,
+      }}
+    >
+      <Text style={[styles.h1, { color: colors.foreground }]}>Choose a plan</Text>
+      <Text style={[styles.sub, { color: colors.mutedForeground }]}>
+        Unlock unlimited streaming and downloads.
+      </Text>
+
+      {subStatus.data?.isSubscribed ? (
+        <View style={[styles.activeCard, { backgroundColor: colors.card, borderColor: colors.primary }]}>
+          <Feather name="check-circle" size={20} color={colors.primary} />
+          <View style={{ flex: 1, marginLeft: 10 }}>
+            <Text style={{ color: colors.foreground, fontFamily: "Inter_600SemiBold" }}>
+              Active: {subStatus.data.plan ?? "—"}
+            </Text>
+            <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 12, marginTop: 2 }}>
+              {subStatus.data.isLifetime
+                ? "Lifetime access"
+                : subStatus.data.expiresAt
+                  ? `Expires ${new Date(subStatus.data.expiresAt).toLocaleDateString()}`
+                  : ""}
+            </Text>
+          </View>
+        </View>
+      ) : null}
+
+      {plans.isLoading ? (
+        <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
+      ) : (
+        <View style={{ marginTop: 16, gap: 10 }}>
+          {(plans.data ?? []).map((p) => (
+            <Pressable
+              key={p.id}
+              onPress={() => onSelect(p.paymentLink, p.label)}
+              style={({ pressed }) => [
+                styles.planCard,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                  opacity: pressed ? 0.85 : 1,
+                },
+              ]}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: colors.foreground, fontFamily: "Inter_600SemiBold", fontSize: 16 }}>
+                  {p.label}
+                </Text>
+                <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 12, marginTop: 2 }}>
+                  {p.duration}
+                </Text>
+              </View>
+              <View style={{ alignItems: "flex-end" }}>
+                <Text style={{ color: colors.primary, fontFamily: "Inter_700Bold", fontSize: 16 }}>
+                  {fmtUgx(p.priceUgx)}
+                </Text>
+                <Feather name="chevron-right" size={18} color={colors.mutedForeground} style={{ marginTop: 4 }} />
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      )}
+
+      <Text style={[styles.disclaimer, { color: colors.mutedForeground }]}>
+        Payments are processed via Mobile Money. After paying, your subscription will be activated by an admin.
+      </Text>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  h1: { fontSize: 26, fontFamily: "Inter_700Bold", marginTop: 4 },
+  sub: { fontSize: 14, fontFamily: "Inter_400Regular", marginTop: 4 },
+  activeCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginTop: 16,
+  },
+  planCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  disclaimer: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 24, lineHeight: 16 },
+});

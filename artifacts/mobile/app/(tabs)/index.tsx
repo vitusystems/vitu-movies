@@ -1,28 +1,281 @@
-import { StyleSheet, Text, View } from "react-native";
+import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import { Image } from "expo-image";
+import { useRouter } from "expo-router";
+import React, { useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Dimensions,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-export default function TabOneScreen() {
+import { useColors } from "@/hooks/useColors";
+import { MovieCard } from "@/components/MovieCard";
+import {
+  useGetFeaturedMovies,
+  useListGenres,
+  useListMovies,
+  type Movie,
+} from "@workspace/api-client-react";
+
+const { width: SCREEN_W } = Dimensions.get("window");
+
+export default function HomeScreen() {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+
+  const featured = useGetFeaturedMovies();
+  const genres = useListGenres();
+  const movies = useListMovies();
+
+  const [refreshing, setRefreshing] = useState(false);
+
+  const moviesByGenre = useMemo(() => {
+    const map: Record<string, Movie[]> = {};
+    const list = movies.data?.movies ?? [];
+    for (const m of list) {
+      if (!map[m.genre]) map[m.genre] = [];
+      map[m.genre]!.push(m);
+    }
+    return map;
+  }, [movies.data]);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await Promise.all([featured.refetch(), genres.refetch(), movies.refetch()]);
+    setRefreshing(false);
+  };
+
+  const isLoading = featured.isLoading || movies.isLoading;
+  const isError = featured.isError || movies.isError;
+
+  if (isLoading) {
+    return (
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        <ActivityIndicator color={colors.primary} />
+      </View>
+    );
+  }
+
+  if (isError) {
+    return (
+      <View style={[styles.center, { backgroundColor: colors.background, padding: 24 }]}>
+        <Feather name="wifi-off" size={36} color={colors.mutedForeground} />
+        <Text style={{ color: colors.foreground, marginTop: 12, fontFamily: "Inter_600SemiBold" }}>
+          Couldn&apos;t load movies
+        </Text>
+        <Text style={{ color: colors.mutedForeground, marginTop: 4, textAlign: "center", fontFamily: "Inter_400Regular" }}>
+          Check your connection and try again.
+        </Text>
+        <Pressable
+          onPress={onRefresh}
+          style={[styles.btn, { backgroundColor: colors.primary, marginTop: 16 }]}
+        >
+          <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_600SemiBold" }}>Retry</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const featuredList = featured.data ?? [];
+  const genreList = (genres.data ?? []).filter((g) => moviesByGenre[g]?.length);
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Replit Agent is building...</Text>
-      <Text style={styles.text}>Your app will appear here once it's ready.</Text>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom + 100 }}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Header */}
+      <View style={styles.headerRow}>
+        <Text style={[styles.brand, { color: colors.primary }]}>VITU</Text>
+        <Pressable
+          onPress={() => router.push("/search")}
+          style={[styles.iconBtn, { backgroundColor: colors.card }]}
+        >
+          <Feather name="search" size={18} color={colors.foreground} />
+        </Pressable>
+      </View>
+
+      {/* Featured Hero */}
+      {featuredList.length > 0 ? (
+        <FeaturedHero movies={featuredList} />
+      ) : null}
+
+      {/* Genre rails */}
+      {genreList.map((g) => (
+        <View key={g} style={{ marginTop: 28 }}>
+          <View style={styles.railHeader}>
+            <Text style={[styles.railTitle, { color: colors.foreground }]}>{g}</Text>
+            <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 12 }}>
+              {moviesByGenre[g]!.length}
+            </Text>
+          </View>
+          <FlatList
+            horizontal
+            data={moviesByGenre[g]!}
+            keyExtractor={(m) => String(m.id)}
+            renderItem={({ item }) => <MovieCard movie={item} />}
+            ItemSeparatorComponent={() => <View style={{ width: 12 }} />}
+            contentContainerStyle={{ paddingHorizontal: 16 }}
+            showsHorizontalScrollIndicator={false}
+          />
+        </View>
+      ))}
+
+      {genreList.length === 0 ? (
+        <View style={[styles.center, { padding: 32 }]}>
+          <Feather name="film" size={36} color={colors.mutedForeground} />
+          <Text style={{ color: colors.mutedForeground, marginTop: 12, fontFamily: "Inter_500Medium" }}>
+            No movies yet. Check back soon.
+          </Text>
+        </View>
+      ) : null}
+    </ScrollView>
+  );
+}
+
+function FeaturedHero({ movies }: { movies: Movie[] }) {
+  const colors = useColors();
+  const router = useRouter();
+  const [index, setIndex] = useState(0);
+  const heroH = Math.round(SCREEN_W * 1.1);
+
+  return (
+    <View style={{ marginTop: 12, height: heroH }}>
+      <FlatList
+        horizontal
+        pagingEnabled
+        data={movies}
+        keyExtractor={(m) => String(m.id)}
+        showsHorizontalScrollIndicator={false}
+        onMomentumScrollEnd={(e) => {
+          const i = Math.round(e.nativeEvent.contentOffset.x / SCREEN_W);
+          setIndex(i);
+        }}
+        renderItem={({ item }) => (
+          <Pressable
+            onPress={() => router.push(`/movie/${item.id}`)}
+            style={{ width: SCREEN_W, height: heroH }}
+          >
+            <Image
+              source={item.imageUrl}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              transition={300}
+            />
+            <LinearGradient
+              colors={["transparent", "rgba(10,15,10,0.5)", colors.background]}
+              style={[StyleSheet.absoluteFill]}
+            />
+            <View style={styles.heroFooter}>
+              {item.isFree ? (
+                <View style={[styles.heroBadge, { backgroundColor: colors.primary }]}>
+                  <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_700Bold", fontSize: 10 }}>
+                    FREE
+                  </Text>
+                </View>
+              ) : null}
+              <Text numberOfLines={2} style={[styles.heroTitle, { color: "#fff" }]}>
+                {item.title}
+              </Text>
+              <Text numberOfLines={2} style={[styles.heroDesc, { color: "#d4d4d4" }]}>
+                {item.description}
+              </Text>
+              <View style={styles.heroActions}>
+                <View style={[styles.playBtn, { backgroundColor: colors.primary }]}>
+                  <Feather name="play" size={16} color={colors.primaryForeground} />
+                  <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_600SemiBold", marginLeft: 6 }}>
+                    Watch
+                  </Text>
+                </View>
+                <View style={[styles.playBtn, { backgroundColor: "rgba(255,255,255,0.15)" }]}>
+                  <Feather name="info" size={16} color="#fff" />
+                  <Text style={{ color: "#fff", fontFamily: "Inter_600SemiBold", marginLeft: 6 }}>
+                    Details
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </Pressable>
+        )}
+      />
+      <View style={styles.dots}>
+        {movies.map((_, i) => (
+          <View
+            key={i}
+            style={[
+              styles.dot,
+              { backgroundColor: i === index ? colors.primary : "rgba(255,255,255,0.3)" },
+            ]}
+          />
+        ))}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
+  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  headerRow: {
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  brand: { fontSize: 24, fontFamily: "Inter_700Bold", letterSpacing: 2 },
+  iconBtn: {
+    width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center",
+  },
+  heroFooter: {
+    position: "absolute",
+    left: 0, right: 0, bottom: 0,
+    padding: 20,
+    paddingBottom: 28,
+  },
+  heroBadge: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 4,
+    marginBottom: 8,
+  },
+  heroTitle: { fontSize: 26, fontFamily: "Inter_700Bold", lineHeight: 30 },
+  heroDesc: { fontSize: 13, fontFamily: "Inter_400Regular", marginTop: 6, lineHeight: 18 },
+  heroActions: { flexDirection: "row", gap: 10, marginTop: 14 },
+  playBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  dots: {
+    position: "absolute",
+    bottom: 12,
+    left: 0, right: 0,
+    flexDirection: "row",
     justifyContent: "center",
-    gap: 8,
+    gap: 6,
   },
-  title: {
-    fontSize: 20,
-    fontWeight: "bold",
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  railHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    marginBottom: 12,
   },
-  text: {
-    fontSize: 16,
-    textAlign: "center",
-    paddingHorizontal: 20,
-  },
+  railTitle: { fontSize: 17, fontFamily: "Inter_700Bold" },
+  btn: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: 8 },
 });
