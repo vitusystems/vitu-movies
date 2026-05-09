@@ -5,10 +5,6 @@
  * Vitu Movies API
  * OpenAPI spec version: 0.1.0
  */
-export interface HealthStatus {
-  status: string;
-}
-
 export interface Episode {
   ep: number;
   title: string;
@@ -18,6 +14,212 @@ export interface Episode {
 export interface Season {
   season: number;
   episodes: Episode[];
+}
+
+export interface CreateVjMovieBody {
+  title: string;
+  description: string;
+  imageUrl: string;
+  videoUrl: string;
+  genre: string;
+  year?: number;
+  rating?: string;
+  duration?: string;
+  isFree?: boolean;
+  isSeries?: boolean;
+  seasons?: Season[] | null;
+  actors?: string | null;
+  vj?: string | null;
+}
+
+export type PresignUploadBodyKind =
+  (typeof PresignUploadBodyKind)[keyof typeof PresignUploadBodyKind];
+
+export const PresignUploadBodyKind = {
+  image: "image",
+  video: "video",
+} as const;
+
+export interface PresignUploadBody {
+  filename: string;
+  contentType: string;
+  kind?: PresignUploadBodyKind;
+}
+
+export interface PresignUploadResponse {
+  uploadUrl: string;
+  key: string;
+  publicUrl: string;
+}
+
+export interface SubAdmin {
+  id: number;
+  username: string;
+  displayName: string;
+  email: string | null;
+  phone: string | null;
+  role: string;
+  isActive: boolean;
+  mobileMoneyNumber: string | null;
+  createdAt: string;
+}
+
+export interface VjEarnings {
+  movieCount: number;
+  totalViews: number;
+  grossUgx: number;
+  paidUgx: number;
+  pendingUgx: number;
+  availableUgx: number;
+  ratePerViewUgx: number;
+}
+
+export type SubAdminWithEarnings = SubAdmin & {
+  earnings: VjEarnings;
+};
+
+/**
+ * Provide either `username` or `email` along with `password`.
+ */
+export type VjLoginBody = unknown & {
+  username?: string;
+  email?: string;
+  password: string;
+};
+
+export interface VjLoginResponse {
+  success: boolean;
+  token: string;
+  expiresAt: number;
+  subAdmin: SubAdmin;
+}
+
+export interface UpdateVjMeBody {
+  displayName?: string;
+  email?: string;
+  phone?: string;
+  mobileMoneyNumber?: string;
+}
+
+export interface ChangePasswordBody {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export interface VjMovie {
+  id: number;
+  title: string;
+  imageUrl: string;
+  isSeries: boolean;
+  genre: string;
+  year: number;
+  viewCount: number;
+  earningsUgx: number;
+  createdAt: string;
+}
+
+export type CreateSubAdminBodyRole =
+  (typeof CreateSubAdminBodyRole)[keyof typeof CreateSubAdminBodyRole];
+
+export const CreateSubAdminBodyRole = {
+  vj: "vj",
+  sub_admin: "sub_admin",
+} as const;
+
+export interface CreateSubAdminBody {
+  username?: string;
+  displayName: string;
+  password: string;
+  email: string;
+  phone?: string;
+  role?: CreateSubAdminBodyRole;
+  mobileMoneyNumber?: string;
+}
+
+export type UpdateSubAdminBodyRole =
+  (typeof UpdateSubAdminBodyRole)[keyof typeof UpdateSubAdminBodyRole];
+
+export const UpdateSubAdminBodyRole = {
+  vj: "vj",
+  sub_admin: "sub_admin",
+} as const;
+
+export interface UpdateSubAdminBody {
+  displayName?: string;
+  email?: string;
+  phone?: string;
+  mobileMoneyNumber?: string;
+  role?: UpdateSubAdminBodyRole;
+  isActive?: boolean;
+  password?: string;
+}
+
+export interface CreatedIdResponse {
+  id: number;
+}
+
+export type WithdrawalStatus =
+  (typeof WithdrawalStatus)[keyof typeof WithdrawalStatus];
+
+export const WithdrawalStatus = {
+  pending: "pending",
+  approved: "approved",
+  rejected: "rejected",
+  paid: "paid",
+} as const;
+
+export interface Withdrawal {
+  id: number;
+  subAdminId: number;
+  amountUgx: number;
+  mobileMoneyNumber: string;
+  status: WithdrawalStatus;
+  notes: string | null;
+  requestedAt: string;
+  processedAt: string | null;
+}
+
+export type AdminWithdrawal = Withdrawal & {
+  vjUsername: string | null;
+  vjDisplayName: string | null;
+  vjPhone: string | null;
+};
+
+export interface CreateWithdrawalBody {
+  amountUgx: number;
+  mobileMoneyNumber: string;
+}
+
+export type UpdateWithdrawalStatusBodyStatus =
+  (typeof UpdateWithdrawalStatusBodyStatus)[keyof typeof UpdateWithdrawalStatusBodyStatus];
+
+export const UpdateWithdrawalStatusBodyStatus = {
+  pending: "pending",
+  approved: "approved",
+  rejected: "rejected",
+  paid: "paid",
+} as const;
+
+export interface UpdateWithdrawalStatusBody {
+  status: UpdateWithdrawalStatusBodyStatus;
+  notes?: string;
+}
+
+export interface TwoFactorStatus {
+  verified: boolean;
+}
+
+export interface TwoFactorRequestResponse {
+  success: boolean;
+  sentTo: string;
+}
+
+export interface TwoFactorVerifyBody {
+  code: string;
+}
+
+export interface HealthStatus {
+  status: string;
 }
 
 export interface Movie {

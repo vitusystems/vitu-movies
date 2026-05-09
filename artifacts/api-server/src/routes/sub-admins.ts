@@ -41,7 +41,7 @@ router.post("/login", async (req, res) => {
 
 router.post("/logout", async (req, res) => {
   revokeSubAdminToken(req.header("x-vj-token"));
-  return res.json({ success: true });
+  return res.json({ success: true, message: "Logged out" });
 });
 
 // ---- VJ self-service ----
@@ -68,8 +68,9 @@ router.put("/me", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
   }
   if (typeof phone === "string") updates.phone = phone.trim() || null;
   if (typeof mobileMoneyNumber === "string") updates.mobileMoneyNumber = mobileMoneyNumber.trim() || null;
-  if (Object.keys(updates).length === 0) return res.json({ success: true });
-  await db.update(subAdminsTable).set(updates).where(eq(subAdminsTable.id, req.subAdmin!.id));
+  if (Object.keys(updates).length > 0) {
+    await db.update(subAdminsTable).set(updates).where(eq(subAdminsTable.id, req.subAdmin!.id));
+  }
   const [row] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.id, req.subAdmin!.id)).limit(1);
   return res.json(publicSubAdmin(row!));
 });
@@ -84,7 +85,7 @@ router.post("/me/change-password", requireSubAdmin, async (req: SubAdminAuthedRe
   if (!ok) return res.status(401).json({ error: "Current password is wrong" });
   const passwordHash = await bcrypt.hash(next, 10);
   await db.update(subAdminsTable).set({ passwordHash }).where(eq(subAdminsTable.id, row.id));
-  return res.json({ success: true });
+  return res.json({ success: true, message: "Password updated" });
 });
 
 // ---- Earnings (VJ self) ----
@@ -229,8 +230,9 @@ router.put("/:id", requireAdmin, async (req, res) => {
   if (typeof req.body?.password === "string" && req.body.password.length >= 6) {
     updates.passwordHash = await bcrypt.hash(req.body.password, 10);
   }
-  if (Object.keys(updates).length === 0) return res.json({ success: true });
-  await db.update(subAdminsTable).set(updates).where(eq(subAdminsTable.id, id));
+  if (Object.keys(updates).length > 0) {
+    await db.update(subAdminsTable).set(updates).where(eq(subAdminsTable.id, id));
+  }
   const [row] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.id, id)).limit(1);
   if (!row) return res.status(404).json({ error: "Not found" });
   return res.json(publicSubAdmin(row));
@@ -240,7 +242,7 @@ router.delete("/:id", requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
   await db.delete(subAdminsTable).where(eq(subAdminsTable.id, id));
-  return res.json({ success: true });
+  return res.json({ success: true, message: "Deleted" });
 });
 
 export default router;

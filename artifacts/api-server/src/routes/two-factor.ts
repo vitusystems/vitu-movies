@@ -68,7 +68,7 @@ router.post("/verify", async (req, res) => {
   const ok = await verifyTwoFactorCode({ clerkUserId: auth.userId, code });
   if (!ok) return res.status(400).json({ error: "Invalid or expired code" });
   markSessionVerified(auth.userId, auth.sessionId);
-  return res.json({ success: true });
+  return res.json({ success: true, message: "Verified" });
 });
 
 export default router;

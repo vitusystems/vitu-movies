@@ -20,11 +20,17 @@ import type {
   AdminLoginBody,
   AdminLoginResponse,
   AdminStats,
+  AdminWithdrawal,
   AnalyticsResponse,
   Announcement,
   AnnouncementBody,
+  ChangePasswordBody,
   CreateMovieBody,
+  CreateSubAdminBody,
   CreateUserBody,
+  CreateVjMovieBody,
+  CreateWithdrawalBody,
+  CreatedIdResponse,
   ErrorResponse,
   GetAnalyticsParams,
   GrantSubscriptionBody,
@@ -36,12 +42,27 @@ import type {
   MovieDownloads,
   MovieStats,
   OnlineUsersResponse,
+  PresignUploadBody,
+  PresignUploadResponse,
+  SubAdmin,
+  SubAdminWithEarnings,
   SubscriptionPlan,
   SubscriptionStatus,
   SuccessResponse,
+  TwoFactorRequestResponse,
+  TwoFactorStatus,
+  TwoFactorVerifyBody,
   UpdateMovieBody,
+  UpdateSubAdminBody,
   UpdateSubscriptionPlansBody,
+  UpdateVjMeBody,
+  UpdateWithdrawalStatusBody,
   User,
+  VjEarnings,
+  VjLoginBody,
+  VjLoginResponse,
+  VjMovie,
+  Withdrawal,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
@@ -2499,4 +2520,1628 @@ export const useToggleAnnouncement = <
   TContext
 > => {
   return useMutation(getToggleAnnouncementMutationOptions(options));
+};
+
+/**
+ * @summary Presign a Wasabi PUT URL (admin or VJ token required)
+ */
+export const getPresignUploadUrl = () => {
+  return `/api/uploads/presign`;
+};
+
+export const presignUpload = async (
+  presignUploadBody: PresignUploadBody,
+  options?: RequestInit,
+): Promise<PresignUploadResponse> => {
+  return customFetch<PresignUploadResponse>(getPresignUploadUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(presignUploadBody),
+  });
+};
+
+export const getPresignUploadMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof presignUpload>>,
+    TError,
+    { data: BodyType<PresignUploadBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof presignUpload>>,
+  TError,
+  { data: BodyType<PresignUploadBody> },
+  TContext
+> => {
+  const mutationKey = ["presignUpload"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof presignUpload>>,
+    { data: BodyType<PresignUploadBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return presignUpload(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PresignUploadMutationResult = NonNullable<
+  Awaited<ReturnType<typeof presignUpload>>
+>;
+export type PresignUploadMutationBody = BodyType<PresignUploadBody>;
+export type PresignUploadMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Presign a Wasabi PUT URL (admin or VJ token required)
+ */
+export const usePresignUpload = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof presignUpload>>,
+    TError,
+    { data: BodyType<PresignUploadBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof presignUpload>>,
+  TError,
+  { data: BodyType<PresignUploadBody> },
+  TContext
+> => {
+  return useMutation(getPresignUploadMutationOptions(options));
+};
+
+/**
+ * @summary VJ / sub-admin login
+ */
+export const getVjLoginUrl = () => {
+  return `/api/sub-admins/login`;
+};
+
+export const vjLogin = async (
+  vjLoginBody: VjLoginBody,
+  options?: RequestInit,
+): Promise<VjLoginResponse> => {
+  return customFetch<VjLoginResponse>(getVjLoginUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(vjLoginBody),
+  });
+};
+
+export const getVjLoginMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof vjLogin>>,
+    TError,
+    { data: BodyType<VjLoginBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof vjLogin>>,
+  TError,
+  { data: BodyType<VjLoginBody> },
+  TContext
+> => {
+  const mutationKey = ["vjLogin"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof vjLogin>>,
+    { data: BodyType<VjLoginBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return vjLogin(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type VjLoginMutationResult = NonNullable<
+  Awaited<ReturnType<typeof vjLogin>>
+>;
+export type VjLoginMutationBody = BodyType<VjLoginBody>;
+export type VjLoginMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary VJ / sub-admin login
+ */
+export const useVjLogin = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof vjLogin>>,
+    TError,
+    { data: BodyType<VjLoginBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof vjLogin>>,
+  TError,
+  { data: BodyType<VjLoginBody> },
+  TContext
+> => {
+  return useMutation(getVjLoginMutationOptions(options));
+};
+
+/**
+ * @summary VJ logout
+ */
+export const getVjLogoutUrl = () => {
+  return `/api/sub-admins/logout`;
+};
+
+export const vjLogout = async (
+  options?: RequestInit,
+): Promise<SuccessResponse> => {
+  return customFetch<SuccessResponse>(getVjLogoutUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getVjLogoutMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof vjLogout>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof vjLogout>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["vjLogout"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof vjLogout>>,
+    void
+  > = () => {
+    return vjLogout(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type VjLogoutMutationResult = NonNullable<
+  Awaited<ReturnType<typeof vjLogout>>
+>;
+
+export type VjLogoutMutationError = ErrorType<unknown>;
+
+/**
+ * @summary VJ logout
+ */
+export const useVjLogout = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof vjLogout>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof vjLogout>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getVjLogoutMutationOptions(options));
+};
+
+/**
+ * @summary Get the current VJ profile
+ */
+export const getGetVjMeUrl = () => {
+  return `/api/sub-admins/me`;
+};
+
+export const getVjMe = async (options?: RequestInit): Promise<SubAdmin> => {
+  return customFetch<SubAdmin>(getGetVjMeUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetVjMeQueryKey = () => {
+  return [`/api/sub-admins/me`] as const;
+};
+
+export const getGetVjMeQueryOptions = <
+  TData = Awaited<ReturnType<typeof getVjMe>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof getVjMe>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetVjMeQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getVjMe>>> = ({
+    signal,
+  }) => getVjMe({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getVjMe>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetVjMeQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getVjMe>>
+>;
+export type GetVjMeQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get the current VJ profile
+ */
+
+export function useGetVjMe<
+  TData = Awaited<ReturnType<typeof getVjMe>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof getVjMe>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetVjMeQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Update the current VJ profile
+ */
+export const getUpdateVjMeUrl = () => {
+  return `/api/sub-admins/me`;
+};
+
+export const updateVjMe = async (
+  updateVjMeBody: UpdateVjMeBody,
+  options?: RequestInit,
+): Promise<SubAdmin> => {
+  return customFetch<SubAdmin>(getUpdateVjMeUrl(), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateVjMeBody),
+  });
+};
+
+export const getUpdateVjMeMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateVjMe>>,
+    TError,
+    { data: BodyType<UpdateVjMeBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateVjMe>>,
+  TError,
+  { data: BodyType<UpdateVjMeBody> },
+  TContext
+> => {
+  const mutationKey = ["updateVjMe"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateVjMe>>,
+    { data: BodyType<UpdateVjMeBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return updateVjMe(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateVjMeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateVjMe>>
+>;
+export type UpdateVjMeMutationBody = BodyType<UpdateVjMeBody>;
+export type UpdateVjMeMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Update the current VJ profile
+ */
+export const useUpdateVjMe = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateVjMe>>,
+    TError,
+    { data: BodyType<UpdateVjMeBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateVjMe>>,
+  TError,
+  { data: BodyType<UpdateVjMeBody> },
+  TContext
+> => {
+  return useMutation(getUpdateVjMeMutationOptions(options));
+};
+
+/**
+ * @summary Change current VJ's password
+ */
+export const getChangeVjPasswordUrl = () => {
+  return `/api/sub-admins/me/change-password`;
+};
+
+export const changeVjPassword = async (
+  changePasswordBody: ChangePasswordBody,
+  options?: RequestInit,
+): Promise<SuccessResponse> => {
+  return customFetch<SuccessResponse>(getChangeVjPasswordUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(changePasswordBody),
+  });
+};
+
+export const getChangeVjPasswordMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof changeVjPassword>>,
+    TError,
+    { data: BodyType<ChangePasswordBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof changeVjPassword>>,
+  TError,
+  { data: BodyType<ChangePasswordBody> },
+  TContext
+> => {
+  const mutationKey = ["changeVjPassword"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof changeVjPassword>>,
+    { data: BodyType<ChangePasswordBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return changeVjPassword(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ChangeVjPasswordMutationResult = NonNullable<
+  Awaited<ReturnType<typeof changeVjPassword>>
+>;
+export type ChangeVjPasswordMutationBody = BodyType<ChangePasswordBody>;
+export type ChangeVjPasswordMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Change current VJ's password
+ */
+export const useChangeVjPassword = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof changeVjPassword>>,
+    TError,
+    { data: BodyType<ChangePasswordBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof changeVjPassword>>,
+  TError,
+  { data: BodyType<ChangePasswordBody> },
+  TContext
+> => {
+  return useMutation(getChangeVjPasswordMutationOptions(options));
+};
+
+/**
+ * @summary Get current VJ's earnings summary
+ */
+export const getGetVjEarningsUrl = () => {
+  return `/api/sub-admins/me/earnings`;
+};
+
+export const getVjEarnings = async (
+  options?: RequestInit,
+): Promise<VjEarnings> => {
+  return customFetch<VjEarnings>(getGetVjEarningsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetVjEarningsQueryKey = () => {
+  return [`/api/sub-admins/me/earnings`] as const;
+};
+
+export const getGetVjEarningsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getVjEarnings>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getVjEarnings>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetVjEarningsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getVjEarnings>>> = ({
+    signal,
+  }) => getVjEarnings({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getVjEarnings>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetVjEarningsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getVjEarnings>>
+>;
+export type GetVjEarningsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get current VJ's earnings summary
+ */
+
+export function useGetVjEarnings<
+  TData = Awaited<ReturnType<typeof getVjEarnings>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getVjEarnings>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetVjEarningsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary List movies uploaded by the current VJ
+ */
+export const getListVjMoviesUrl = () => {
+  return `/api/sub-admins/me/movies`;
+};
+
+export const listVjMovies = async (
+  options?: RequestInit,
+): Promise<VjMovie[]> => {
+  return customFetch<VjMovie[]>(getListVjMoviesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListVjMoviesQueryKey = () => {
+  return [`/api/sub-admins/me/movies`] as const;
+};
+
+export const getListVjMoviesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listVjMovies>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listVjMovies>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListVjMoviesQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listVjMovies>>> = ({
+    signal,
+  }) => listVjMovies({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listVjMovies>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListVjMoviesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listVjMovies>>
+>;
+export type ListVjMoviesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List movies uploaded by the current VJ
+ */
+
+export function useListVjMovies<
+  TData = Awaited<ReturnType<typeof listVjMovies>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listVjMovies>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListVjMoviesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create a movie as the current VJ
+ */
+export const getVjCreateMovieUrl = () => {
+  return `/api/sub-admins/me/movies`;
+};
+
+export const vjCreateMovie = async (
+  createVjMovieBody: CreateVjMovieBody,
+  options?: RequestInit,
+): Promise<CreatedIdResponse> => {
+  return customFetch<CreatedIdResponse>(getVjCreateMovieUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createVjMovieBody),
+  });
+};
+
+export const getVjCreateMovieMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof vjCreateMovie>>,
+    TError,
+    { data: BodyType<CreateVjMovieBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof vjCreateMovie>>,
+  TError,
+  { data: BodyType<CreateVjMovieBody> },
+  TContext
+> => {
+  const mutationKey = ["vjCreateMovie"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof vjCreateMovie>>,
+    { data: BodyType<CreateVjMovieBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return vjCreateMovie(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type VjCreateMovieMutationResult = NonNullable<
+  Awaited<ReturnType<typeof vjCreateMovie>>
+>;
+export type VjCreateMovieMutationBody = BodyType<CreateVjMovieBody>;
+export type VjCreateMovieMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Create a movie as the current VJ
+ */
+export const useVjCreateMovie = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof vjCreateMovie>>,
+    TError,
+    { data: BodyType<CreateVjMovieBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof vjCreateMovie>>,
+  TError,
+  { data: BodyType<CreateVjMovieBody> },
+  TContext
+> => {
+  return useMutation(getVjCreateMovieMutationOptions(options));
+};
+
+/**
+ * @summary List all sub-admins (admin)
+ */
+export const getListSubAdminsUrl = () => {
+  return `/api/sub-admins`;
+};
+
+export const listSubAdmins = async (
+  options?: RequestInit,
+): Promise<SubAdminWithEarnings[]> => {
+  return customFetch<SubAdminWithEarnings[]>(getListSubAdminsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListSubAdminsQueryKey = () => {
+  return [`/api/sub-admins`] as const;
+};
+
+export const getListSubAdminsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listSubAdmins>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listSubAdmins>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListSubAdminsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listSubAdmins>>> = ({
+    signal,
+  }) => listSubAdmins({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listSubAdmins>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListSubAdminsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listSubAdmins>>
+>;
+export type ListSubAdminsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all sub-admins (admin)
+ */
+
+export function useListSubAdmins<
+  TData = Awaited<ReturnType<typeof listSubAdmins>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listSubAdmins>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListSubAdminsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create a sub-admin / VJ (admin)
+ */
+export const getCreateSubAdminUrl = () => {
+  return `/api/sub-admins`;
+};
+
+export const createSubAdmin = async (
+  createSubAdminBody: CreateSubAdminBody,
+  options?: RequestInit,
+): Promise<SubAdmin> => {
+  return customFetch<SubAdmin>(getCreateSubAdminUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createSubAdminBody),
+  });
+};
+
+export const getCreateSubAdminMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createSubAdmin>>,
+    TError,
+    { data: BodyType<CreateSubAdminBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createSubAdmin>>,
+  TError,
+  { data: BodyType<CreateSubAdminBody> },
+  TContext
+> => {
+  const mutationKey = ["createSubAdmin"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createSubAdmin>>,
+    { data: BodyType<CreateSubAdminBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createSubAdmin(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateSubAdminMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createSubAdmin>>
+>;
+export type CreateSubAdminMutationBody = BodyType<CreateSubAdminBody>;
+export type CreateSubAdminMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Create a sub-admin / VJ (admin)
+ */
+export const useCreateSubAdmin = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createSubAdmin>>,
+    TError,
+    { data: BodyType<CreateSubAdminBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createSubAdmin>>,
+  TError,
+  { data: BodyType<CreateSubAdminBody> },
+  TContext
+> => {
+  return useMutation(getCreateSubAdminMutationOptions(options));
+};
+
+/**
+ * @summary Update a sub-admin (admin)
+ */
+export const getUpdateSubAdminUrl = (id: number) => {
+  return `/api/sub-admins/${id}`;
+};
+
+export const updateSubAdmin = async (
+  id: number,
+  updateSubAdminBody: UpdateSubAdminBody,
+  options?: RequestInit,
+): Promise<SubAdmin> => {
+  return customFetch<SubAdmin>(getUpdateSubAdminUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateSubAdminBody),
+  });
+};
+
+export const getUpdateSubAdminMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateSubAdmin>>,
+    TError,
+    { id: number; data: BodyType<UpdateSubAdminBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateSubAdmin>>,
+  TError,
+  { id: number; data: BodyType<UpdateSubAdminBody> },
+  TContext
+> => {
+  const mutationKey = ["updateSubAdmin"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateSubAdmin>>,
+    { id: number; data: BodyType<UpdateSubAdminBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateSubAdmin(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateSubAdminMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateSubAdmin>>
+>;
+export type UpdateSubAdminMutationBody = BodyType<UpdateSubAdminBody>;
+export type UpdateSubAdminMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Update a sub-admin (admin)
+ */
+export const useUpdateSubAdmin = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateSubAdmin>>,
+    TError,
+    { id: number; data: BodyType<UpdateSubAdminBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateSubAdmin>>,
+  TError,
+  { id: number; data: BodyType<UpdateSubAdminBody> },
+  TContext
+> => {
+  return useMutation(getUpdateSubAdminMutationOptions(options));
+};
+
+/**
+ * @summary Delete a sub-admin (admin)
+ */
+export const getDeleteSubAdminUrl = (id: number) => {
+  return `/api/sub-admins/${id}`;
+};
+
+export const deleteSubAdmin = async (
+  id: number,
+  options?: RequestInit,
+): Promise<SuccessResponse> => {
+  return customFetch<SuccessResponse>(getDeleteSubAdminUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteSubAdminMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteSubAdmin>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteSubAdmin>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["deleteSubAdmin"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteSubAdmin>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return deleteSubAdmin(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteSubAdminMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteSubAdmin>>
+>;
+
+export type DeleteSubAdminMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Delete a sub-admin (admin)
+ */
+export const useDeleteSubAdmin = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteSubAdmin>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteSubAdmin>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getDeleteSubAdminMutationOptions(options));
+};
+
+/**
+ * @summary List the current VJ's withdrawals
+ */
+export const getListMyWithdrawalsUrl = () => {
+  return `/api/withdrawals/me`;
+};
+
+export const listMyWithdrawals = async (
+  options?: RequestInit,
+): Promise<Withdrawal[]> => {
+  return customFetch<Withdrawal[]>(getListMyWithdrawalsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListMyWithdrawalsQueryKey = () => {
+  return [`/api/withdrawals/me`] as const;
+};
+
+export const getListMyWithdrawalsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listMyWithdrawals>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listMyWithdrawals>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListMyWithdrawalsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listMyWithdrawals>>
+  > = ({ signal }) => listMyWithdrawals({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listMyWithdrawals>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListMyWithdrawalsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listMyWithdrawals>>
+>;
+export type ListMyWithdrawalsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List the current VJ's withdrawals
+ */
+
+export function useListMyWithdrawals<
+  TData = Awaited<ReturnType<typeof listMyWithdrawals>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listMyWithdrawals>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListMyWithdrawalsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary List all withdrawals (admin)
+ */
+export const getListAllWithdrawalsUrl = () => {
+  return `/api/withdrawals`;
+};
+
+export const listAllWithdrawals = async (
+  options?: RequestInit,
+): Promise<AdminWithdrawal[]> => {
+  return customFetch<AdminWithdrawal[]>(getListAllWithdrawalsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListAllWithdrawalsQueryKey = () => {
+  return [`/api/withdrawals`] as const;
+};
+
+export const getListAllWithdrawalsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAllWithdrawals>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listAllWithdrawals>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListAllWithdrawalsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listAllWithdrawals>>
+  > = ({ signal }) => listAllWithdrawals({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAllWithdrawals>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListAllWithdrawalsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAllWithdrawals>>
+>;
+export type ListAllWithdrawalsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all withdrawals (admin)
+ */
+
+export function useListAllWithdrawals<
+  TData = Awaited<ReturnType<typeof listAllWithdrawals>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listAllWithdrawals>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListAllWithdrawalsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Request a withdrawal as the current VJ
+ */
+export const getCreateWithdrawalUrl = () => {
+  return `/api/withdrawals`;
+};
+
+export const createWithdrawal = async (
+  createWithdrawalBody: CreateWithdrawalBody,
+  options?: RequestInit,
+): Promise<Withdrawal> => {
+  return customFetch<Withdrawal>(getCreateWithdrawalUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createWithdrawalBody),
+  });
+};
+
+export const getCreateWithdrawalMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createWithdrawal>>,
+    TError,
+    { data: BodyType<CreateWithdrawalBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createWithdrawal>>,
+  TError,
+  { data: BodyType<CreateWithdrawalBody> },
+  TContext
+> => {
+  const mutationKey = ["createWithdrawal"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createWithdrawal>>,
+    { data: BodyType<CreateWithdrawalBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createWithdrawal(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateWithdrawalMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createWithdrawal>>
+>;
+export type CreateWithdrawalMutationBody = BodyType<CreateWithdrawalBody>;
+export type CreateWithdrawalMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Request a withdrawal as the current VJ
+ */
+export const useCreateWithdrawal = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createWithdrawal>>,
+    TError,
+    { data: BodyType<CreateWithdrawalBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createWithdrawal>>,
+  TError,
+  { data: BodyType<CreateWithdrawalBody> },
+  TContext
+> => {
+  return useMutation(getCreateWithdrawalMutationOptions(options));
+};
+
+/**
+ * @summary Update withdrawal status (admin)
+ */
+export const getUpdateWithdrawalStatusUrl = (id: number) => {
+  return `/api/withdrawals/${id}`;
+};
+
+export const updateWithdrawalStatus = async (
+  id: number,
+  updateWithdrawalStatusBody: UpdateWithdrawalStatusBody,
+  options?: RequestInit,
+): Promise<Withdrawal> => {
+  return customFetch<Withdrawal>(getUpdateWithdrawalStatusUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateWithdrawalStatusBody),
+  });
+};
+
+export const getUpdateWithdrawalStatusMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateWithdrawalStatus>>,
+    TError,
+    { id: number; data: BodyType<UpdateWithdrawalStatusBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateWithdrawalStatus>>,
+  TError,
+  { id: number; data: BodyType<UpdateWithdrawalStatusBody> },
+  TContext
+> => {
+  const mutationKey = ["updateWithdrawalStatus"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateWithdrawalStatus>>,
+    { id: number; data: BodyType<UpdateWithdrawalStatusBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateWithdrawalStatus(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateWithdrawalStatusMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateWithdrawalStatus>>
+>;
+export type UpdateWithdrawalStatusMutationBody =
+  BodyType<UpdateWithdrawalStatusBody>;
+export type UpdateWithdrawalStatusMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Update withdrawal status (admin)
+ */
+export const useUpdateWithdrawalStatus = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateWithdrawalStatus>>,
+    TError,
+    { id: number; data: BodyType<UpdateWithdrawalStatusBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateWithdrawalStatus>>,
+  TError,
+  { id: number; data: BodyType<UpdateWithdrawalStatusBody> },
+  TContext
+> => {
+  return useMutation(getUpdateWithdrawalStatusMutationOptions(options));
+};
+
+/**
+ * @summary Check whether the current session has been 2FA verified
+ */
+export const getGetTwoFactorStatusUrl = () => {
+  return `/api/two-factor/status`;
+};
+
+export const getTwoFactorStatus = async (
+  options?: RequestInit,
+): Promise<TwoFactorStatus> => {
+  return customFetch<TwoFactorStatus>(getGetTwoFactorStatusUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetTwoFactorStatusQueryKey = () => {
+  return [`/api/two-factor/status`] as const;
+};
+
+export const getGetTwoFactorStatusQueryOptions = <
+  TData = Awaited<ReturnType<typeof getTwoFactorStatus>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getTwoFactorStatus>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetTwoFactorStatusQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getTwoFactorStatus>>
+  > = ({ signal }) => getTwoFactorStatus({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getTwoFactorStatus>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetTwoFactorStatusQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getTwoFactorStatus>>
+>;
+export type GetTwoFactorStatusQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Check whether the current session has been 2FA verified
+ */
+
+export function useGetTwoFactorStatus<
+  TData = Awaited<ReturnType<typeof getTwoFactorStatus>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getTwoFactorStatus>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetTwoFactorStatusQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Send a 2FA code to the user's email
+ */
+export const getRequestTwoFactorCodeUrl = () => {
+  return `/api/two-factor/request`;
+};
+
+export const requestTwoFactorCode = async (
+  options?: RequestInit,
+): Promise<TwoFactorRequestResponse> => {
+  return customFetch<TwoFactorRequestResponse>(getRequestTwoFactorCodeUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getRequestTwoFactorCodeMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof requestTwoFactorCode>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof requestTwoFactorCode>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["requestTwoFactorCode"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof requestTwoFactorCode>>,
+    void
+  > = () => {
+    return requestTwoFactorCode(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RequestTwoFactorCodeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof requestTwoFactorCode>>
+>;
+
+export type RequestTwoFactorCodeMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Send a 2FA code to the user's email
+ */
+export const useRequestTwoFactorCode = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof requestTwoFactorCode>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof requestTwoFactorCode>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getRequestTwoFactorCodeMutationOptions(options));
+};
+
+/**
+ * @summary Verify a 2FA code
+ */
+export const getVerifyTwoFactorUrl = () => {
+  return `/api/two-factor/verify`;
+};
+
+export const verifyTwoFactor = async (
+  twoFactorVerifyBody: TwoFactorVerifyBody,
+  options?: RequestInit,
+): Promise<SuccessResponse> => {
+  return customFetch<SuccessResponse>(getVerifyTwoFactorUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(twoFactorVerifyBody),
+  });
+};
+
+export const getVerifyTwoFactorMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof verifyTwoFactor>>,
+    TError,
+    { data: BodyType<TwoFactorVerifyBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof verifyTwoFactor>>,
+  TError,
+  { data: BodyType<TwoFactorVerifyBody> },
+  TContext
+> => {
+  const mutationKey = ["verifyTwoFactor"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof verifyTwoFactor>>,
+    { data: BodyType<TwoFactorVerifyBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return verifyTwoFactor(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type VerifyTwoFactorMutationResult = NonNullable<
+  Awaited<ReturnType<typeof verifyTwoFactor>>
+>;
+export type VerifyTwoFactorMutationBody = BodyType<TwoFactorVerifyBody>;
+export type VerifyTwoFactorMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Verify a 2FA code
+ */
+export const useVerifyTwoFactor = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof verifyTwoFactor>>,
+    TError,
+    { data: BodyType<TwoFactorVerifyBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof verifyTwoFactor>>,
+  TError,
+  { data: BodyType<TwoFactorVerifyBody> },
+  TContext
+> => {
+  return useMutation(getVerifyTwoFactorMutationOptions(options));
 };

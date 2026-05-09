@@ -19,6 +19,14 @@ tags:
     description: User operations
   - name: announcements
     description: Announcement operations
+  - name: uploads
+    description: File upload operations
+  - name: sub-admins
+    description: Sub-admin / VJ operations
+  - name: withdrawals
+    description: VJ withdrawal operations
+  - name: two-factor
+    description: Two-factor email verification
 paths:
   /healthz:
     get:
@@ -580,8 +588,663 @@ paths:
               schema:
                 $ref: "#/components/schemas/Announcement"
 
+  /uploads/presign:
+    post:
+      operationId: presignUpload
+      tags: [uploads]
+      summary: Presign a Wasabi PUT URL (admin or VJ token required)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PresignUploadBody"
+      responses:
+        "200":
+          description: Presigned upload URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PresignUploadResponse"
+
+  /sub-admins/login:
+    post:
+      operationId: vjLogin
+      tags: [sub-admins]
+      summary: VJ / sub-admin login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VjLoginBody"
+      responses:
+        "200":
+          description: Login result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VjLoginResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /sub-admins/logout:
+    post:
+      operationId: vjLogout
+      tags: [sub-admins]
+      summary: VJ logout
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /sub-admins/me:
+    get:
+      operationId: getVjMe
+      tags: [sub-admins]
+      summary: Get the current VJ profile
+      responses:
+        "200":
+          description: VJ profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubAdmin"
+    put:
+      operationId: updateVjMe
+      tags: [sub-admins]
+      summary: Update the current VJ profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateVjMeBody"
+      responses:
+        "200":
+          description: Updated VJ profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubAdmin"
+
+  /sub-admins/me/change-password:
+    post:
+      operationId: changeVjPassword
+      tags: [sub-admins]
+      summary: Change current VJ's password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordBody"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /sub-admins/me/earnings:
+    get:
+      operationId: getVjEarnings
+      tags: [sub-admins]
+      summary: Get current VJ's earnings summary
+      responses:
+        "200":
+          description: Earnings summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VjEarnings"
+
+  /sub-admins/me/movies:
+    get:
+      operationId: listVjMovies
+      tags: [sub-admins]
+      summary: List movies uploaded by the current VJ
+      responses:
+        "200":
+          description: VJ movies
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/VjMovie"
+    post:
+      operationId: vjCreateMovie
+      tags: [sub-admins]
+      summary: Create a movie as the current VJ
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateVjMovieBody"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedIdResponse"
+
+  /sub-admins:
+    get:
+      operationId: listSubAdmins
+      tags: [sub-admins]
+      summary: List all sub-admins (admin)
+      responses:
+        "200":
+          description: Sub-admins
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SubAdminWithEarnings"
+    post:
+      operationId: createSubAdmin
+      tags: [sub-admins]
+      summary: Create a sub-admin / VJ (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSubAdminBody"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubAdmin"
+
+  /sub-admins/{id}:
+    put:
+      operationId: updateSubAdmin
+      tags: [sub-admins]
+      summary: Update a sub-admin (admin)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSubAdminBody"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubAdmin"
+    delete:
+      operationId: deleteSubAdmin
+      tags: [sub-admins]
+      summary: Delete a sub-admin (admin)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /withdrawals/me:
+    get:
+      operationId: listMyWithdrawals
+      tags: [withdrawals]
+      summary: List the current VJ's withdrawals
+      responses:
+        "200":
+          description: Withdrawals
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Withdrawal"
+
+  /withdrawals:
+    get:
+      operationId: listAllWithdrawals
+      tags: [withdrawals]
+      summary: List all withdrawals (admin)
+      responses:
+        "200":
+          description: Withdrawals
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminWithdrawal"
+    post:
+      operationId: createWithdrawal
+      tags: [withdrawals]
+      summary: Request a withdrawal as the current VJ
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWithdrawalBody"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Withdrawal"
+
+  /withdrawals/{id}:
+    put:
+      operationId: updateWithdrawalStatus
+      tags: [withdrawals]
+      summary: Update withdrawal status (admin)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateWithdrawalStatusBody"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Withdrawal"
+
+  /two-factor/status:
+    get:
+      operationId: getTwoFactorStatus
+      tags: [two-factor]
+      summary: Check whether the current session has been 2FA verified
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TwoFactorStatus"
+
+  /two-factor/request:
+    post:
+      operationId: requestTwoFactorCode
+      tags: [two-factor]
+      summary: Send a 2FA code to the user's email
+      responses:
+        "200":
+          description: Sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TwoFactorRequestResponse"
+
+  /two-factor/verify:
+    post:
+      operationId: verifyTwoFactor
+      tags: [two-factor]
+      summary: Verify a 2FA code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TwoFactorVerifyBody"
+      responses:
+        "200":
+          description: Verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
 components:
   schemas:
+    CreateVjMovieBody:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        imageUrl:
+          type: string
+        videoUrl:
+          type: string
+        genre:
+          type: string
+        year:
+          type: integer
+        rating:
+          type: string
+        duration:
+          type: string
+        isFree:
+          type: boolean
+        isSeries:
+          type: boolean
+        seasons:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/Season"
+        actors:
+          type: string
+          nullable: true
+        vj:
+          type: string
+          nullable: true
+      required: [title, description, imageUrl, videoUrl, genre]
+
+    PresignUploadBody:
+      type: object
+      properties:
+        filename:
+          type: string
+        contentType:
+          type: string
+        kind:
+          type: string
+          enum: [image, video]
+      required: [filename, contentType]
+
+    PresignUploadResponse:
+      type: object
+      properties:
+        uploadUrl:
+          type: string
+        key:
+          type: string
+        publicUrl:
+          type: string
+      required: [uploadUrl, key, publicUrl]
+
+    SubAdmin:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        displayName:
+          type: string
+        email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        role:
+          type: string
+        isActive:
+          type: boolean
+        mobileMoneyNumber:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+      required: [id, username, displayName, email, phone, role, isActive, mobileMoneyNumber, createdAt]
+
+    SubAdminWithEarnings:
+      allOf:
+        - $ref: "#/components/schemas/SubAdmin"
+        - type: object
+          properties:
+            earnings:
+              $ref: "#/components/schemas/VjEarnings"
+          required: [earnings]
+
+    VjLoginBody:
+      type: object
+      description: Provide either `username` or `email` along with `password`.
+      properties:
+        username:
+          type: string
+        email:
+          type: string
+        password:
+          type: string
+      required: [password]
+      anyOf:
+        - required: [username]
+        - required: [email]
+
+    VjLoginResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        token:
+          type: string
+        expiresAt:
+          type: integer
+        subAdmin:
+          $ref: "#/components/schemas/SubAdmin"
+      required: [success, token, expiresAt, subAdmin]
+
+    UpdateVjMeBody:
+      type: object
+      properties:
+        displayName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        mobileMoneyNumber:
+          type: string
+
+    ChangePasswordBody:
+      type: object
+      properties:
+        currentPassword:
+          type: string
+        newPassword:
+          type: string
+      required: [currentPassword, newPassword]
+
+    VjEarnings:
+      type: object
+      properties:
+        movieCount:
+          type: integer
+        totalViews:
+          type: integer
+        grossUgx:
+          type: integer
+        paidUgx:
+          type: integer
+        pendingUgx:
+          type: integer
+        availableUgx:
+          type: integer
+        ratePerViewUgx:
+          type: integer
+      required: [movieCount, totalViews, grossUgx, paidUgx, pendingUgx, availableUgx, ratePerViewUgx]
+
+    VjMovie:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        imageUrl:
+          type: string
+        isSeries:
+          type: boolean
+        genre:
+          type: string
+        year:
+          type: integer
+        viewCount:
+          type: integer
+        earningsUgx:
+          type: integer
+        createdAt:
+          type: string
+      required: [id, title, imageUrl, isSeries, genre, year, viewCount, earningsUgx, createdAt]
+
+    CreateSubAdminBody:
+      type: object
+      properties:
+        username:
+          type: string
+        displayName:
+          type: string
+        password:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        role:
+          type: string
+          enum: [vj, sub_admin]
+        mobileMoneyNumber:
+          type: string
+      required: [displayName, password, email]
+
+    UpdateSubAdminBody:
+      type: object
+      properties:
+        displayName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        mobileMoneyNumber:
+          type: string
+        role:
+          type: string
+          enum: [vj, sub_admin]
+        isActive:
+          type: boolean
+        password:
+          type: string
+
+    CreatedIdResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+      required: [id]
+
+    Withdrawal:
+      type: object
+      properties:
+        id:
+          type: integer
+        subAdminId:
+          type: integer
+        amountUgx:
+          type: integer
+        mobileMoneyNumber:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, rejected, paid]
+        notes:
+          type: string
+          nullable: true
+        requestedAt:
+          type: string
+        processedAt:
+          type: string
+          nullable: true
+      required: [id, subAdminId, amountUgx, mobileMoneyNumber, status, notes, requestedAt, processedAt]
+
+    AdminWithdrawal:
+      allOf:
+        - $ref: "#/components/schemas/Withdrawal"
+        - type: object
+          properties:
+            vjUsername:
+              type: string
+              nullable: true
+            vjDisplayName:
+              type: string
+              nullable: true
+            vjPhone:
+              type: string
+              nullable: true
+          required: [vjUsername, vjDisplayName, vjPhone]
+
+    CreateWithdrawalBody:
+      type: object
+      properties:
+        amountUgx:
+          type: integer
+        mobileMoneyNumber:
+          type: string
+      required: [amountUgx, mobileMoneyNumber]
+
+    UpdateWithdrawalStatusBody:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [pending, approved, rejected, paid]
+        notes:
+          type: string
+      required: [status]
+
+    TwoFactorStatus:
+      type: object
+      properties:
+        verified:
+          type: boolean
+      required: [verified]
+
+    TwoFactorRequestResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        sentTo:
+          type: string
+      required: [success, sentTo]
+
+    TwoFactorVerifyBody:
+      type: object
+      properties:
+        code:
+          type: string
+      required: [code]
+
     HealthStatus:
       type: object
       properties:

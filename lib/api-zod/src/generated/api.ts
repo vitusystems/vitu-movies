@@ -676,3 +676,352 @@ export const ToggleAnnouncementResponse = zod.object({
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
+
+/**
+ * @summary Presign a Wasabi PUT URL (admin or VJ token required)
+ */
+export const PresignUploadBody = zod.object({
+  filename: zod.string(),
+  contentType: zod.string(),
+  kind: zod.enum(["image", "video"]).optional(),
+});
+
+export const PresignUploadResponse = zod.object({
+  uploadUrl: zod.string(),
+  key: zod.string(),
+  publicUrl: zod.string(),
+});
+
+/**
+ * @summary VJ / sub-admin login
+ */
+export const VjLoginBody = zod
+  .union([zod.unknown(), zod.unknown()])
+  .and(
+    zod.object({
+      username: zod.string().optional(),
+      email: zod.string().optional(),
+      password: zod.string(),
+    }),
+  )
+  .describe("Provide either `username` or `email` along with `password`.");
+
+export const VjLoginResponse = zod.object({
+  success: zod.boolean(),
+  token: zod.string(),
+  expiresAt: zod.number(),
+  subAdmin: zod.object({
+    id: zod.number(),
+    username: zod.string(),
+    displayName: zod.string(),
+    email: zod.string().nullable(),
+    phone: zod.string().nullable(),
+    role: zod.string(),
+    isActive: zod.boolean(),
+    mobileMoneyNumber: zod.string().nullable(),
+    createdAt: zod.string(),
+  }),
+});
+
+/**
+ * @summary VJ logout
+ */
+export const VjLogoutResponse = zod.object({
+  success: zod.boolean(),
+  message: zod.string(),
+});
+
+/**
+ * @summary Get the current VJ profile
+ */
+export const GetVjMeResponse = zod.object({
+  id: zod.number(),
+  username: zod.string(),
+  displayName: zod.string(),
+  email: zod.string().nullable(),
+  phone: zod.string().nullable(),
+  role: zod.string(),
+  isActive: zod.boolean(),
+  mobileMoneyNumber: zod.string().nullable(),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary Update the current VJ profile
+ */
+export const UpdateVjMeBody = zod.object({
+  displayName: zod.string().optional(),
+  email: zod.string().optional(),
+  phone: zod.string().optional(),
+  mobileMoneyNumber: zod.string().optional(),
+});
+
+export const UpdateVjMeResponse = zod.object({
+  id: zod.number(),
+  username: zod.string(),
+  displayName: zod.string(),
+  email: zod.string().nullable(),
+  phone: zod.string().nullable(),
+  role: zod.string(),
+  isActive: zod.boolean(),
+  mobileMoneyNumber: zod.string().nullable(),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary Change current VJ's password
+ */
+export const ChangeVjPasswordBody = zod.object({
+  currentPassword: zod.string(),
+  newPassword: zod.string(),
+});
+
+export const ChangeVjPasswordResponse = zod.object({
+  success: zod.boolean(),
+  message: zod.string(),
+});
+
+/**
+ * @summary Get current VJ's earnings summary
+ */
+export const GetVjEarningsResponse = zod.object({
+  movieCount: zod.number(),
+  totalViews: zod.number(),
+  grossUgx: zod.number(),
+  paidUgx: zod.number(),
+  pendingUgx: zod.number(),
+  availableUgx: zod.number(),
+  ratePerViewUgx: zod.number(),
+});
+
+/**
+ * @summary List movies uploaded by the current VJ
+ */
+export const ListVjMoviesResponseItem = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  imageUrl: zod.string(),
+  isSeries: zod.boolean(),
+  genre: zod.string(),
+  year: zod.number(),
+  viewCount: zod.number(),
+  earningsUgx: zod.number(),
+  createdAt: zod.string(),
+});
+export const ListVjMoviesResponse = zod.array(ListVjMoviesResponseItem);
+
+/**
+ * @summary Create a movie as the current VJ
+ */
+export const VjCreateMovieBody = zod.object({
+  title: zod.string(),
+  description: zod.string(),
+  imageUrl: zod.string(),
+  videoUrl: zod.string(),
+  genre: zod.string(),
+  year: zod.number().optional(),
+  rating: zod.string().optional(),
+  duration: zod.string().optional(),
+  isFree: zod.boolean().optional(),
+  isSeries: zod.boolean().optional(),
+  seasons: zod
+    .array(
+      zod.object({
+        season: zod.number(),
+        episodes: zod.array(
+          zod.object({
+            ep: zod.number(),
+            title: zod.string(),
+            url: zod.string(),
+          }),
+        ),
+      }),
+    )
+    .nullish(),
+  actors: zod.string().nullish(),
+  vj: zod.string().nullish(),
+});
+
+/**
+ * @summary List all sub-admins (admin)
+ */
+export const ListSubAdminsResponseItem = zod
+  .object({
+    id: zod.number(),
+    username: zod.string(),
+    displayName: zod.string(),
+    email: zod.string().nullable(),
+    phone: zod.string().nullable(),
+    role: zod.string(),
+    isActive: zod.boolean(),
+    mobileMoneyNumber: zod.string().nullable(),
+    createdAt: zod.string(),
+  })
+  .and(
+    zod.object({
+      earnings: zod.object({
+        movieCount: zod.number(),
+        totalViews: zod.number(),
+        grossUgx: zod.number(),
+        paidUgx: zod.number(),
+        pendingUgx: zod.number(),
+        availableUgx: zod.number(),
+        ratePerViewUgx: zod.number(),
+      }),
+    }),
+  );
+export const ListSubAdminsResponse = zod.array(ListSubAdminsResponseItem);
+
+/**
+ * @summary Create a sub-admin / VJ (admin)
+ */
+export const CreateSubAdminBody = zod.object({
+  username: zod.string().optional(),
+  displayName: zod.string(),
+  password: zod.string(),
+  email: zod.string(),
+  phone: zod.string().optional(),
+  role: zod.enum(["vj", "sub_admin"]).optional(),
+  mobileMoneyNumber: zod.string().optional(),
+});
+
+/**
+ * @summary Update a sub-admin (admin)
+ */
+export const UpdateSubAdminParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateSubAdminBody = zod.object({
+  displayName: zod.string().optional(),
+  email: zod.string().optional(),
+  phone: zod.string().optional(),
+  mobileMoneyNumber: zod.string().optional(),
+  role: zod.enum(["vj", "sub_admin"]).optional(),
+  isActive: zod.boolean().optional(),
+  password: zod.string().optional(),
+});
+
+export const UpdateSubAdminResponse = zod.object({
+  id: zod.number(),
+  username: zod.string(),
+  displayName: zod.string(),
+  email: zod.string().nullable(),
+  phone: zod.string().nullable(),
+  role: zod.string(),
+  isActive: zod.boolean(),
+  mobileMoneyNumber: zod.string().nullable(),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary Delete a sub-admin (admin)
+ */
+export const DeleteSubAdminParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const DeleteSubAdminResponse = zod.object({
+  success: zod.boolean(),
+  message: zod.string(),
+});
+
+/**
+ * @summary List the current VJ's withdrawals
+ */
+export const ListMyWithdrawalsResponseItem = zod.object({
+  id: zod.number(),
+  subAdminId: zod.number(),
+  amountUgx: zod.number(),
+  mobileMoneyNumber: zod.string(),
+  status: zod.enum(["pending", "approved", "rejected", "paid"]),
+  notes: zod.string().nullable(),
+  requestedAt: zod.string(),
+  processedAt: zod.string().nullable(),
+});
+export const ListMyWithdrawalsResponse = zod.array(
+  ListMyWithdrawalsResponseItem,
+);
+
+/**
+ * @summary List all withdrawals (admin)
+ */
+export const ListAllWithdrawalsResponseItem = zod
+  .object({
+    id: zod.number(),
+    subAdminId: zod.number(),
+    amountUgx: zod.number(),
+    mobileMoneyNumber: zod.string(),
+    status: zod.enum(["pending", "approved", "rejected", "paid"]),
+    notes: zod.string().nullable(),
+    requestedAt: zod.string(),
+    processedAt: zod.string().nullable(),
+  })
+  .and(
+    zod.object({
+      vjUsername: zod.string().nullable(),
+      vjDisplayName: zod.string().nullable(),
+      vjPhone: zod.string().nullable(),
+    }),
+  );
+export const ListAllWithdrawalsResponse = zod.array(
+  ListAllWithdrawalsResponseItem,
+);
+
+/**
+ * @summary Request a withdrawal as the current VJ
+ */
+export const CreateWithdrawalBody = zod.object({
+  amountUgx: zod.number(),
+  mobileMoneyNumber: zod.string(),
+});
+
+/**
+ * @summary Update withdrawal status (admin)
+ */
+export const UpdateWithdrawalStatusParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateWithdrawalStatusBody = zod.object({
+  status: zod.enum(["pending", "approved", "rejected", "paid"]),
+  notes: zod.string().optional(),
+});
+
+export const UpdateWithdrawalStatusResponse = zod.object({
+  id: zod.number(),
+  subAdminId: zod.number(),
+  amountUgx: zod.number(),
+  mobileMoneyNumber: zod.string(),
+  status: zod.enum(["pending", "approved", "rejected", "paid"]),
+  notes: zod.string().nullable(),
+  requestedAt: zod.string(),
+  processedAt: zod.string().nullable(),
+});
+
+/**
+ * @summary Check whether the current session has been 2FA verified
+ */
+export const GetTwoFactorStatusResponse = zod.object({
+  verified: zod.boolean(),
+});
+
+/**
+ * @summary Send a 2FA code to the user's email
+ */
+export const RequestTwoFactorCodeResponse = zod.object({
+  success: zod.boolean(),
+  sentTo: zod.string(),
+});
+
+/**
+ * @summary Verify a 2FA code
+ */
+export const VerifyTwoFactorBody = zod.object({
+  code: zod.string(),
+});
+
+export const VerifyTwoFactorResponse = zod.object({
+  success: zod.boolean(),
+  message: zod.string(),
+});
