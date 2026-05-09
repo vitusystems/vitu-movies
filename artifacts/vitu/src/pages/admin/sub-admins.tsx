@@ -173,10 +173,10 @@ function SubAdminForm({ initial, onSaved }: { initial?: SubAdmin; onSaved: () =>
     try {
       const body: any = { displayName, email, phone, mobileMoneyNumber, role, isActive };
       if (!initial) {
-        body.username = username;
+        body.username = username || email; // default username to email if blank
         body.password = password;
         await adminJson("/api/sub-admins", { method: "POST", body: JSON.stringify(body) });
-        toast({ title: "Account created" });
+        toast({ title: "Account created", description: `${displayName} can now sign in at /vj using ${email}` });
       } else {
         if (password) body.password = password;
         await adminJson(`/api/sub-admins/${initial.id}`, { method: "PUT", body: JSON.stringify(body) });
@@ -194,8 +194,9 @@ function SubAdminForm({ initial, onSaved }: { initial?: SubAdmin; onSaved: () =>
     <form onSubmit={submit} className="space-y-3">
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1">
-          <Label>Username</Label>
-          <Input value={username} onChange={(e) => setUsername(e.target.value)} required disabled={!!initial} placeholder="e.g. vjjunior" />
+          <Label>Email <span className="text-destructive">*</span></Label>
+          <Input type="email" value={email ?? ""} onChange={(e) => setEmail(e.target.value)} required disabled={!!initial} placeholder="vj@example.com" />
+          <p className="text-[11px] text-muted-foreground">Used as the VJ's login. Save these credentials and share them.</p>
         </div>
         <div className="space-y-1">
           <Label>Display Name</Label>
@@ -204,8 +205,8 @@ function SubAdminForm({ initial, onSaved }: { initial?: SubAdmin; onSaved: () =>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1">
-          <Label>Email (optional)</Label>
-          <Input type="email" value={email ?? ""} onChange={(e) => setEmail(e.target.value)} />
+          <Label>Username (optional)</Label>
+          <Input value={username} onChange={(e) => setUsername(e.target.value)} disabled={!!initial} placeholder="defaults to email" />
         </div>
         <div className="space-y-1">
           <Label>Phone</Label>

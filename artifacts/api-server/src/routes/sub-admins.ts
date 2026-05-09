@@ -25,10 +25,13 @@ function publicSubAdmin(s: typeof subAdminsTable.$inferSelect) {
 
 // ---- VJ login (public) ----
 router.post("/login", async (req, res) => {
-  const username = String(req.body?.username ?? "").trim().toLowerCase();
+  const identifier = String(req.body?.username ?? req.body?.email ?? "").trim().toLowerCase();
   const password = String(req.body?.password ?? "");
-  if (!username || !password) return res.status(400).json({ error: "Missing credentials" });
-  const [row] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.username, username)).limit(1);
+  if (!identifier || !password) return res.status(400).json({ error: "Missing credentials" });
+  // Allow login by either username or email.
+  const [byUsername] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.username, identifier)).limit(1);
+  const row = byUsername
+    ?? (await db.select().from(subAdminsTable).where(eq(subAdminsTable.email, identifier)).limit(1))[0];
   if (!row || !row.isActive) return res.status(401).json({ error: "Invalid credentials" });
   const ok = await bcrypt.compare(password, row.passwordHash);
   if (!ok) return res.status(401).json({ error: "Invalid credentials" });
@@ -52,7 +55,17 @@ router.put("/me", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
   const { displayName, email, phone, mobileMoneyNumber } = req.body ?? {};
   const updates: Record<string, unknown> = {};
   if (typeof displayName === "string" && displayName.trim()) updates.displayName = displayName.trim();
-  if (typeof email === "string") updates.email = email.trim() || null;
+  if (typeof email === "string") {
+    const normalized = email.trim().toLowerCase() || null;
+    if (normalized && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalized)) {
+      return res.status(400).json({ error: "Invalid email" });
+    }
+    if (normalized) {
+      const [taken] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.email, normalized)).limit(1);
+      if (taken && taken.id !== req.subAdmin!.id) return res.status(409).json({ error: "That email is already in use" });
+    }
+    updates.email = normalized;
+  }
   if (typeof phone === "string") updates.phone = phone.trim() || null;
   if (typeof mobileMoneyNumber === "string") updates.mobileMoneyNumber = mobileMoneyNumber.trim() || null;
   if (Object.keys(updates).length === 0) return res.json({ success: true });
@@ -163,19 +176,29 @@ router.get("/", requireAdmin, async (_req, res) => {
 });
 
 router.post("/", requireAdmin, async (req, res) => {
-  const username = String(req.body?.username ?? "").trim().toLowerCase();
+  const email = req.body?.email ? String(req.body.email).trim().toLowerCase() : "";
+  // Username is optional — defaults to the email if not provided.
+  let username = String(req.body?.username ?? "").trim().toLowerCase();
+  if (!username) username = email;
   const displayName = String(req.body?.displayName ?? "").trim();
   const password = String(req.body?.password ?? "");
   const role = String(req.body?.role ?? "vj");
-  const email = req.body?.email ? String(req.body.email).trim() : null;
   const phone = req.body?.phone ? String(req.body.phone).trim() : null;
   const mobileMoneyNumber = req.body?.mobileMoneyNumber ? String(req.body.mobileMoneyNumber).trim() : null;
-  if (!username || !displayName || password.length < 6) {
-    return res.status(400).json({ error: "username, displayName, password (min 6) required" });
+
+  if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    return res.status(400).json({ error: "A valid email is required" });
+  }
+  if (!displayName || password.length < 6) {
+    return res.status(400).json({ error: "displayName and password (min 6 chars) are required" });
   }
   if (!["vj", "sub_admin"].includes(role)) return res.status(400).json({ error: "Invalid role" });
-  const [exists] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.username, username)).limit(1);
-  if (exists) return res.status(409).json({ error: "Username taken" });
+
+  const [usernameTaken] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.username, username)).limit(1);
+  if (usernameTaken) return res.status(409).json({ error: "That username is already in use" });
+  const [emailTaken] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.email, email)).limit(1);
+  if (emailTaken) return res.status(409).json({ error: "That email is already in use" });
+
   const passwordHash = await bcrypt.hash(password, 10);
   const [row] = await db.insert(subAdminsTable).values({
     username, displayName, passwordHash, role, email, phone, mobileMoneyNumber,
@@ -188,7 +211,17 @@ router.put("/:id", requireAdmin, async (req, res) => {
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
   const updates: Record<string, unknown> = {};
   if (typeof req.body?.displayName === "string") updates.displayName = req.body.displayName.trim();
-  if (typeof req.body?.email === "string") updates.email = req.body.email.trim() || null;
+  if (typeof req.body?.email === "string") {
+    const normalized = req.body.email.trim().toLowerCase() || null;
+    if (normalized && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalized)) {
+      return res.status(400).json({ error: "Invalid email" });
+    }
+    if (normalized) {
+      const [taken] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.email, normalized)).limit(1);
+      if (taken && taken.id !== id) return res.status(409).json({ error: "That email is already in use" });
+    }
+    updates.email = normalized;
+  }
   if (typeof req.body?.phone === "string") updates.phone = req.body.phone.trim() || null;
   if (typeof req.body?.mobileMoneyNumber === "string") updates.mobileMoneyNumber = req.body.mobileMoneyNumber.trim() || null;
   if (typeof req.body?.role === "string" && ["vj", "sub_admin"].includes(req.body.role)) updates.role = req.body.role;
