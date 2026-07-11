@@ -1,4 +1,4 @@
-modules = ["nodejs-24", "postgresql-16", "python-3.11"]
+modules = ["nodejs-24", "python-3.11", "postgresql-16"]
 
 [deployment]
 router = "application"
@@ -48,3 +48,4 @@ externalPort = 3000
 VITE_CLERK_PUBLISHABLE_KEY = "pk_test_ZGl2ZXJzZS1tYXJtb3NldC0yOC5jbGVyay5hY2NvdW50cy5kZXYk"
 VAPID_PUBLIC_KEY = "BL1jElD0Q6Cr8-veS5kSRU-6FlVCRMPYYqkR1JubRe1DcD4PXG5fq5W36KbBtsFvH8zXoZqmPgijmFNclaikcmY"
 VAPID_PRIVATE_KEY = "ffqlZ6t3qJErbnYaU1HNhuRKF1-A_sxAenCRaFGRVPQ"
+CLERK_PUBLISHABLE_KEY = "pk_test_ZGl2ZXJzZS1tYXJtb3NldC0yOC5jbGVyay5hY2NvdW50cy5kZXYk"
