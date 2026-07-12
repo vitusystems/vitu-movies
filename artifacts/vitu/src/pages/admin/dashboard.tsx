@@ -12,7 +12,7 @@ import { AdminLayout } from "@/components/admin-layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { Film, Users, Crown, Gift, Star, Eye, TrendingUp, Download, Wifi, BarChart3, RefreshCw } from "lucide-react";
+import { Film, Users, Crown, Gift, Star, Eye, TrendingUp, Download, Wifi, BarChart3, RefreshCw, ExternalLink } from "lucide-react";
 import { Link } from "wouter";
 import {
   ResponsiveContainer,
@@ -155,6 +155,12 @@ export default function AdminDashboard() {
             <span className="text-xs text-muted-foreground hidden sm:inline">
               Live · updated {lastUpdatedLabel}
             </span>
+            <Button variant="outline" size="sm" asChild className="gap-2">
+              <a href="/" target="_blank" rel="noopener noreferrer">
+                <ExternalLink size={14} />
+                View Site
+              </a>
+            </Button>
             <Button variant="outline" size="sm" onClick={refreshAll} className="gap-2">
               <RefreshCw size={14} className={analyticsFetching ? "animate-spin" : ""} />
               Refresh
