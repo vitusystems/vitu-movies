@@ -1,6 +1,6 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
-import { db, subAdminsTable, moviesTable, withdrawalsTable } from "@workspace/db";
+import { db, subAdminsTable, moviesTable, withdrawalsTable, usersTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { requireAdmin } from "../lib/admin-auth";
 import { issueSubAdminToken, revokeSubAdminToken, requireSubAdmin, type SubAdminAuthedRequest } from "../lib/sub-admin-auth";
@@ -204,6 +204,15 @@ router.post("/", requireAdmin, async (req, res) => {
   const [row] = await db.insert(subAdminsTable).values({
     username, displayName, passwordHash, role, email, phone, mobileMoneyNumber,
   }).returning();
+
+  // Also create a matching user record so the VJ/sub-admin appears in the
+  // users table alongside regular subscribers.
+  await db.insert(usersTable).values({
+    name: displayName,
+    email: email || null,
+    phone: phone || null,
+  }).onConflictDoNothing();
+
   return res.status(201).json(publicSubAdmin(row));
 });
 
