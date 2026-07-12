@@ -35,6 +35,7 @@ const RANGE_LABELS: Record<Range, string> = {
 
 export default function AdminDashboard() {
   const queryClient = useQueryClient();
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const liveQueryOpts = {
     refetchInterval: 10_000,
@@ -51,15 +52,19 @@ export default function AdminDashboard() {
   });
 
   const [range, setRange] = useState<Range>("week");
-  const { data: analytics, isLoading: analyticsLoading, isFetching: analyticsFetching } = useGetAnalytics(
+  const { data: analytics, isLoading: analyticsLoading } = useGetAnalytics(
     { range },
     { query: { queryKey: getGetAnalyticsQueryKey({ range }), ...liveQueryOpts } },
   );
 
-  const refreshAll = () => {
-    queryClient.invalidateQueries({ queryKey: getGetAdminStatsQueryKey() });
-    queryClient.invalidateQueries({ queryKey: getGetMovieDownloadsQueryKey() });
-    queryClient.invalidateQueries({ queryKey: getGetAnalyticsQueryKey({ range }) });
+  const refreshAll = async () => {
+    setIsRefreshing(true);
+    await Promise.all([
+      queryClient.refetchQueries({ queryKey: getGetAdminStatsQueryKey() }),
+      queryClient.refetchQueries({ queryKey: getGetMovieDownloadsQueryKey() }),
+      queryClient.refetchQueries({ queryKey: getGetAnalyticsQueryKey({ range }) }),
+    ]);
+    setIsRefreshing(false);
   };
 
   const lastUpdatedLabel = statsUpdatedAt
@@ -157,8 +162,8 @@ export default function AdminDashboard() {
                 View Site
               </a>
             </Button>
-            <Button variant="outline" size="sm" onClick={refreshAll} className="gap-2">
-              <RefreshCw size={14} className={analyticsFetching ? "animate-spin" : ""} />
+            <Button variant="outline" size="sm" onClick={refreshAll} disabled={isRefreshing} className="gap-2">
+              <RefreshCw size={14} className={isRefreshing ? "animate-spin" : ""} />
               Refresh
             </Button>
           </div>
