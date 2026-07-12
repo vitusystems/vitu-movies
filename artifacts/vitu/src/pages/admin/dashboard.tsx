@@ -36,15 +36,10 @@ const RANGE_LABELS: Record<Range, string> = {
 export default function AdminDashboard() {
   const queryClient = useQueryClient();
 
-  // Real-time-ish polling: refresh every 10s, keep polling while the tab is
-  // hidden, and refetch immediately on window focus / remount so admins always
-  // see fresh numbers within seconds of any user activity.
   const liveQueryOpts = {
-    refetchInterval: 10_000,
-    refetchIntervalInBackground: true,
-    refetchOnWindowFocus: true,
-    refetchOnMount: true,
-    staleTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    staleTime: Infinity,
   } as const;
 
   const { data: stats, isLoading, dataUpdatedAt: statsUpdatedAt } = useGetAdminStats({
