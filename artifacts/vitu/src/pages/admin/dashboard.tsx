@@ -37,9 +37,10 @@ export default function AdminDashboard() {
   const queryClient = useQueryClient();
 
   const liveQueryOpts = {
+    refetchInterval: 10_000,
+    refetchIntervalInBackground: true,
     refetchOnWindowFocus: false,
     refetchOnMount: false,
-    staleTime: Infinity,
   } as const;
 
   const { data: stats, isLoading, dataUpdatedAt: statsUpdatedAt } = useGetAdminStats({
