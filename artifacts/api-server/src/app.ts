@@ -12,6 +12,8 @@ import router from "./routes";
 import { logger } from "./lib/logger";
 
 const app: Express = express();
+const clerkPublishableKey =
+  process.env.CLERK_PUBLISHABLE_KEY ?? process.env.VITE_CLERK_PUBLISHABLE_KEY;
 
 app.use(
   pinoHttp({
@@ -41,7 +43,7 @@ app.use(
   clerkMiddleware((req) => ({
     publishableKey: publishableKeyFromHost(
       getClerkProxyHost(req) ?? "",
-      process.env.CLERK_PUBLISHABLE_KEY,
+      clerkPublishableKey,
     ),
   })),
 );
