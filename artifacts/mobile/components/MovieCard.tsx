@@ -7,6 +7,8 @@ import * as Haptics from "expo-haptics";
 import { useColors } from "@/hooks/useColors";
 import type { Movie } from "@workspace/api-client-react";
 
+const posterPlaceholder = require("@/assets/images/hero-placeholder.png");
+
 interface Props {
   movie: Movie;
   width?: number;
@@ -29,6 +31,7 @@ export function MovieCard({ movie, width = 130 }: Props) {
       <View style={[styles.imgWrap, { width, height, backgroundColor: colors.card, borderRadius: 10 }]}>
         <Image
           source={movie.imageUrl}
+          placeholder={posterPlaceholder}
           style={{ width: "100%", height: "100%" }}
           contentFit="cover"
           transition={200}
@@ -40,7 +43,7 @@ export function MovieCard({ movie, width = 130 }: Props) {
         ) : null}
         {movie.isSeries ? (
           <View style={[styles.badge, styles.badgeRight, { backgroundColor: "rgba(0,0,0,0.7)" }]}>
-            <Text style={[styles.badgeText, { color: "#fff" }]}>SERIES</Text>
+            <Text style={[styles.badgeText, { color: "#fff" }]}>SERIE</Text>
           </View>
         ) : null}
       </View>

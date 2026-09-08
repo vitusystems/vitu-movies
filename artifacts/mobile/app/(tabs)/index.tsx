@@ -26,6 +26,7 @@ import {
 } from "@workspace/api-client-react";
 
 const { width: SCREEN_W } = Dimensions.get("window");
+const heroPlaceholder = require("@/assets/images/hero-placeholder.png");
 
 export default function HomeScreen() {
   const colors = useColors();
@@ -112,6 +113,24 @@ export default function HomeScreen() {
       ) : null}
 
       {/* Genre rails */}
+      <View style={styles.browseHeader}>
+        <View>
+          <Text style={[styles.browseTitle, { color: colors.foreground }]}>Browse Library</Text>
+          <Text style={[styles.browseSubtitle, { color: colors.mutedForeground }]}>
+            Stories worth staying up for
+          </Text>
+        </View>
+        <Pressable
+          onPress={() => router.push("/search")}
+          style={[styles.browseSearch, { backgroundColor: colors.card, borderColor: colors.border }]}
+        >
+          <Feather name="search" size={15} color={colors.mutedForeground} />
+          <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 11 }}>
+            Search
+          </Text>
+        </Pressable>
+      </View>
+
       {genreList.map((g) => (
         <View key={g} style={{ marginTop: 28 }}>
           <View style={styles.railHeader}>
@@ -169,6 +188,7 @@ function FeaturedHero({ movies }: { movies: Movie[] }) {
           >
             <Image
               source={item.imageUrl}
+              placeholder={heroPlaceholder}
               style={StyleSheet.absoluteFill}
               contentFit="cover"
               transition={300}
@@ -185,6 +205,20 @@ function FeaturedHero({ movies }: { movies: Movie[] }) {
                   </Text>
                 </View>
               ) : null}
+              <View style={styles.heroMeta}>
+                {[item.year, item.rating, item.duration].filter(Boolean).map((value, i) => (
+                  <View key={`${value}-${i}`} style={[styles.heroMetaPill, { backgroundColor: "rgba(74,222,128,0.18)" }]}>
+                    <Text style={{ color: colors.primary, fontFamily: "Inter_600SemiBold", fontSize: 10 }}>
+                      {value}
+                    </Text>
+                  </View>
+                ))}
+                {item.vj ? (
+                  <View style={[styles.heroMetaPill, { backgroundColor: "rgba(255,255,255,0.16)" }]}>
+                    <Text style={{ color: "#fff", fontFamily: "Inter_500Medium", fontSize: 10 }}>VJ: {item.vj}</Text>
+                  </View>
+                ) : null}
+              </View>
               <Text numberOfLines={2} style={[styles.heroTitle, { color: "#fff" }]}>
                 {item.title}
               </Text>
@@ -195,15 +229,20 @@ function FeaturedHero({ movies }: { movies: Movie[] }) {
                 <View style={[styles.playBtn, { backgroundColor: colors.primary }]}>
                   <Feather name="play" size={16} color={colors.primaryForeground} />
                   <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_600SemiBold", marginLeft: 6 }}>
-                    Watch
+                    Watch Now
                   </Text>
                 </View>
-                <View style={[styles.playBtn, { backgroundColor: "rgba(255,255,255,0.15)" }]}>
-                  <Feather name="info" size={16} color="#fff" />
-                  <Text style={{ color: "#fff", fontFamily: "Inter_600SemiBold", marginLeft: 6 }}>
-                    Details
-                  </Text>
-                </View>
+                {!item.isFree ? (
+                  <Pressable
+                    onPress={() => router.push("/subscribe")}
+                    style={[styles.playBtn, { backgroundColor: "rgba(255,255,255,0.15)" }]}
+                  >
+                    <Feather name="credit-card" size={16} color="#fff" />
+                    <Text style={{ color: "#fff", fontFamily: "Inter_600SemiBold", marginLeft: 6 }}>
+                      Subscribe
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
             </View>
           </Pressable>
@@ -243,6 +282,8 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingBottom: 28,
   },
+  heroMeta: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 10 },
+  heroMetaPill: { paddingHorizontal: 7, paddingVertical: 4, borderRadius: 4 },
   heroBadge: {
     alignSelf: "flex-start",
     paddingHorizontal: 8,
@@ -277,5 +318,24 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   railTitle: { fontSize: 17, fontFamily: "Inter_700Bold" },
+  browseHeader: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    marginTop: 28,
+    marginBottom: 4,
+  },
+  browseTitle: { fontSize: 23, fontFamily: "Inter_700Bold", letterSpacing: -0.4 },
+  browseSubtitle: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 3 },
+  browseSearch: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
   btn: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: 8 },
 });

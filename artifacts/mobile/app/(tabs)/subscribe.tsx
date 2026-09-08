@@ -111,7 +111,7 @@ export default function SubscribeScreen() {
       )}
 
       <Text style={[styles.disclaimer, { color: colors.mutedForeground }]}>
-        Payments are processed via Mobile Money. After paying, your subscription will be activated by an admin.
+        Select a plan to continue to the configured secure payment page. Your access will be updated after payment is confirmed.
       </Text>
     </ScrollView>
   );

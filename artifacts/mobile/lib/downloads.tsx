@@ -111,14 +111,14 @@ export function DownloadsProvider({ children }: { children: React.ReactNode }) {
         {},
         (p) => {
           const ratio = p.totalBytesExpectedToWrite > 0
-            ? p.totalBytesWrittenToFile / p.totalBytesExpectedToWrite
+             ? p.totalBytesWritten / p.totalBytesExpectedToWrite
             : 0;
           setProgress((prev) => ({ ...prev, [movie.id]: ratio }));
         },
       );
       const result = await dl.downloadAsync();
       if (!result) throw new Error("Download failed");
-      const info = await FileSystem.getInfoAsync(result.uri, { size: true });
+      const info = await FileSystem.getInfoAsync(result.uri);
       const size = info.exists && "size" in info && typeof info.size === "number" ? info.size : 0;
       const next: Record<number, DownloadedMovie> = {
         ...downloads,
