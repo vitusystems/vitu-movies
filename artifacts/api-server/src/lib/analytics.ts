@@ -22,7 +22,10 @@ export async function getAnalytics(range: Range) {
   const since = new Date(Date.now() - intervalToMs(cfg.intervalSql));
 
   // Bucket each event source by truncated time
-  const trunc = (col: any) => sql<Date>`date_trunc(${cfg.truncUnit}, ${col})`;
+  // Keep the unit server-controlled, but render it as a SQL literal. PostgreSQL
+  // cannot reliably resolve date_trunc's overloaded first argument when the
+  // unit is sent as an untyped bound parameter by the pg driver.
+  const trunc = (col: any) => sql<Date>`date_trunc(${sql.raw(`'${cfg.truncUnit}'`)}, ${col})`;
 
   const [downloads, signups, signins, newSubs] = await Promise.all([
     db
