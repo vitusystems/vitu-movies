@@ -300,6 +300,8 @@ export interface SubscriptionPlan {
 
 export interface UpdateSubscriptionPlanBody {
   id: number;
+  /** @minimum 0 */
+  priceUgx: number;
   paymentLink: string;
 }
 

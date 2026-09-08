@@ -39,7 +39,7 @@ router.put("/plans", requireAdmin, async (req, res) => {
     body.data.plans.map((plan) =>
       db
         .update(subscriptionPlansTable)
-        .set({ paymentLink: plan.paymentLink })
+        .set({ paymentLink: plan.paymentLink, priceUgx: plan.priceUgx })
         .where(eq(subscriptionPlansTable.id, plan.id))
         .returning()
     )

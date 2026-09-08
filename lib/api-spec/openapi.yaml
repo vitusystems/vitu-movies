@@ -248,7 +248,7 @@ paths:
     put:
       operationId: updateSubscriptionPlans
       tags: [subscriptions]
-      summary: Update subscription plan payment links (admin)
+      summary: Update subscription plan prices and payment links (admin)
       requestBody:
         required: true
         content:
@@ -1438,9 +1438,12 @@ components:
       properties:
         id:
           type: integer
+        priceUgx:
+          type: integer
+          minimum: 0
         paymentLink:
           type: string
-      required: [id, paymentLink]
+      required: [id, priceUgx, paymentLink]
 
     User:
       type: object

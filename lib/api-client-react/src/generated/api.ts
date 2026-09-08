@@ -968,7 +968,7 @@ export function useListSubscriptionPlans<
 }
 
 /**
- * @summary Update subscription plan payment links (admin)
+ * @summary Update subscription plan prices and payment links (admin)
  */
 export const getUpdateSubscriptionPlansUrl = () => {
   return `/api/subscriptions/plans`;
@@ -1032,7 +1032,7 @@ export type UpdateSubscriptionPlansMutationBody =
 export type UpdateSubscriptionPlansMutationError = ErrorType<unknown>;
 
 /**
- * @summary Update subscription plan payment links (admin)
+ * @summary Update subscription plan prices and payment links (admin)
  */
 export const useUpdateSubscriptionPlans = <
   TError = ErrorType<unknown>,

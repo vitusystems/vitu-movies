@@ -306,12 +306,17 @@ export const ListSubscriptionPlansResponse = zod.array(
 );
 
 /**
- * @summary Update subscription plan payment links (admin)
+ * @summary Update subscription plan prices and payment links (admin)
  */
+export const updateSubscriptionPlansBodyPlansItemPriceUgxMin = 0;
+
 export const UpdateSubscriptionPlansBody = zod.object({
   plans: zod.array(
     zod.object({
       id: zod.number(),
+      priceUgx: zod
+        .number()
+        .min(updateSubscriptionPlansBodyPlansItemPriceUgxMin),
       paymentLink: zod.string(),
     }),
   ),

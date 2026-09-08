@@ -20,14 +20,18 @@ export default function AdminSubscriptions() {
   const queryClient = useQueryClient();
 
   const [links, setLinks] = useState<Record<number, string>>({});
+  const [prices, setPrices] = useState<Record<number, string>>({});
 
   useEffect(() => {
     if (plans) {
       const initialLinks: Record<number, string> = {};
+      const initialPrices: Record<number, string> = {};
       plans.forEach((plan) => {
         initialLinks[plan.id] = plan.paymentLink;
+        initialPrices[plan.id] = String(plan.priceUgx);
       });
       setLinks(initialLinks);
+      setPrices(initialPrices);
     }
   }, [plans]);
 
@@ -35,18 +39,32 @@ export default function AdminSubscriptions() {
     setLinks(prev => ({ ...prev, [id]: value }));
   };
 
+  const handlePriceChange = (id: number, value: string) => {
+    setPrices(prev => ({ ...prev, [id]: value }));
+  };
+
   const handleSave = async () => {
     try {
-      const updates = Object.entries(links).map(([id, paymentLink]) => ({
-        id: parseInt(id),
-        paymentLink
-      }));
+      const updates = Object.entries(links).map(([id, paymentLink]) => {
+        const numericPrice = Number(prices[Number(id)]);
+        if (!Number.isInteger(numericPrice) || numericPrice < 0) {
+          throw new Error("Prices must be whole numbers greater than or equal to zero.");
+        }
+        return {
+          id: parseInt(id),
+          priceUgx: numericPrice,
+          paymentLink,
+        };
+      });
       
       await updateMutation.mutateAsync({ data: { plans: updates } });
-      toast({ title: "Payment links updated successfully" });
+      toast({ title: "Subscription plans updated successfully" });
       queryClient.invalidateQueries({ queryKey: ["/api/subscriptions/plans"] });
     } catch (error) {
-      toast({ title: "Failed to update links", variant: "destructive" });
+      toast({
+        title: error instanceof Error ? error.message : "Failed to update subscription plans",
+        variant: "destructive",
+      });
     }
   };
 
@@ -64,7 +82,7 @@ export default function AdminSubscriptions() {
         <div className="flex justify-between items-center">
           <div>
             <h1 className="text-3xl font-bold tracking-tight">Subscription Plans</h1>
-            <p className="text-muted-foreground mt-1">Manage payment links for mobile money processing.</p>
+            <p className="text-muted-foreground mt-1">Manage plan prices and payment links for secure checkout.</p>
           </div>
           
           <Button 
@@ -98,7 +116,19 @@ export default function AdminSubscriptions() {
                       <div className="font-medium">{plan.label}</div>
                       <div className="text-xs text-muted-foreground">{plan.duration}</div>
                     </TableCell>
-                    <TableCell>{formatPrice(plan.priceUgx)}</TableCell>
+                    <TableCell>
+                      <Input
+                        value={prices[plan.id] ?? ""}
+                        onChange={(e) => handlePriceChange(plan.id, e.target.value)}
+                        type="number"
+                        min="0"
+                        step="1"
+                        inputMode="numeric"
+                        aria-label={`Price in UGX for ${plan.label}`}
+                        className="bg-background"
+                      />
+                      <div className="text-xs text-muted-foreground mt-1">{formatPrice(Number(prices[plan.id] ?? 0))}</div>
+                    </TableCell>
                     <TableCell>
                       <Input 
                         value={links[plan.id] || ""}
