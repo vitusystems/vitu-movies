@@ -7,10 +7,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useToast } from "@/hooks/use-toast";
 import { Save } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { getAdminToken } from "@/lib/session";
 
 export default function AdminSubscriptions() {
   const { data: plans, isLoading } = useListSubscriptionPlans();
-  const updateMutation = useUpdateSubscriptionPlans();
+  const updateMutation = useUpdateSubscriptionPlans({
+    request: {
+      headers: { "x-admin-token": getAdminToken() ?? "" },
+    },
+  });
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -19,7 +24,7 @@ export default function AdminSubscriptions() {
   useEffect(() => {
     if (plans) {
       const initialLinks: Record<number, string> = {};
-      plans.forEach(plan => {
+      plans.forEach((plan) => {
         initialLinks[plan.id] = plan.paymentLink;
       });
       setLinks(initialLinks);
@@ -87,15 +92,20 @@ export default function AdminSubscriptions() {
                   <TableCell colSpan={3} className="text-center py-8 text-muted-foreground">Loading plans...</TableCell>
                 </TableRow>
               ) : plans && plans.length > 0 ? (
-                plans.sort((a, b) => a.sortOrder - b.sortOrder).map((plan) => (
+                [...plans].sort((a, b) => a.sortOrder - b.sortOrder).map((plan) => (
                   <TableRow key={plan.id}>
-                    <TableCell className="font-medium">{plan.label}</TableCell>
+                    <TableCell>
+                      <div className="font-medium">{plan.label}</div>
+                      <div className="text-xs text-muted-foreground">{plan.duration}</div>
+                    </TableCell>
                     <TableCell>{formatPrice(plan.priceUgx)}</TableCell>
                     <TableCell>
                       <Input 
                         value={links[plan.id] || ""}
                         onChange={(e) => handleLinkChange(plan.id, e.target.value)}
-                        placeholder="https://payment-gateway.com/link"
+                        type="url"
+                        aria-label={`Payment link for ${plan.label}`}
+                        placeholder="Paste payment gateway link"
                         className="font-mono text-sm bg-background"
                       />
                     </TableCell>
