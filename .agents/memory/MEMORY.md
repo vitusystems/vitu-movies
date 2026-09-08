@@ -1,0 +1,1 @@
+- [Clerk mobile authentication](clerk-mobile-auth.md) — native sessions use Clerk token cache plus bearer API auth, then sync through the existing user bridge.

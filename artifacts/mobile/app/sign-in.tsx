@@ -1,6 +1,9 @@
 import { Feather } from "@expo/vector-icons";
+import { useSignIn, useSignUp, useSSO } from "@clerk/expo";
+import * as AuthSession from "expo-auth-session";
+import * as WebBrowser from "expo-web-browser";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -14,38 +17,98 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
-import { useUser } from "@/lib/user";
-import { useCreateUser } from "@workspace/api-client-react";
+
+WebBrowser.maybeCompleteAuthSession();
 
 export default function SignInScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { setUser } = useUser();
+  const { signIn, errors: signInErrors, fetchStatus: signInFetchStatus } = useSignIn();
+  const { signUp, errors: signUpErrors, fetchStatus: signUpFetchStatus } = useSignUp();
+  const { startSSOFlow } = useSSO();
+  const [mode, setMode] = useState<"sign-in" | "sign-up">("sign-in");
+  const [emailAddress, setEmailAddress] = useState("");
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [verificationSent, setVerificationSent] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const [phone, setPhone] = useState("");
-  const [name, setName] = useState("");
-  const create = useCreateUser();
+  const isBusy = signInFetchStatus === "fetching" || signUpFetchStatus === "fetching";
+
+  const finish = () => {
+    router.back();
+  };
 
   const onSubmit = async () => {
-    const phoneTrim = phone.trim();
-    const nameTrim = name.trim();
-    if (!nameTrim || !phoneTrim) {
-      Alert.alert("Missing info", "Please enter your name and phone number.");
-      return;
-    }
-    if (phoneTrim.length < 7) {
-      Alert.alert("Invalid phone", "Please enter a valid phone number.");
-      return;
-    }
+    setErrorMessage(null);
     try {
-      const u = await create.mutateAsync({ data: { phone: phoneTrim, name: nameTrim } });
-      await setUser({ id: u.id, phone: u.phone, name: u.name });
-      router.back();
-    } catch (err) {
-      Alert.alert("Sign in failed", err instanceof Error ? err.message : "Could not sign you in.");
+      if (mode === "sign-in") {
+        const result = await signIn.password({ emailAddress: emailAddress.trim(), password });
+        if (result.error) {
+          setErrorMessage(result.error.message ?? "Could not sign in.");
+          return;
+        }
+        if (signIn.status === "complete") {
+          await signIn.finalize();
+          finish();
+        } else if (signIn.status === "needs_client_trust") {
+          setErrorMessage("A verification step is required. Check your email and try again.");
+        } else if (signIn.status === "needs_second_factor") {
+          setErrorMessage("Multi-factor authentication is enabled for this account. Complete it on the website first.");
+        }
+        return;
+      }
+
+      const result = await signUp.password({ emailAddress: emailAddress.trim(), password });
+      if (result.error) {
+        setErrorMessage(result.error.message ?? "Could not create your account.");
+        return;
+      }
+      await signUp.verifications.sendEmailCode();
+      setVerificationSent(true);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Authentication failed. Please try again.");
     }
   };
+
+  const verifySignUp = async () => {
+    setErrorMessage(null);
+    try {
+      await signUp.verifications.verifyEmailCode({ code: code.trim() });
+      if (signUp.status !== "complete") {
+        setErrorMessage("Your account needs one more step before it can be activated.");
+        return;
+      }
+      await signUp.finalize();
+      finish();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "That verification code is invalid.");
+    }
+  };
+
+  const signInWithGoogle = useCallback(async () => {
+    setErrorMessage(null);
+    try {
+      const { createdSessionId, setActive } = await startSSOFlow({
+        strategy: "oauth_google",
+        redirectUrl: AuthSession.makeRedirectUri({ scheme: "mobile" }),
+      });
+      if (createdSessionId) {
+        await setActive?.({ session: createdSessionId });
+        finish();
+      } else {
+        setErrorMessage("Google sign-in needs one more step. Please finish the setup and try again.");
+      }
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Google sign-in failed.");
+    }
+  }, [finish, startSSOFlow]);
+
+  const clerkError =
+    mode === "sign-in"
+      ? signInErrors.fields.identifier?.message ?? signInErrors.fields.password?.message
+      : signUpErrors.fields.emailAddress?.message ?? signUpErrors.fields.password?.message;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -60,49 +123,117 @@ export default function SignInScreen() {
           </Pressable>
         </View>
 
-        <Text style={[styles.h1, { color: colors.foreground }]}>Sign in</Text>
+        <Text style={[styles.h1, { color: colors.foreground }]}>
+          {verificationSent ? "Verify your email" : mode === "sign-in" ? "Welcome back" : "Create your account"}
+        </Text>
         <Text style={[styles.sub, { color: colors.mutedForeground }]}>
-          We&apos;ll use your phone number to keep track of your subscription and downloads.
+          {verificationSent
+            ? `Enter the code we sent to ${emailAddress.trim()}.`
+            : "Use the same Vitu account you use on the website."}
         </Text>
 
-        <View style={{ marginTop: 32, gap: 16 }}>
-          <Field
-            label="Your name"
-            value={name}
-            onChangeText={setName}
-            placeholder="e.g. Jane Nakato"
-            autoCapitalize="words"
-            colors={colors}
-          />
-          <Field
-            label="Phone number"
-            value={phone}
-            onChangeText={setPhone}
-            placeholder="e.g. 0700123456"
-            keyboardType="phone-pad"
-            colors={colors}
-          />
-        </View>
+        {verificationSent ? (
+          <>
+            <Field
+              label="Verification code"
+              value={code}
+              onChangeText={setCode}
+              placeholder="Enter the code from your email"
+              keyboardType="number-pad"
+              colors={colors}
+            />
+            <Pressable
+              onPress={verifySignUp}
+              disabled={!code.trim() || isBusy}
+              style={({ pressed }) => [
+                styles.btn,
+                { backgroundColor: colors.primary, marginTop: 28, opacity: pressed || isBusy ? 0.7 : 1 },
+              ]}
+            >
+              {isBusy ? <ActivityIndicator color={colors.primaryForeground} /> : (
+                <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_600SemiBold", fontSize: 15 }}>
+                  Verify email
+                </Text>
+              )}
+            </Pressable>
+            <Pressable onPress={() => void signUp.verifications.sendEmailCode()} style={{ alignItems: "center", marginTop: 16 }}>
+              <Text style={{ color: colors.primary, fontFamily: "Inter_500Medium", fontSize: 13 }}>Send a new code</Text>
+            </Pressable>
+          </>
+        ) : (
+          <>
+            <View style={{ marginTop: 32, gap: 16 }}>
+              <Field
+                label="Email address"
+                value={emailAddress}
+                onChangeText={setEmailAddress}
+                placeholder="you@example.com"
+                autoCapitalize="none"
+                keyboardType="email-address"
+                colors={colors}
+              />
+              <Field
+                label="Password"
+                value={password}
+                onChangeText={setPassword}
+                placeholder="At least 8 characters"
+                secureTextEntry
+                colors={colors}
+              />
+            </View>
 
-        <Pressable
-          onPress={onSubmit}
-          disabled={create.isPending}
-          style={({ pressed }) => [
-            styles.btn,
-            { backgroundColor: colors.primary, marginTop: 28, opacity: pressed || create.isPending ? 0.7 : 1 },
-          ]}
-        >
-          {create.isPending ? (
-            <ActivityIndicator color={colors.primaryForeground} />
-          ) : (
-            <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_600SemiBold", fontSize: 15 }}>
-              Continue
+            {(errorMessage || clerkError) ? (
+              <Text style={[styles.error, { color: colors.destructive }]}>{errorMessage ?? clerkError}</Text>
+            ) : null}
+
+            <Pressable
+              onPress={onSubmit}
+              disabled={!emailAddress.trim() || !password || isBusy}
+              style={({ pressed }) => [
+                styles.btn,
+                { backgroundColor: colors.primary, marginTop: 28, opacity: pressed || isBusy ? 0.7 : 1 },
+              ]}
+            >
+              {isBusy ? <ActivityIndicator color={colors.primaryForeground} /> : (
+                <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_600SemiBold", fontSize: 15 }}>
+                  {mode === "sign-in" ? "Sign in" : "Create account"}
+                </Text>
+              )}
+            </Pressable>
+
+            <Pressable
+              onPress={signInWithGoogle}
+              disabled={isBusy}
+              style={[styles.googleButton, { borderColor: colors.border, backgroundColor: colors.card }]}
+            >
+              <Feather name="globe" size={17} color={colors.foreground} />
+              <Text style={{ color: colors.foreground, fontFamily: "Inter_500Medium", fontSize: 14 }}>
+                Continue with Google
+              </Text>
+            </Pressable>
+            {mode === "sign-up" ? <View nativeID="clerk-captcha" /> : null}
+          </>
+        )}
+
+        {!verificationSent ? (
+          <Pressable
+            onPress={() => {
+              setMode(mode === "sign-in" ? "sign-up" : "sign-in");
+              setErrorMessage(null);
+            }}
+            style={{ alignItems: "center", marginTop: 20 }}
+          >
+            <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 13 }}>
+              {mode === "sign-in" ? "New to Vitu? " : "Already have an account? "}
+              <Text style={{ color: colors.primary, fontFamily: "Inter_600SemiBold" }}>
+                {mode === "sign-in" ? "Create an account" : "Sign in"}
+              </Text>
             </Text>
-          )}
-        </Pressable>
+          </Pressable>
+        ) : null}
 
         <Text style={[styles.terms, { color: colors.mutedForeground }]}>
-          By continuing you agree to receive subscription-related communications.
+          Your Vitu account keeps your subscription, referrals, and downloads available across devices.
         </Text>
       </KeyboardAwareScrollView>
     </View>
@@ -148,5 +279,16 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   btn: { paddingVertical: 14, borderRadius: 10, alignItems: "center" },
+  googleButton: {
+    marginTop: 12,
+    minHeight: 48,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    gap: 8,
+  },
+  error: { fontFamily: "Inter_400Regular", fontSize: 12, marginTop: 12, lineHeight: 18 },
   terms: { fontSize: 11, fontFamily: "Inter_400Regular", textAlign: "center", marginTop: 16, lineHeight: 16 },
 });

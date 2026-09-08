@@ -1,43 +1,71 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { useUser as useClerkUser, useAuth } from "@clerk/expo";
+import React, { createContext, useContext, useEffect, useState } from "react";
+import { customFetch } from "@workspace/api-client-react";
 
 export interface LocalUser {
   id: number;
-  phone: string;
+  phone: string | null;
   name: string;
+  email: string | null;
 }
 
 interface UserContextValue {
   user: LocalUser | null;
   loading: boolean;
-  setUser: (u: LocalUser | null) => Promise<void>;
 }
 
 const UserContext = createContext<UserContextValue | null>(null);
-const STORAGE_KEY = "vitu.user";
 
 export function UserProvider({ children }: { children: React.ReactNode }) {
   const [user, setUserState] = useState<LocalUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const { isLoaded, isSignedIn } = useAuth();
+  const { user: clerkUser } = useClerkUser();
 
   useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((raw) => {
-        if (raw) {
-          try { setUserState(JSON.parse(raw)); } catch { /* ignore */ }
-        }
-      })
-      .finally(() => setLoading(false));
-  }, []);
+    let cancelled = false;
 
-  const setUser = useCallback(async (u: LocalUser | null) => {
-    setUserState(u);
-    if (u) await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(u));
-    else await AsyncStorage.removeItem(STORAGE_KEY);
-  }, []);
+    async function syncUser() {
+      if (!isLoaded) return;
+      if (!isSignedIn || !clerkUser) {
+        if (!cancelled) {
+          setUserState(null);
+          setLoading(false);
+        }
+        return;
+      }
+
+      setLoading(true);
+      try {
+        const synced = await customFetch<LocalUser>("/api/users/me");
+        const email = clerkUser.primaryEmailAddress?.emailAddress ?? null;
+        const name =
+          clerkUser.fullName?.trim() ||
+          [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" ").trim() ||
+          email?.split("@")[0] ||
+          "Vitu User";
+        const profile = await customFetch<LocalUser>("/api/users/me", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, email }),
+        });
+        if (!cancelled) setUserState(profile ?? synced);
+      } catch (error) {
+        console.error("Failed to sync Clerk user with Vitu:", error);
+        if (!cancelled) setUserState(null);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    void syncUser();
+    return () => {
+      cancelled = true;
+    };
+  }, [clerkUser, isLoaded, isSignedIn]);
 
   return (
-    <UserContext.Provider value={{ user, loading, setUser }}>
+    <UserContext.Provider value={{ user, loading }}>
       {children}
     </UserContext.Provider>
   );

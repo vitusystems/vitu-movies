@@ -1,5 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
+import { useClerk } from "@clerk/expo";
 import { useRouter } from "expo-router";
 import React from "react";
 import {
@@ -22,7 +23,8 @@ export default function ProfileScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { user, loading, setUser } = useUser();
+  const { user, loading } = useUser();
+  const { signOut } = useClerk();
   const dls = useDownloads();
   const downloadCount = Object.keys(dls.downloads).length;
 
@@ -72,7 +74,7 @@ export default function ProfileScreen() {
   const onSignOut = () => {
     Alert.alert("Sign out", "Are you sure?", [
       { text: "Cancel", style: "cancel" },
-      { text: "Sign out", style: "destructive", onPress: () => setUser(null) },
+      { text: "Sign out", style: "destructive", onPress: () => void signOut() },
     ]);
   };
 
@@ -88,7 +90,9 @@ export default function ProfileScreen() {
           </Text>
         </View>
         <Text style={[styles.name, { color: colors.foreground }]}>{user.name}</Text>
-        <Text style={[styles.phone, { color: colors.mutedForeground }]}>{user.phone}</Text>
+        <Text style={[styles.phone, { color: colors.mutedForeground }]}>
+          {user.email ?? user.phone ?? "Vitu account"}
+        </Text>
       </View>
 
       <Section title="Subscription" colors={colors}>
@@ -132,11 +136,19 @@ export default function ProfileScreen() {
       <Section title="Account" colors={colors}>
         <Pressable
           onPress={async () => {
-            await Clipboard.setStringAsync(user.phone);
-            Alert.alert("Copied", "Phone number copied.");
+            const accountId = user.email ?? user.phone;
+            if (!accountId) return;
+            await Clipboard.setStringAsync(accountId);
+            Alert.alert("Copied", `${user.email ? "Email" : "Phone number"} copied.`);
           }}
         >
-          <Row icon="phone" title="Phone" subtitle={user.phone} colors={colors} chevron />
+          <Row
+            icon={user.email ? "mail" : "phone"}
+            title={user.email ? "Email" : "Phone"}
+            subtitle={user.email ?? user.phone ?? "Not provided"}
+            colors={colors}
+            chevron
+          />
         </Pressable>
         <View style={[styles.divider, { backgroundColor: colors.border }]} />
         <Pressable onPress={() => router.push("/vj/login")}>
