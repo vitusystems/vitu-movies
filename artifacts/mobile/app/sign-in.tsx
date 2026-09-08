@@ -36,9 +36,9 @@ export default function SignInScreen() {
 
   const isBusy = signInFetchStatus === "fetching" || signUpFetchStatus === "fetching";
 
-  const finish = () => {
-    router.back();
-  };
+  const finish = useCallback(() => {
+    router.replace("/(tabs)/profile");
+  }, [router]);
 
   const onSubmit = async () => {
     setErrorMessage(null);
