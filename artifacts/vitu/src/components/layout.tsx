@@ -11,7 +11,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { User, LogOut, Film, Shield, Twitter, MessageCircle, Facebook, Instagram } from "lucide-react";
+import {
+  User,
+  LogOut,
+  Film,
+  Shield,
+  Twitter,
+  MessageCircle,
+  Facebook,
+  Instagram,
+} from "lucide-react";
 import { useClerk } from "@clerk/react";
 import { useSiteSettings } from "@/hooks/use-settings";
 import { InstallAppButton } from "@/components/install-banner";
@@ -32,7 +41,9 @@ export function Layout({ children }: { children: ReactNode }) {
         <div className="container flex h-16 max-w-screen-2xl items-center justify-between mx-auto px-4 md:px-8">
           <div className="flex items-center gap-6 md:gap-10">
             <Link href="/" className="flex items-center space-x-2">
-              <span className="font-bold text-2xl tracking-tighter text-primary uppercase">VITU</span>
+              <span className="font-bold text-2xl tracking-tighter text-primary uppercase">
+                VITU
+              </span>
             </Link>
             <nav className="hidden md:flex gap-6">
               <Link
@@ -53,12 +64,19 @@ export function Layout({ children }: { children: ReactNode }) {
           <div className="flex items-center gap-3">
             <Show when="signed-out">
               <Link href="/sign-in">
-                <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-muted-foreground hover:text-foreground"
+                >
                   Sign In
                 </Button>
               </Link>
               <Link href="/sign-up">
-                <Button size="sm" className="shadow-[0_0_12px_rgba(74,222,128,0.2)]">
+                <Button
+                  size="sm"
+                  className="shadow-[0_0_12px_rgba(74,222,128,0.2)]"
+                >
                   Get Started
                 </Button>
               </Link>
@@ -71,19 +89,30 @@ export function Layout({ children }: { children: ReactNode }) {
                     <Avatar className="h-8 w-8 border border-primary/30">
                       <AvatarImage src={user?.imageUrl} />
                       <AvatarFallback className="bg-primary/20 text-primary text-xs font-semibold">
-                        {user?.firstName?.charAt(0) ?? user?.emailAddresses?.[0]?.emailAddress?.charAt(0)?.toUpperCase() ?? "U"}
+                        {user?.firstName?.charAt(0) ??
+                          user?.emailAddresses?.[0]?.emailAddress
+                            ?.charAt(0)
+                            ?.toUpperCase() ??
+                          "U"}
                       </AvatarFallback>
                     </Avatar>
                     <span className="hidden sm:block text-sm font-medium max-w-[120px] truncate">
-                      {user?.firstName ?? user?.emailAddresses?.[0]?.emailAddress?.split("@")[0]}
+                      {user?.firstName ??
+                        user?.emailAddresses?.[0]?.emailAddress?.split("@")[0]}
                     </span>
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-52 bg-card border-border/60">
+                <DropdownMenuContent
+                  align="end"
+                  className="w-52 bg-card border-border/60"
+                >
                   {isAdmin && (
                     <>
                       <DropdownMenuItem asChild>
-                        <Link href="/admin/dashboard" className="flex items-center gap-2 cursor-pointer text-primary font-semibold">
+                        <Link
+                          href="/admin/dashboard"
+                          className="flex items-center gap-2 cursor-pointer text-primary font-semibold"
+                        >
                           <Shield size={14} className="text-primary" />
                           Admin Dashboard
                         </Link>
@@ -92,13 +121,19 @@ export function Layout({ children }: { children: ReactNode }) {
                     </>
                   )}
                   <DropdownMenuItem asChild>
-                    <Link href="/profile" className="flex items-center gap-2 cursor-pointer">
+                    <Link
+                      href="/profile"
+                      className="flex items-center gap-2 cursor-pointer"
+                    >
                       <User size={14} />
                       My Profile
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
-                    <Link href="/subscribe" className="flex items-center gap-2 cursor-pointer">
+                    <Link
+                      href="/subscribe"
+                      className="flex items-center gap-2 cursor-pointer"
+                    >
                       <Film size={14} />
                       Subscription Plans
                     </Link>
@@ -120,17 +155,20 @@ export function Layout({ children }: { children: ReactNode }) {
 
       <AnnouncementBanner />
 
-      <main className="flex-1 flex flex-col">
-        {children}
-      </main>
+      <main className="flex-1 flex flex-col">{children}</main>
 
       <footer className="border-t border-border/40 bg-background/80 py-10 md:py-14 mt-auto">
         <div className="container mx-auto px-4 md:px-8">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-8">
             {/* Brand */}
             <div className="space-y-3">
-              <span className="font-bold text-2xl tracking-tighter text-primary uppercase">VITU</span>
-              <p className="text-sm text-muted-foreground">Premium African Cinema — stream and download the best Ugandan movies, anytime.</p>
+              <span className="font-bold text-2xl tracking-tighter text-primary uppercase">
+                VITU
+              </span>
+              <p className="text-sm text-muted-foreground">
+                Premium African Cinema — stream and download the best Ugandan
+                movies, anytime.
+              </p>
               {/* Social Links */}
               <div className="flex items-center gap-3 pt-1 flex-wrap">
                 {settings?.twitter_url && (
@@ -152,7 +190,10 @@ export function Layout({ children }: { children: ReactNode }) {
                     className="w-9 h-9 rounded-full bg-card border border-border/50 flex items-center justify-center hover:border-primary/50 hover:bg-primary/10 transition-colors"
                     aria-label="WhatsApp"
                   >
-                    <MessageCircle size={16} className="text-muted-foreground" />
+                    <MessageCircle
+                      size={16}
+                      className="text-muted-foreground"
+                    />
                   </a>
                 )}
                 {settings?.tiktok_url && (
@@ -163,8 +204,14 @@ export function Layout({ children }: { children: ReactNode }) {
                     className="w-9 h-9 rounded-full bg-card border border-border/50 flex items-center justify-center hover:border-primary/50 hover:bg-primary/10 transition-colors"
                     aria-label="TikTok"
                   >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" className="text-muted-foreground">
-                      <path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-2.88 2.5 2.89 2.89 0 01-2.89-2.89 2.89 2.89 0 012.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 00-.79-.05 6.34 6.34 0 00-6.34 6.34 6.34 6.34 0 006.34 6.34 6.34 6.34 0 006.33-6.34V8.75a8.2 8.2 0 004.79 1.53V6.83a4.85 4.85 0 01-1.02-.14z"/>
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      className="text-muted-foreground"
+                    >
+                      <path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-2.88 2.5 2.89 2.89 0 01-2.89-2.89 2.89 2.89 0 012.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 00-.79-.05 6.34 6.34 0 00-6.34 6.34 6.34 6.34 0 006.34 6.34 6.34 6.34 0 006.33-6.34V8.75a8.2 8.2 0 004.79 1.53V6.83a4.85 4.85 0 01-1.02-.14z" />
                     </svg>
                   </a>
                 )}
@@ -195,21 +242,55 @@ export function Layout({ children }: { children: ReactNode }) {
 
             {/* Links */}
             <div className="space-y-3">
-              <h4 className="font-semibold text-sm uppercase tracking-wide text-muted-foreground">Navigation</h4>
+              <h4 className="font-semibold text-sm uppercase tracking-wide text-muted-foreground">
+                Navigation
+              </h4>
               <div className="flex flex-col gap-2">
-                <Link href="/" className="text-sm text-muted-foreground hover:text-primary transition-colors">Home</Link>
-                <Link href="/subscribe" className="text-sm text-muted-foreground hover:text-primary transition-colors">Plans</Link>
-                <Link href="/profile" className="text-sm text-muted-foreground hover:text-primary transition-colors">My Profile</Link>
+                <Link
+                  href="/"
+                  className="text-sm text-muted-foreground hover:text-primary transition-colors"
+                >
+                  Home
+                </Link>
+                <Link
+                  href="/subscribe"
+                  className="text-sm text-muted-foreground hover:text-primary transition-colors"
+                >
+                  Plans
+                </Link>
+                <Link
+                  href="/profile"
+                  className="text-sm text-muted-foreground hover:text-primary transition-colors"
+                >
+                  My Profile
+                </Link>
               </div>
             </div>
 
             {/* Legal */}
             <div className="space-y-3">
-              <h4 className="font-semibold text-sm uppercase tracking-wide text-muted-foreground">Legal</h4>
+              <h4 className="font-semibold text-sm uppercase tracking-wide text-muted-foreground">
+                Legal
+              </h4>
               <div className="flex flex-col gap-2">
-                <Link href="/terms" className="text-sm text-muted-foreground hover:text-primary transition-colors">Terms & Conditions</Link>
-                <Link href="/privacy" className="text-sm text-muted-foreground hover:text-primary transition-colors">Privacy Policy</Link>
-                <Link href="/refund" className="text-sm text-muted-foreground hover:text-primary transition-colors">Refund Policy</Link>
+                <Link
+                  href="/terms"
+                  className="text-sm text-muted-foreground hover:text-primary transition-colors"
+                >
+                  Terms & Conditions
+                </Link>
+                <Link
+                  href="/privacy"
+                  className="text-sm text-muted-foreground hover:text-primary transition-colors"
+                >
+                  Privacy Policy
+                </Link>
+                <Link
+                  href="/refund"
+                  className="text-sm text-muted-foreground hover:text-primary transition-colors"
+                >
+                  Refund Policy
+                </Link>
               </div>
             </div>
           </div>
@@ -218,10 +299,13 @@ export function Layout({ children }: { children: ReactNode }) {
             <div className="flex flex-col sm:flex-row items-center gap-3">
               <InstallAppButton />
               <p className="text-xs text-muted-foreground/70 text-center sm:text-left">
-                &copy; {new Date().getFullYear()} Vitu Movies. All rights reserved.
+                &copy; {new Date().getFullYear()} Vitu Movies. All rights
+                reserved.
               </p>
             </div>
-            <p className="text-xs text-muted-foreground/50">Made with love by Zionn Technologies</p>
+            <p className="text-xs text-muted-foreground/50">
+              A Product of Vitusystems
+            </p>
           </div>
         </div>
       </footer>
