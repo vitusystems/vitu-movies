@@ -25,6 +25,8 @@ import type {
   Announcement,
   AnnouncementBody,
   ChangePasswordBody,
+  CreateMarzPayCheckout201,
+  CreateMarzPayCheckoutBody,
   CreateMovieBody,
   CreateSubAdminBody,
   CreateUserBody,
@@ -76,6 +78,93 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+/**
+ * @summary Start a user-specific MarzPay mobile-money collection
+ */
+export const getCreateMarzPayCheckoutUrl = () => {
+  return `/api/payments/marzpay/checkout`;
+};
+
+export const createMarzPayCheckout = async (
+  createMarzPayCheckoutBody: CreateMarzPayCheckoutBody,
+  options?: RequestInit,
+): Promise<CreateMarzPayCheckout201> => {
+  return customFetch<CreateMarzPayCheckout201>(getCreateMarzPayCheckoutUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createMarzPayCheckoutBody),
+  });
+};
+
+export const getCreateMarzPayCheckoutMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createMarzPayCheckout>>,
+    TError,
+    { data: BodyType<CreateMarzPayCheckoutBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createMarzPayCheckout>>,
+  TError,
+  { data: BodyType<CreateMarzPayCheckoutBody> },
+  TContext
+> => {
+  const mutationKey = ["createMarzPayCheckout"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createMarzPayCheckout>>,
+    { data: BodyType<CreateMarzPayCheckoutBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createMarzPayCheckout(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateMarzPayCheckoutMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createMarzPayCheckout>>
+>;
+export type CreateMarzPayCheckoutMutationBody =
+  BodyType<CreateMarzPayCheckoutBody>;
+export type CreateMarzPayCheckoutMutationError = ErrorType<void>;
+
+/**
+ * @summary Start a user-specific MarzPay mobile-money collection
+ */
+export const useCreateMarzPayCheckout = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createMarzPayCheckout>>,
+    TError,
+    { data: BodyType<CreateMarzPayCheckoutBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createMarzPayCheckout>>,
+  TError,
+  { data: BodyType<CreateMarzPayCheckoutBody> },
+  TContext
+> => {
+  return useMutation(getCreateMarzPayCheckoutMutationOptions(options));
+};
 
 /**
  * @summary Receive a signed MarzPay payment callback

@@ -8,6 +8,13 @@
 import * as zod from "zod";
 
 /**
+ * @summary Start a user-specific MarzPay mobile-money collection
+ */
+export const CreateMarzPayCheckoutBody = zod.object({
+  planId: zod.number(),
+});
+
+/**
  * @summary Receive a signed MarzPay payment callback
  */
 export const ReceiveMarzPayWebhookHeader = zod.object({

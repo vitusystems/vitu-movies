@@ -1,5 +1,5 @@
 import { useListSubscriptionPlans } from "@workspace/api-client-react";
-import { useUser } from "@clerk/react";
+import { useAuth, useUser } from "@clerk/react";
 import { Layout } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,6 +7,7 @@ import { CheckCircle2, Crown, ExternalLink } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
+import { useState } from "react";
 
 interface Plan {
   id: number;
@@ -24,25 +25,50 @@ const FOUR_DEVICE_PLANS = new Set(["1week", "3weeks"]);
 export default function Subscribe() {
   const { data: plans, isLoading } = useListSubscriptionPlans();
   const { user } = useUser();
+  const { getToken } = useAuth();
   const { toast } = useToast();
+  const [busyPlanId, setBusyPlanId] = useState<number | null>(null);
 
   const formatPrice = (price: number) =>
     new Intl.NumberFormat("en-UG", { style: "currency", currency: "UGX", minimumFractionDigits: 0 }).format(price);
 
-  const handleSelectPlan = (plan: Plan) => {
+  const handleSelectPlan = async (plan: Plan) => {
     if (!user) {
-      window.location.href = "/sign-in";
+      window.location.href = `${import.meta.env.BASE_URL}sign-in`;
       return;
     }
-    if (!plan.paymentLink) {
+    setBusyPlanId(plan.id);
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Sign in again to continue.");
+      const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+      const response = await fetch(`${basePath}/api/payments/marzpay/checkout`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ planId: plan.id }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.error ?? "Could not start the payment.");
+      if (result.redirectUrl) {
+        window.location.href = result.redirectUrl;
+        return;
+      }
       toast({
-        title: "Payment link unavailable",
-        description: "This plan is not ready for payment yet. Please try another plan or contact support.",
+        title: "Payment request sent",
+        description: result.message ?? "Approve the mobile-money prompt on your phone.",
+      });
+    } catch (error) {
+      toast({
+        title: "Payment could not start",
+        description: error instanceof Error ? error.message : "Please try again.",
         variant: "destructive",
       });
-      return;
+    } finally {
+      setBusyPlanId(null);
     }
-    window.open(plan.paymentLink, "_blank", "noopener,noreferrer");
   };
 
   return (
@@ -136,10 +162,11 @@ export default function Subscribe() {
                         <Button
                           className="w-full"
                           variant={isPopular ? "default" : "outline"}
-                          onClick={() => handleSelectPlan(plan as Plan)}
+                          disabled={busyPlanId !== null}
+                          onClick={() => void handleSelectPlan(plan as Plan)}
                         >
                           <ExternalLink size={16} />
-                          Subscribe Now
+                          {busyPlanId === plan.id ? "Starting payment…" : "Subscribe Now"}
                         </Button>
                       </CardFooter>
                     </Card>

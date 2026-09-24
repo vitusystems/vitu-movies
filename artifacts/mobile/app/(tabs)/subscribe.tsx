@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useUser } from "@/lib/user";
 import {
+  customFetch,
   useGetUserSubscription,
   useListSubscriptionPlans,
 } from "@workspace/api-client-react";
@@ -34,20 +35,32 @@ export default function SubscribeScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useUser();
+  const [busyPlanId, setBusyPlanId] = React.useState<number | null>(null);
   const plans = useListSubscriptionPlans();
   const subStatus = useGetUserSubscription(user?.id ?? 0, {
     query: { enabled: !!user?.id } as never,
   });
 
-  const onSelect = async (paymentLink: string, label: string) => {
-    if (!paymentLink) {
-      Alert.alert("Coming soon", "This plan isn't set up for purchase yet. Please check back later.");
-      return;
-    }
+  const onSelect = async (planId: number, label: string) => {
+    setBusyPlanId(planId);
     try {
-      await WebBrowser.openBrowserAsync(paymentLink);
-    } catch {
-      Alert.alert("Error", `Could not open the payment link for ${label}.`);
+      const result = await customFetch<{
+        message: string;
+        redirectUrl: string | null;
+      }>("/api/payments/marzpay/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ planId }),
+      });
+      if (result.redirectUrl) {
+        await WebBrowser.openBrowserAsync(result.redirectUrl);
+      } else {
+        Alert.alert("Payment request sent", result.message || "Approve the mobile-money prompt on your phone.");
+      }
+    } catch (error) {
+      Alert.alert("Payment could not start", error instanceof Error ? error.message : `Could not start payment for ${label}.`);
+    } finally {
+      setBusyPlanId(null);
     }
   };
 
@@ -90,7 +103,8 @@ export default function SubscribeScreen() {
           {(plans.data ?? []).map((p) => (
             <Pressable
               key={p.id}
-              onPress={() => onSelect(p.paymentLink, p.label)}
+              disabled={busyPlanId !== null}
+              onPress={() => void onSelect(p.id, p.label)}
               style={({ pressed }) => [
                 styles.planCard,
                 {
@@ -115,7 +129,11 @@ export default function SubscribeScreen() {
                 <Text style={{ color: colors.primary, fontFamily: "Inter_700Bold", fontSize: 16 }}>
                   {fmtUgx(p.priceUgx)}
                 </Text>
-                <Feather name="chevron-right" size={18} color={colors.mutedForeground} style={{ marginTop: 4 }} />
+                {busyPlanId === p.id ? (
+                  <ActivityIndicator color={colors.primary} style={{ marginTop: 4 }} />
+                ) : (
+                  <Feather name="chevron-right" size={18} color={colors.mutedForeground} style={{ marginTop: 4 }} />
+                )}
               </View>
             </Pressable>
           ))}

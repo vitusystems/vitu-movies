@@ -483,6 +483,19 @@ export interface AnnouncementBody {
   endAt?: string;
 }
 
+export type CreateMarzPayCheckoutBody = {
+  planId: number;
+};
+
+export type CreateMarzPayCheckout201 = {
+  success: boolean;
+  reference: string;
+  status: string;
+  /** @nullable */
+  redirectUrl?: string | null;
+  message: string;
+};
+
 export type ReceiveMarzPayWebhookBody = { [key: string]: unknown };
 
 export type ListMoviesParams = {

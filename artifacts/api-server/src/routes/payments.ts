@@ -1,6 +1,6 @@
 import { Router, type Request } from "express";
 import { getAuth } from "@clerk/express";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { db } from "@workspace/db";
 import { paymentRequestsTable, usersTable, subscriptionPlansTable } from "@workspace/db";
 import { and, desc, eq, sql } from "drizzle-orm";
@@ -25,6 +25,41 @@ interface MarzPayWebhookBody {
   };
 }
 
+interface MarzPayCollectionResponse {
+  status?: string;
+  success?: boolean;
+  message?: string;
+  data?: {
+    transaction?: {
+      uuid?: string;
+      reference?: string;
+      status?: string;
+    };
+    redirect_url?: string;
+  };
+}
+
+function normalizeUgandaPhone(phone: string | null): string | null {
+  if (!phone) return null;
+  const compact = phone.replace(/[\s()-]/g, "");
+  const normalized = compact.startsWith("+256")
+    ? compact
+    : compact.startsWith("256")
+      ? `+${compact}`
+      : compact.startsWith("0")
+        ? `+256${compact.slice(1)}`
+        : `+256${compact}`;
+  return /^\+256\d{9}$/.test(normalized) ? normalized : null;
+}
+
+function requestOrigin(req: Request): string {
+  const forwardedProto = req.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const protocol = forwardedProto === "https" || forwardedProto === "http"
+    ? forwardedProto
+    : req.protocol;
+  return `${protocol}://${req.get("host")}`;
+}
+
 function verifyMarzPaySignature(req: Request & { rawBody?: Buffer }): boolean {
   const secret = process.env.MARZPAY_WEBHOOK_SIGNING_SECRET;
   const timestampHeader = req.get("x-marzpay-timestamp") ?? "";
@@ -47,6 +82,102 @@ function verifyMarzPaySignature(req: Request & { rawBody?: Buffer }): boolean {
   const received = Buffer.from(receivedHex, "hex");
   return expected.length === received.length && timingSafeEqual(expected, received);
 }
+
+router.post("/marzpay/checkout", async (req, res) => {
+  const auth = getAuth(req);
+  if (!auth?.userId) return res.status(401).json({ error: "Unauthorized" });
+
+  const planId = Number(req.body?.planId);
+  if (!Number.isSafeInteger(planId) || planId <= 0) {
+    return res.status(400).json({ error: "Invalid plan" });
+  }
+  const apiKey = process.env.MARZPAY_API_KEY;
+  const apiSecret = process.env.MARZPAY_API_SECRET;
+  if (!apiKey || !apiSecret) {
+    logger.error("MarzPay API credentials are not configured");
+    return res.status(503).json({ error: "Payments are temporarily unavailable" });
+  }
+
+  const [[user], [plan]] = await Promise.all([
+    db.select().from(usersTable).where(eq(usersTable.clerkUserId, auth.userId)).limit(1),
+    db.select().from(subscriptionPlansTable).where(eq(subscriptionPlansTable.id, planId)).limit(1),
+  ]);
+  if (!user) return res.status(404).json({ error: "User not found" });
+  if (!user.email) return res.status(400).json({ error: "Add an email address to your profile first" });
+  const phone = normalizeUgandaPhone(user.phone);
+  if (!phone) {
+    return res.status(400).json({ error: "Add a valid Uganda mobile-money number to your profile first" });
+  }
+  if (!plan) return res.status(404).json({ error: "Plan not found" });
+
+  const transactionRef = randomUUID();
+  const [payment] = await db
+    .insert(paymentRequestsTable)
+    .values({
+      clerkUserId: auth.userId,
+      userEmail: user.email,
+      userName: user.name || "Vitu User",
+      planId: plan.id,
+      planLabel: plan.label,
+      priceUgx: plan.priceUgx,
+      transactionRef,
+      paymentMethod: "MarzPay mobile money",
+      status: "pending",
+    })
+    .returning();
+
+  const form = new FormData();
+  form.set("phone_number", phone);
+  form.set("amount", String(plan.priceUgx));
+  form.set("country", "UG");
+  form.set("reference", transactionRef);
+  form.set("description", `Vitu Movies - ${plan.label}`);
+  form.set("callback_url", `${requestOrigin(req)}/api/payments/marzpay/webhook`);
+  form.set("metadata", JSON.stringify([
+    { vituPaymentRequestId: String(payment.id) },
+    { vituUserId: String(user.id), isPII: true },
+    { vituPlanId: String(plan.id) },
+  ]));
+
+  try {
+    const authorization = Buffer.from(`${apiKey}:${apiSecret}`).toString("base64");
+    const response = await fetch("https://wallet.wearemarz.com/api/v1/collect-money", {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${authorization}`,
+        Accept: "application/json",
+      },
+      body: form,
+    });
+    const result = await response.json().catch(() => null) as MarzPayCollectionResponse | null;
+    if (!response.ok || (!result?.success && result?.status !== "success")) {
+      await db
+        .update(paymentRequestsTable)
+        .set({ status: "failed", updatedAt: new Date() })
+        .where(eq(paymentRequestsTable.id, payment.id));
+      logger.error(
+        { statusCode: response.status, paymentId: payment.id, message: result?.message },
+        "MarzPay collection request failed",
+      );
+      return res.status(502).json({ error: result?.message ?? "Could not start the payment" });
+    }
+
+    return res.status(201).json({
+      success: true,
+      reference: transactionRef,
+      status: result.data?.transaction?.status ?? "pending",
+      redirectUrl: result.data?.redirect_url ?? null,
+      message: result.message ?? "Approve the mobile-money prompt on your phone.",
+    });
+  } catch (err) {
+    await db
+      .update(paymentRequestsTable)
+      .set({ status: "failed", updatedAt: new Date() })
+      .where(eq(paymentRequestsTable.id, payment.id));
+    logger.error({ err, paymentId: payment.id }, "Failed to reach MarzPay");
+    return res.status(502).json({ error: "Could not reach the payment provider" });
+  }
+});
 
 router.post("/marzpay/webhook", async (req, res) => {
   if (!process.env.MARZPAY_WEBHOOK_SIGNING_SECRET) {

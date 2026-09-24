@@ -28,6 +28,47 @@ tags:
   - name: two-factor
     description: Two-factor email verification
 paths:
+  /payments/marzpay/checkout:
+    post:
+      operationId: createMarzPayCheckout
+      tags: [payments]
+      summary: Start a user-specific MarzPay mobile-money collection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [planId]
+              properties:
+                planId:
+                  type: integer
+      responses:
+        "201":
+          description: Collection initiated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, reference, status, message]
+                properties:
+                  success:
+                    type: boolean
+                  reference:
+                    type: string
+                  status:
+                    type: string
+                  redirectUrl:
+                    type: [string, "null"]
+                  message:
+                    type: string
+        "400":
+          description: The profile or plan is invalid
+        "401":
+          description: Authentication required
+        "502":
+          description: MarzPay rejected or could not receive the collection
+
   /payments/marzpay/webhook:
     post:
       operationId: receiveMarzPayWebhook
