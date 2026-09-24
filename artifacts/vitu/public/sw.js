@@ -1,5 +1,13 @@
-const CACHE_NAME = "vitu-v1";
-const STATIC_ASSETS = ["/", "/favicon.svg", "/icon-192.svg", "/icon-512.svg", "/manifest.json"];
+const CACHE_NAME = "vitu-v2";
+const STATIC_ASSETS = [
+  "/",
+  "/favicon.png",
+  "/apple-touch-icon.png",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/manifest.json",
+  "/opengraph.jpg",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -82,8 +90,8 @@ self.addEventListener("push", (event) => {
     title: "Vitu Movies",
     body: "",
     url: "/",
-    icon: "/icon-192.svg",
-    badge: "/icon-192.svg",
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
     image: null,
     tag: "vitu-movie",
     data: {},
