@@ -483,6 +483,8 @@ export interface AnnouncementBody {
   endAt?: string;
 }
 
+export type ReceiveMarzPayWebhookBody = { [key: string]: unknown };
+
 export type ListMoviesParams = {
   genre?: string;
   isFree?: boolean;

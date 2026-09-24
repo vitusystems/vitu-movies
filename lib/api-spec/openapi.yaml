@@ -28,6 +28,37 @@ tags:
   - name: two-factor
     description: Two-factor email verification
 paths:
+  /payments/marzpay/webhook:
+    post:
+      operationId: receiveMarzPayWebhook
+      tags: [payments]
+      summary: Receive a signed MarzPay payment callback
+      parameters:
+        - in: header
+          name: X-MarzPay-Timestamp
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: X-MarzPay-Signature
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: Callback processed or safely ignored
+        "202":
+          description: Callback verified but requires a matching payment request or manual review
+        "401":
+          description: Invalid signature
+
   /healthz:
     get:
       operationId: healthCheck

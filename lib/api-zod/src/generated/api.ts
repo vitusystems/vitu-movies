@@ -8,6 +8,19 @@
 import * as zod from "zod";
 
 /**
+ * @summary Receive a signed MarzPay payment callback
+ */
+export const ReceiveMarzPayWebhookHeader = zod.object({
+  "X-MarzPay-Timestamp": zod.string(),
+  "X-MarzPay-Signature": zod.string(),
+});
+
+export const ReceiveMarzPayWebhookBody = zod.record(
+  zod.string(),
+  zod.unknown(),
+);
+
+/**
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({

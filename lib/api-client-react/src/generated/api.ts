@@ -46,6 +46,7 @@ import type {
   OnlineUsersResponse,
   PresignUploadBody,
   PresignUploadResponse,
+  ReceiveMarzPayWebhookBody,
   SubAdmin,
   SubAdminWithEarnings,
   SubscriptionPlan,
@@ -75,6 +76,93 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+/**
+ * @summary Receive a signed MarzPay payment callback
+ */
+export const getReceiveMarzPayWebhookUrl = () => {
+  return `/api/payments/marzpay/webhook`;
+};
+
+export const receiveMarzPayWebhook = async (
+  receiveMarzPayWebhookBody: ReceiveMarzPayWebhookBody,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getReceiveMarzPayWebhookUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(receiveMarzPayWebhookBody),
+  });
+};
+
+export const getReceiveMarzPayWebhookMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof receiveMarzPayWebhook>>,
+    TError,
+    { data: BodyType<ReceiveMarzPayWebhookBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof receiveMarzPayWebhook>>,
+  TError,
+  { data: BodyType<ReceiveMarzPayWebhookBody> },
+  TContext
+> => {
+  const mutationKey = ["receiveMarzPayWebhook"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof receiveMarzPayWebhook>>,
+    { data: BodyType<ReceiveMarzPayWebhookBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return receiveMarzPayWebhook(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ReceiveMarzPayWebhookMutationResult = NonNullable<
+  Awaited<ReturnType<typeof receiveMarzPayWebhook>>
+>;
+export type ReceiveMarzPayWebhookMutationBody =
+  BodyType<ReceiveMarzPayWebhookBody>;
+export type ReceiveMarzPayWebhookMutationError = ErrorType<void>;
+
+/**
+ * @summary Receive a signed MarzPay payment callback
+ */
+export const useReceiveMarzPayWebhook = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof receiveMarzPayWebhook>>,
+    TError,
+    { data: BodyType<ReceiveMarzPayWebhookBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof receiveMarzPayWebhook>>,
+  TError,
+  { data: BodyType<ReceiveMarzPayWebhookBody> },
+  TContext
+> => {
+  return useMutation(getReceiveMarzPayWebhookMutationOptions(options));
+};
 
 /**
  * @summary Health check
