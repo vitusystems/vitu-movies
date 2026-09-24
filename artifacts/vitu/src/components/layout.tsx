@@ -1,7 +1,7 @@
 import { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { AnnouncementBanner } from "@/components/announcement-banner";
-import { useUser, Show } from "@clerk/react";
+import { useUser, useAuth, Show } from "@clerk/react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -31,9 +31,24 @@ export function Layout({ children }: { children: ReactNode }) {
   const { user, isLoaded } = useUser();
   const [location] = useLocation();
   const { signOut } = useClerk();
+  const { getToken } = useAuth();
   const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
   const isAdmin = user?.emailAddresses?.[0]?.emailAddress === ADMIN_EMAIL;
   const { data: settings } = useSiteSettings();
+  const handleSignOut = async () => {
+    try {
+      const token = await getToken();
+      if (token) {
+        await fetch(`${basePath}/api/users/me/devices/current/logout`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      }
+    } catch {
+      // Always let Clerk sign out even if the API is unavailable.
+    }
+    await signOut({ redirectUrl: basePath || "/" });
+  };
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
@@ -141,7 +156,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     className="text-destructive focus:text-destructive cursor-pointer"
-                    onClick={() => signOut({ redirectUrl: basePath || "/" })}
+                    onClick={() => void handleSignOut()}
                   >
                     <LogOut size={14} className="mr-2" />
                     Sign Out

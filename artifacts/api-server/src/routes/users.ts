@@ -1,10 +1,12 @@
 import { Router } from "express";
 import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
-import { usersTable, signinEventsTable } from "@workspace/db";
-import { eq, sql } from "drizzle-orm";
+import { usersTable, signinEventsTable, deviceSessionsTable } from "@workspace/db";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { CreateUserBody, GetUserSubscriptionParams, GrantUserSubscriptionParams, GrantUserSubscriptionBody } from "@workspace/api-zod";
 import { requireAdmin } from "../lib/admin-auth";
+import { touchDeviceSession } from "../lib/device-sessions";
+import { deviceLimitForUser, getPlanDurationDays, normalizePlanDuration, isSubscriptionActive } from "../lib/subscription-entitlements";
 
 const router = Router();
 
@@ -33,23 +35,14 @@ async function generateUniqueReferralCode(): Promise<string> {
   return generateReferralCode();
 }
 
-const PLAN_DAYS: Record<string, number> = {
-  "4hours": 1 / 6,
-  "1day": 1,
-  "3days": 3,
-  "1week": 7,
-  "3weeks": 21,
-  "1month": 30,
-  "1year": 365,
-};
-
 function extendSubscription(currentExpiry: Date | null, currentPlan: string | null, addPlan: string) {
-  if (currentPlan === "lifetime") return { plan: "lifetime", expiresAt: null as Date | null };
-  const days = PLAN_DAYS[addPlan] ?? 0;
+  if (normalizePlanDuration(currentPlan) === "lifetime") return { plan: "lifetime", expiresAt: null as Date | null };
+  const plan = normalizePlanDuration(addPlan) ?? addPlan;
+  const days = getPlanDurationDays(addPlan) ?? 0;
   const ms = days * 24 * 60 * 60 * 1000;
   const now = Date.now();
   const baseTime = currentExpiry && currentExpiry.getTime() > now ? currentExpiry.getTime() : now;
-  return { plan: addPlan, expiresAt: new Date(baseTime + ms) };
+  return { plan, expiresAt: new Date(baseTime + ms) };
 }
 
 const REFERRAL_REWARD_THRESHOLD = 10;
@@ -246,6 +239,137 @@ router.post("/signin-event", async (req, res) => {
   return res.json({ success: true, message: "ok" });
 });
 
+router.get("/me/devices", async (req, res) => {
+  const auth = getAuth(req);
+  if (!auth?.userId || !auth.sessionId) return res.status(401).json({ error: "Unauthorized" });
+
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.clerkUserId, auth.userId))
+    .limit(1);
+  if (!user) return res.status(404).json({ error: "User not found" });
+
+  const maxDevices = deviceLimitForUser(user);
+  const currentState = await touchDeviceSession(
+    user.id,
+    auth.sessionId,
+    req.get("user-agent") ?? null,
+    maxDevices,
+  );
+  const rows = await db
+    .select({
+      sessionId: deviceSessionsTable.clerkSessionId,
+      userAgent: deviceSessionsTable.userAgent,
+      state: deviceSessionsTable.state,
+      createdAt: deviceSessionsTable.createdAt,
+      lastSeenAt: deviceSessionsTable.lastSeenAt,
+    })
+    .from(deviceSessionsTable)
+    .where(eq(deviceSessionsTable.userId, user.id))
+    .orderBy(desc(deviceSessionsTable.lastSeenAt));
+  const devices = rows
+    .filter((row) => row.state !== "revoked" || row.sessionId === auth.sessionId)
+    .map((row) => ({
+      ...row,
+      isCurrent: row.sessionId === auth.sessionId,
+      createdAt: row.createdAt.toISOString(),
+      lastSeenAt: row.lastSeenAt.toISOString(),
+    }));
+
+  return res.json({
+    devices,
+    maxDevices,
+    activeCount: rows.filter((row) => row.state === "active").length,
+    currentState,
+  });
+});
+
+router.post("/me/devices/current/logout", async (req, res) => {
+  const auth = getAuth(req);
+  if (!auth?.userId || !auth.sessionId) return res.status(401).json({ error: "Unauthorized" });
+
+  const [user] = await db
+    .select({ id: usersTable.id })
+    .from(usersTable)
+    .where(eq(usersTable.clerkUserId, auth.userId))
+    .limit(1);
+  if (!user) return res.json({ success: true });
+
+  await db
+    .update(deviceSessionsTable)
+    .set({ state: "revoked", revokedAt: new Date() })
+    .where(and(
+      eq(deviceSessionsTable.userId, user.id),
+      eq(deviceSessionsTable.clerkSessionId, auth.sessionId),
+    ));
+  return res.json({ success: true });
+});
+
+router.post("/me/devices/current/activate", async (req, res) => {
+  const auth = getAuth(req);
+  if (!auth?.userId || !auth.sessionId) return res.status(401).json({ error: "Unauthorized" });
+
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.clerkUserId, auth.userId))
+    .limit(1);
+  if (!user) return res.status(404).json({ error: "User not found" });
+
+  const maxDevices = deviceLimitForUser(user);
+  const state = await touchDeviceSession(
+    user.id,
+    auth.sessionId,
+    req.get("user-agent") ?? null,
+    maxDevices,
+  );
+  const [count] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(deviceSessionsTable)
+    .where(and(eq(deviceSessionsTable.userId, user.id), eq(deviceSessionsTable.state, "active")));
+  const activeCount = Number(count?.count ?? 0);
+
+  if (state === "revoked") {
+    return res.status(403).json({ error: "This device has been removed from your account.", code: "DEVICE_SESSION_REVOKED" });
+  }
+  if (state === "blocked") {
+    return res.status(409).json({
+      error: "Your plan's device limit has been reached. Remove another device first.",
+      code: "DEVICE_LIMIT_REACHED",
+      maxDevices,
+      activeCount,
+    });
+  }
+  return res.json({ success: true, maxDevices, activeCount });
+});
+
+router.delete("/me/devices/:sessionId", async (req, res) => {
+  const auth = getAuth(req);
+  if (!auth?.userId || !auth.sessionId) return res.status(401).json({ error: "Unauthorized" });
+  if (req.params.sessionId === auth.sessionId) {
+    return res.status(400).json({ error: "Sign out on this device instead of removing it." });
+  }
+
+  const [user] = await db
+    .select({ id: usersTable.id })
+    .from(usersTable)
+    .where(eq(usersTable.clerkUserId, auth.userId))
+    .limit(1);
+  if (!user) return res.status(404).json({ error: "User not found" });
+
+  const [revoked] = await db
+    .update(deviceSessionsTable)
+    .set({ state: "revoked", revokedAt: new Date() })
+    .where(and(
+      eq(deviceSessionsTable.userId, user.id),
+      eq(deviceSessionsTable.clerkSessionId, req.params.sessionId),
+    ))
+    .returning({ sessionId: deviceSessionsTable.clerkSessionId });
+  if (!revoked) return res.status(404).json({ error: "Device not found" });
+  return res.json({ success: true });
+});
+
 router.get("/:id/subscription", async (req, res) => {
   const params = GetUserSubscriptionParams.safeParse({ id: Number(req.params.id) });
   if (!params.success) return res.status(400).json({ error: "Invalid id" });
@@ -253,14 +377,13 @@ router.get("/:id/subscription", async (req, res) => {
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, params.data.id)).limit(1);
   if (!user) return res.status(404).json({ error: "User not found" });
 
-  const now = new Date();
-  const isExpired = user.subscriptionExpiresAt ? user.subscriptionExpiresAt < now : false;
-  const isLifetime = user.subscriptionPlan === "lifetime";
-  const isSubscribed = user.isSubscribed && (isLifetime || !isExpired);
+  const normalizedPlan = normalizePlanDuration(user.subscriptionPlan);
+  const isLifetime = normalizedPlan === "lifetime";
+  const isSubscribed = isSubscriptionActive(user);
 
   return res.json({
     isSubscribed,
-    plan: user.subscriptionPlan ?? null,
+    plan: normalizedPlan ?? user.subscriptionPlan ?? null,
     expiresAt: user.subscriptionExpiresAt ? user.subscriptionExpiresAt.toISOString() : null,
     isLifetime,
   });
@@ -273,31 +396,22 @@ router.post("/:id/grant-subscription", requireAdmin, async (req, res) => {
   const body = GrantUserSubscriptionBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Invalid body" });
 
-  const planDurations: Record<string, number> = {
-    "4hours": 0.167,
-    "1day": 1,
-    "3days": 3,
-    "1week": 7,
-    "3weeks": 21,
-    "1month": 30,
-    "1year": 365,
-    lifetime: 0,
-  };
-
-  const isLifetime = body.data.planDuration === "lifetime";
+  const planDuration = normalizePlanDuration(body.data.planDuration);
+  const planDays = getPlanDurationDays(body.data.planDuration);
+  if (!planDuration || planDays === undefined) return res.status(400).json({ error: "Invalid plan duration" });
+  const isLifetime = planDuration === "lifetime";
   let expiresAt: Date | null = null;
 
   if (!isLifetime) {
-    const days = body.data.daysToAdd ?? planDurations[body.data.planDuration] ?? 1;
-    expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + days);
+    const days = body.data.daysToAdd ?? planDays;
+    expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
   }
 
   const [user] = await db
     .update(usersTable)
     .set({
       isSubscribed: true,
-      subscriptionPlan: body.data.planDuration,
+      subscriptionPlan: planDuration,
       subscriptionExpiresAt: expiresAt,
     })
     .where(eq(usersTable.id, params.data.id))

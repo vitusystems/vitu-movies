@@ -290,6 +290,76 @@ paths:
               schema:
                 $ref: "#/components/schemas/User"
 
+  /users/me/devices:
+    get:
+      operationId: listMyDevices
+      tags: [users]
+      summary: List sessions signed into the current account
+      responses:
+        "200":
+          description: Device sessions and the current plan's device allowance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceSessionsResponse"
+        "401":
+          description: Authentication required
+
+  /users/me/devices/current/activate:
+    post:
+      operationId: activateCurrentDevice
+      tags: [users]
+      summary: Activate this session when a device slot is available
+      responses:
+        "200":
+          description: Current session is active
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceActivationResponse"
+        "401":
+          description: Authentication required
+        "409":
+          description: The plan's device limit is still reached
+
+  /users/me/devices/current/logout:
+    post:
+      operationId: endCurrentDeviceSession
+      tags: [users]
+      summary: Release the current device slot when signing out
+      responses:
+        "200":
+          description: Current session released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "401":
+          description: Authentication required
+
+  /users/me/devices/{sessionId}:
+    delete:
+      operationId: revokeDeviceSession
+      tags: [users]
+      summary: Remove another session from the current account
+      parameters:
+        - in: path
+          name: sessionId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Session removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "401":
+          description: Authentication required
+        "404":
+          description: Session not found
+
   /users/{id}/subscription:
     get:
       operationId: getUserSubscription
@@ -479,6 +549,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SuccessResponse"
+        "401":
+          description: Authentication required
+        "403":
+          description: An active subscription with download entitlement is required
 
   /announcements/active:
     get:
@@ -1489,6 +1563,56 @@ components:
         isLifetime:
           type: boolean
       required: [isSubscribed, plan, expiresAt, isLifetime]
+
+    DeviceSession:
+      type: object
+      properties:
+        sessionId:
+          type: string
+        userAgent:
+          type: string
+          nullable: true
+        state:
+          type: string
+          enum: [active, blocked, revoked]
+        createdAt:
+          type: string
+          format: date-time
+        lastSeenAt:
+          type: string
+          format: date-time
+        isCurrent:
+          type: boolean
+      required: [sessionId, userAgent, state, createdAt, lastSeenAt, isCurrent]
+
+    DeviceSessionsResponse:
+      type: object
+      properties:
+        devices:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeviceSession"
+        maxDevices:
+          type: integer
+          nullable: true
+        activeCount:
+          type: integer
+        currentState:
+          type: string
+          enum: [active, blocked, revoked]
+      required: [devices, maxDevices, activeCount, currentState]
+
+    DeviceActivationResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        maxDevices:
+          type: integer
+          nullable: true
+        activeCount:
+          type: integer
+      required: [success, maxDevices, activeCount]
 
     GrantSubscriptionBody:
       type: object

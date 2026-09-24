@@ -1,10 +1,16 @@
 import { useState, useEffect } from "react";
 import { useAuth, useUser } from "@clerk/react";
 
-const DOWNLOAD_ELIGIBLE_PLANS = [
-  "3days", "3 days", "1week", "2weeks", "1month", "3months", "6months", "1year", "lifetime",
-  "3 Days", "1 Week", "2 Weeks", "1 Month", "3 Months", "6 Months", "1 Year", "Lifetime",
-];
+const DOWNLOAD_ELIGIBLE_PLANS = new Set([
+  "3days", "1week", "3weeks", "1month", "1year", "lifetime",
+]);
+
+function normalizePlan(plan: string): string | null {
+  const normalized = plan.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+  return [...DOWNLOAD_ELIGIBLE_PLANS]
+    .sort((left, right) => right.length - left.length)
+    .find((duration) => normalized === duration || normalized.startsWith(duration)) ?? null;
+}
 
 export interface UserSubscription {
   isSubscribed: boolean;
@@ -62,11 +68,7 @@ export function useSubscription(): UserSubscription {
 
         const isExpired = expiresAt ? new Date(expiresAt) < new Date() : false;
         const activeSubscription = isSubscribed && !isExpired;
-
-        const canDownload =
-          activeSubscription &&
-          plan !== null &&
-          DOWNLOAD_ELIGIBLE_PLANS.some((p) => plan.toLowerCase().includes(p.toLowerCase()) || p.toLowerCase().includes(plan.toLowerCase()));
+        const canDownload = activeSubscription && !!plan && DOWNLOAD_ELIGIBLE_PLANS.has(normalizePlan(plan) ?? "");
 
         setData({ isSubscribed: activeSubscription, plan, expiresAt, canDownload, isLoading: false });
       } catch {

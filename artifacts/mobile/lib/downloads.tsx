@@ -21,18 +21,12 @@ export type DownloadStatus =
   | { state: "error"; message: string };
 
 // Plans that can download (3 days and above per product spec).
-const DOWNLOAD_ELIGIBLE_PLANS = new Set([
-  "3days",
-  "1week",
-  "3weeks",
-  "1month",
-  "1year",
-  "lifetime",
-]);
+const DOWNLOAD_ELIGIBLE_PLANS = ["3days", "1week", "3weeks", "1month", "1year", "lifetime"];
 
 export function isDownloadEligible(plan: string | null | undefined): boolean {
   if (!plan) return false;
-  return DOWNLOAD_ELIGIBLE_PLANS.has(plan);
+  const normalized = plan.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+  return DOWNLOAD_ELIGIBLE_PLANS.some((duration) => normalized === duration || normalized.startsWith(duration));
 }
 
 interface Ctx {

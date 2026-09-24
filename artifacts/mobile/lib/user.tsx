@@ -44,11 +44,18 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
           [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" ").trim() ||
           email?.split("@")[0] ||
           "Vitu User";
-        const profile = await customFetch<LocalUser>("/api/users/me", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, email }),
-        });
+        let profile = synced;
+        try {
+          profile = await customFetch<LocalUser>("/api/users/me", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name, email }),
+          });
+        } catch (error) {
+          // Keep the signed-in identity available so a removed device can reach
+          // the profile screen and sign out cleanly.
+          console.warn("Could not refresh Vitu profile data:", error);
+        }
         if (!cancelled) setUserState(profile ?? synced);
       } catch (error) {
         console.error("Failed to sync Clerk user with Vitu:", error);

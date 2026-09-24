@@ -353,6 +353,54 @@ export const CreateUserResponse = zod.object({
 });
 
 /**
+ * @summary List sessions signed into the current account
+ */
+export const ListMyDevicesResponse = zod.object({
+  devices: zod.array(
+    zod.object({
+      sessionId: zod.string(),
+      userAgent: zod.string().nullable(),
+      state: zod.enum(["active", "blocked", "revoked"]),
+      createdAt: zod.coerce.date(),
+      lastSeenAt: zod.coerce.date(),
+      isCurrent: zod.boolean(),
+    }),
+  ),
+  maxDevices: zod.number().nullable(),
+  activeCount: zod.number(),
+  currentState: zod.enum(["active", "blocked", "revoked"]),
+});
+
+/**
+ * @summary Activate this session when a device slot is available
+ */
+export const ActivateCurrentDeviceResponse = zod.object({
+  success: zod.boolean(),
+  maxDevices: zod.number().nullable(),
+  activeCount: zod.number(),
+});
+
+/**
+ * @summary Release the current device slot when signing out
+ */
+export const EndCurrentDeviceSessionResponse = zod.object({
+  success: zod.boolean(),
+  message: zod.string(),
+});
+
+/**
+ * @summary Remove another session from the current account
+ */
+export const RevokeDeviceSessionParams = zod.object({
+  sessionId: zod.coerce.string(),
+});
+
+export const RevokeDeviceSessionResponse = zod.object({
+  success: zod.boolean(),
+  message: zod.string(),
+});
+
+/**
  * @summary Get user subscription status
  */
 export const GetUserSubscriptionParams = zod.object({

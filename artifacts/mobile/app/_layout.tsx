@@ -12,15 +12,16 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
+import { AppState } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { setAuthTokenGetter, setBaseUrl } from "@workspace/api-client-react";
+import { customFetch, setAuthTokenGetter, setBaseUrl } from "@workspace/api-client-react";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { DownloadsProvider } from "@/lib/downloads";
-import { UserProvider } from "@/lib/user";
+import { UserProvider, useUser } from "@/lib/user";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -65,6 +66,39 @@ function AuthTokenBridge({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function PresenceHeartbeat() {
+  const { isLoaded, isSignedIn } = useAuth();
+  const { user } = useUser();
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || !user) return;
+
+    let cancelled = false;
+    const ping = async () => {
+      if (cancelled) return;
+      try {
+        await customFetch("/api/users/heartbeat", { method: "POST" });
+      } catch {
+        // Heartbeat failures must not interrupt playback or sign-in.
+      }
+    };
+
+    void ping();
+    const interval = setInterval(() => void ping(), 45_000);
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void ping();
+    });
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      subscription.remove();
+    };
+  }, [isLoaded, isSignedIn, user?.id]);
+
+  return null;
+}
+
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     Inter_400Regular,
@@ -89,6 +123,7 @@ export default function RootLayout() {
             <AuthTokenBridge>
               <QueryClientProvider client={queryClient}>
                 <UserProvider>
+                  <PresenceHeartbeat />
                   <DownloadsProvider>
                     <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#0a0f0a" }}>
                       <KeyboardProvider>

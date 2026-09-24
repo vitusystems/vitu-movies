@@ -20,6 +20,15 @@ import {
 } from "@workspace/api-client-react";
 
 const fmtUgx = (n: number) => `UGX ${n.toLocaleString()}`;
+const DOWNLOAD_PLANS = new Set(["3days", "1week", "3weeks", "1month", "1year", "lifetime"]);
+const UNLIMITED_DEVICE_PLANS = new Set(["1month", "1year", "lifetime"]);
+const FOUR_DEVICE_PLANS = new Set(["1week", "3weeks"]);
+
+function deviceAllowance(duration: string): string {
+  if (UNLIMITED_DEVICE_PLANS.has(duration)) return "Unlimited devices";
+  if (FOUR_DEVICE_PLANS.has(duration)) return "Up to 4 devices";
+  return "Up to 2 devices";
+}
 
 export default function SubscribeScreen() {
   const colors = useColors();
@@ -96,7 +105,10 @@ export default function SubscribeScreen() {
                   {p.label}
                 </Text>
                 <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 12, marginTop: 2 }}>
-                  {p.duration}
+                  {p.duration} · {deviceAllowance(p.duration)}
+                </Text>
+                <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 11, marginTop: 3 }}>
+                  {DOWNLOAD_PLANS.has(p.duration) ? "Offline downloads included" : "Downloads on 3-day plans and longer"}
                 </Text>
               </View>
               <View style={{ alignItems: "flex-end" }}>

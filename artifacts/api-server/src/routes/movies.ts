@@ -12,6 +12,7 @@ import {
   DeleteMovieParams,
 } from "@workspace/api-zod";
 import { sendPushToAll } from "../lib/push-helpers";
+import { canDownloadWithPlan, isSubscriptionActive } from "../lib/subscription-entitlements";
 
 const router = Router();
 
@@ -123,16 +124,20 @@ router.post("/:id/download", async (req, res) => {
   if (!Number.isFinite(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
 
   const auth = getAuth(req);
-  let userId: number | null = null;
-  if (auth?.userId) {
-    const [u] = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.clerkUserId, auth.userId)).limit(1);
-    userId = u?.id ?? null;
+  if (!auth?.userId) return res.status(401).json({ error: "Sign in to download movies." });
+
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.clerkUserId, auth.userId)).limit(1);
+  if (!user || !isSubscriptionActive(user)) {
+    return res.status(403).json({ error: "An active subscription is required to download.", code: "SUBSCRIPTION_REQUIRED" });
+  }
+  if (!canDownloadWithPlan(user.subscriptionPlan)) {
+    return res.status(403).json({ error: "Downloads are available on the 3-day pass and longer plans.", code: "DOWNLOAD_NOT_INCLUDED" });
   }
 
   await db.insert(downloadsTable).values({
     movieId: id,
-    userId,
-    clerkUserId: auth?.userId ?? null,
+    userId: user.id,
+    clerkUserId: auth.userId,
   });
 
   return res.json({ success: true, message: "ok" });

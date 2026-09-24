@@ -91,7 +91,12 @@ export default function MovieDetailsScreen() {
       );
       return;
     }
-    if (id) recordDownload.mutate({ id });
+    try {
+      await recordDownload.mutateAsync({ id });
+    } catch {
+      Alert.alert("Download unavailable", "Vitu couldn't verify your download access. Check your connection and try again.");
+      return;
+    }
     await dls.startDownload({
       id: movie.data.id,
       title: movie.data.title,

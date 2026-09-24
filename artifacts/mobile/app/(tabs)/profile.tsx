@@ -15,8 +15,10 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
+import { DeviceSessionsPanel } from "@/components/DeviceSessionsPanel";
 import { formatBytes, useDownloads } from "@/lib/downloads";
 import { useUser } from "@/lib/user";
+import { customFetch } from "@workspace/api-client-react";
 import { useGetUserSubscription } from "@workspace/api-client-react";
 
 export default function ProfileScreen() {
@@ -74,7 +76,20 @@ export default function ProfileScreen() {
   const onSignOut = () => {
     Alert.alert("Sign out", "Are you sure?", [
       { text: "Cancel", style: "cancel" },
-      { text: "Sign out", style: "destructive", onPress: () => void signOut() },
+      {
+        text: "Sign out",
+        style: "destructive",
+        onPress: () => {
+          void (async () => {
+            try {
+              await customFetch("/api/users/me/devices/current/logout", { method: "POST" });
+            } catch {
+              // Always let Clerk sign out even if the API is unavailable.
+            }
+            await signOut();
+          })();
+        },
+      },
     ]);
   };
 
@@ -132,6 +147,8 @@ export default function ProfileScreen() {
           />
         </Pressable>
       </Section>
+
+      <DeviceSessionsPanel />
 
       <Section title="Account" colors={colors}>
         <Pressable

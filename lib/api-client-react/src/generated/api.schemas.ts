@@ -327,6 +327,46 @@ export interface SubscriptionStatus {
   isLifetime: boolean;
 }
 
+export type DeviceSessionState =
+  (typeof DeviceSessionState)[keyof typeof DeviceSessionState];
+
+export const DeviceSessionState = {
+  active: "active",
+  blocked: "blocked",
+  revoked: "revoked",
+} as const;
+
+export interface DeviceSession {
+  sessionId: string;
+  userAgent: string | null;
+  state: DeviceSessionState;
+  createdAt: string;
+  lastSeenAt: string;
+  isCurrent: boolean;
+}
+
+export type DeviceSessionsResponseCurrentState =
+  (typeof DeviceSessionsResponseCurrentState)[keyof typeof DeviceSessionsResponseCurrentState];
+
+export const DeviceSessionsResponseCurrentState = {
+  active: "active",
+  blocked: "blocked",
+  revoked: "revoked",
+} as const;
+
+export interface DeviceSessionsResponse {
+  devices: DeviceSession[];
+  maxDevices: number | null;
+  activeCount: number;
+  currentState: DeviceSessionsResponseCurrentState;
+}
+
+export interface DeviceActivationResponse {
+  success: boolean;
+  maxDevices: number | null;
+  activeCount: number;
+}
+
 export interface GrantSubscriptionBody {
   planDuration: string;
   daysToAdd?: number;

@@ -5,6 +5,7 @@ import { eq, desc } from "drizzle-orm";
 import { sendPaymentConfirmationEmail, sendSubscriptionApprovedEmail } from "../lib/email";
 import { logger } from "../lib/logger";
 import { requireAdmin } from "../lib/admin-auth";
+import { getPlanDurationDays, normalizePlanDuration } from "../lib/subscription-entitlements";
 
 const router = Router();
 
@@ -54,21 +55,20 @@ router.patch("/:id/approve", requireAdmin, async (req, res) => {
   const [payment] = await db.select().from(paymentRequestsTable).where(eq(paymentRequestsTable.id, id)).limit(1);
   if (!payment) return res.status(404).json({ error: "Payment not found" });
 
-  const plan = await db.select().from(subscriptionPlansTable).where(eq(subscriptionPlansTable.id, payment.planId)).limit(1);
+  const [plan] = await db.select().from(subscriptionPlansTable).where(eq(subscriptionPlansTable.id, payment.planId)).limit(1);
+  if (!plan) return res.status(400).json({ error: "Payment plan not found" });
 
-  const durationDays: Record<string, number> = {
-    "1day": 1, "3days": 3, "1week": 7, "2weeks": 14,
-    "1month": 30, "3months": 90, "6months": 180, "1year": 365,
-  };
-  const days = durationDays[plan[0]?.duration ?? ""] ?? 30;
-  const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+  const duration = normalizePlanDuration(plan.duration);
+  const durationDays = getPlanDurationDays(plan.duration);
+  if (!duration || durationDays === undefined) return res.status(400).json({ error: "Invalid payment plan duration" });
+  const expiresAt = duration === "lifetime" ? null : new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000);
 
   await db.update(paymentRequestsTable)
     .set({ status: "approved", updatedAt: new Date() })
     .where(eq(paymentRequestsTable.id, id));
 
   await db.update(usersTable)
-    .set({ isSubscribed: true, subscriptionPlan: payment.planLabel, subscriptionExpiresAt: expiresAt })
+    .set({ isSubscribed: true, subscriptionPlan: duration, subscriptionExpiresAt: expiresAt })
     .where(eq(usersTable.clerkUserId, payment.clerkUserId));
 
   await sendSubscriptionApprovedEmail({

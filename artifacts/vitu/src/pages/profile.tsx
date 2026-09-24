@@ -14,6 +14,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Crown, Camera, Save, Mail, Loader2, Phone, Bell, BellOff, CheckCircle2, Gift, Copy, Share2, Check } from "lucide-react";
 import { motion } from "framer-motion";
 import { subscribeToPush, unsubscribeFromPush } from "@/components/install-banner";
+import { DeviceSessionsCard } from "@/components/device-sessions-card";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -421,6 +422,8 @@ function ProfileContent() {
               </Button>
             </CardContent>
           </Card>
+
+          <DeviceSessionsCard />
 
           {/* Email Info */}
           <Card className="border-border/50 bg-card">

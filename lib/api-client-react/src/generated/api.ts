@@ -31,6 +31,8 @@ import type {
   CreateVjMovieBody,
   CreateWithdrawalBody,
   CreatedIdResponse,
+  DeviceActivationResponse,
+  DeviceSessionsResponse,
   ErrorResponse,
   GetAnalyticsParams,
   GrantSubscriptionBody,
@@ -1141,6 +1143,327 @@ export const useCreateUser = <
 };
 
 /**
+ * @summary List sessions signed into the current account
+ */
+export const getListMyDevicesUrl = () => {
+  return `/api/users/me/devices`;
+};
+
+export const listMyDevices = async (
+  options?: RequestInit,
+): Promise<DeviceSessionsResponse> => {
+  return customFetch<DeviceSessionsResponse>(getListMyDevicesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListMyDevicesQueryKey = () => {
+  return [`/api/users/me/devices`] as const;
+};
+
+export const getListMyDevicesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listMyDevices>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listMyDevices>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListMyDevicesQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listMyDevices>>> = ({
+    signal,
+  }) => listMyDevices({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listMyDevices>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListMyDevicesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listMyDevices>>
+>;
+export type ListMyDevicesQueryError = ErrorType<void>;
+
+/**
+ * @summary List sessions signed into the current account
+ */
+
+export function useListMyDevices<
+  TData = Awaited<ReturnType<typeof listMyDevices>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listMyDevices>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListMyDevicesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Activate this session when a device slot is available
+ */
+export const getActivateCurrentDeviceUrl = () => {
+  return `/api/users/me/devices/current/activate`;
+};
+
+export const activateCurrentDevice = async (
+  options?: RequestInit,
+): Promise<DeviceActivationResponse> => {
+  return customFetch<DeviceActivationResponse>(getActivateCurrentDeviceUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getActivateCurrentDeviceMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof activateCurrentDevice>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof activateCurrentDevice>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["activateCurrentDevice"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof activateCurrentDevice>>,
+    void
+  > = () => {
+    return activateCurrentDevice(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ActivateCurrentDeviceMutationResult = NonNullable<
+  Awaited<ReturnType<typeof activateCurrentDevice>>
+>;
+
+export type ActivateCurrentDeviceMutationError = ErrorType<void>;
+
+/**
+ * @summary Activate this session when a device slot is available
+ */
+export const useActivateCurrentDevice = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof activateCurrentDevice>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof activateCurrentDevice>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getActivateCurrentDeviceMutationOptions(options));
+};
+
+/**
+ * @summary Release the current device slot when signing out
+ */
+export const getEndCurrentDeviceSessionUrl = () => {
+  return `/api/users/me/devices/current/logout`;
+};
+
+export const endCurrentDeviceSession = async (
+  options?: RequestInit,
+): Promise<SuccessResponse> => {
+  return customFetch<SuccessResponse>(getEndCurrentDeviceSessionUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getEndCurrentDeviceSessionMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof endCurrentDeviceSession>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof endCurrentDeviceSession>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["endCurrentDeviceSession"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof endCurrentDeviceSession>>,
+    void
+  > = () => {
+    return endCurrentDeviceSession(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type EndCurrentDeviceSessionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof endCurrentDeviceSession>>
+>;
+
+export type EndCurrentDeviceSessionMutationError = ErrorType<void>;
+
+/**
+ * @summary Release the current device slot when signing out
+ */
+export const useEndCurrentDeviceSession = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof endCurrentDeviceSession>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof endCurrentDeviceSession>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getEndCurrentDeviceSessionMutationOptions(options));
+};
+
+/**
+ * @summary Remove another session from the current account
+ */
+export const getRevokeDeviceSessionUrl = (sessionId: string) => {
+  return `/api/users/me/devices/${sessionId}`;
+};
+
+export const revokeDeviceSession = async (
+  sessionId: string,
+  options?: RequestInit,
+): Promise<SuccessResponse> => {
+  return customFetch<SuccessResponse>(getRevokeDeviceSessionUrl(sessionId), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getRevokeDeviceSessionMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof revokeDeviceSession>>,
+    TError,
+    { sessionId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof revokeDeviceSession>>,
+  TError,
+  { sessionId: string },
+  TContext
+> => {
+  const mutationKey = ["revokeDeviceSession"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof revokeDeviceSession>>,
+    { sessionId: string }
+  > = (props) => {
+    const { sessionId } = props ?? {};
+
+    return revokeDeviceSession(sessionId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RevokeDeviceSessionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof revokeDeviceSession>>
+>;
+
+export type RevokeDeviceSessionMutationError = ErrorType<void>;
+
+/**
+ * @summary Remove another session from the current account
+ */
+export const useRevokeDeviceSession = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof revokeDeviceSession>>,
+    TError,
+    { sessionId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof revokeDeviceSession>>,
+  TError,
+  { sessionId: string },
+  TContext
+> => {
+  return useMutation(getRevokeDeviceSessionMutationOptions(options));
+};
+
+/**
  * @summary Get user subscription status
  */
 export const getGetUserSubscriptionUrl = (id: number) => {
@@ -1964,7 +2287,7 @@ export const recordMovieDownload = async (
 };
 
 export const getRecordMovieDownloadMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2005,13 +2328,13 @@ export type RecordMovieDownloadMutationResult = NonNullable<
   Awaited<ReturnType<typeof recordMovieDownload>>
 >;
 
-export type RecordMovieDownloadMutationError = ErrorType<unknown>;
+export type RecordMovieDownloadMutationError = ErrorType<void>;
 
 /**
  * @summary Record a movie download event
  */
 export const useRecordMovieDownload = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
