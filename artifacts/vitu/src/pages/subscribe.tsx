@@ -7,7 +7,7 @@ import { CheckCircle2, Crown, ExternalLink } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 interface Plan {
   id: number;
@@ -16,6 +16,12 @@ interface Plan {
   priceUgx: number;
   paymentLink: string;
   sortOrder: number;
+}
+
+interface CurrentAccess {
+  isSubscribed: boolean;
+  subscriptionPlan: string | null;
+  subscriptionExpiresAt: string | null;
 }
 
 const DOWNLOAD_PLANS = new Set(["3days", "1week", "3weeks", "1month", "1year", "lifetime"]);
@@ -28,9 +34,46 @@ export default function Subscribe() {
   const { getToken } = useAuth();
   const { toast } = useToast();
   const [busyPlanId, setBusyPlanId] = useState<number | null>(null);
+  const [currentAccess, setCurrentAccess] = useState<CurrentAccess | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    const refreshAccess = async () => {
+      try {
+        const token = await getToken();
+        if (!token) return;
+        const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+        const response = await fetch(`${basePath}/api/users/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) return;
+        const result: CurrentAccess = await response.json();
+        if (!cancelled) setCurrentAccess(result);
+      } catch {
+        // Checkout can still proceed if this status refresh temporarily fails.
+      }
+    };
+    void refreshAccess();
+    const interval = window.setInterval(() => void refreshAccess(), 5_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [user, getToken]);
 
   const formatPrice = (price: number) =>
     new Intl.NumberFormat("en-UG", { style: "currency", currency: "UGX", minimumFractionDigits: 0 }).format(price);
+  const accessActive = !!currentAccess?.isSubscribed
+    && (currentAccess.subscriptionPlan === "lifetime"
+      || !currentAccess.subscriptionExpiresAt
+      || new Date(currentAccess.subscriptionExpiresAt).getTime() > now);
 
   const handleSelectPlan = async (plan: Plan) => {
     if (!user) {
@@ -38,6 +81,7 @@ export default function Subscribe() {
       return;
     }
     setBusyPlanId(plan.id);
+    const paymentWindow = window.open("about:blank", "_blank");
     try {
       const token = await getToken();
       if (!token) throw new Error("Sign in again to continue.");
@@ -53,14 +97,21 @@ export default function Subscribe() {
       const result = await response.json().catch(() => null);
       if (!response.ok) throw new Error(result?.error ?? "Could not start the payment.");
       if (result.redirectUrl) {
-        window.location.href = result.redirectUrl;
+        if (paymentWindow) {
+          paymentWindow.opener = null;
+          paymentWindow.location.assign(result.redirectUrl);
+        } else {
+          window.location.assign(result.redirectUrl);
+        }
         return;
       }
+      paymentWindow?.close();
       toast({
         title: "Payment request sent",
-        description: result.message ?? "Approve the mobile-money prompt on your phone.",
+        description: result.message ?? "Approve the mobile-money prompt. Your plan will update automatically when MarzPay confirms payment.",
       });
     } catch (error) {
+      paymentWindow?.close();
       toast({
         title: "Payment could not start",
         description: error instanceof Error ? error.message : "Please try again.",
@@ -83,6 +134,35 @@ export default function Subscribe() {
             Get unlimited access to premium African movies. Choose a plan and continue securely to payment.
           </p>
         </div>
+
+        {accessActive && currentAccess && (
+          <Card className="mb-8 border-primary/40 bg-primary/5">
+            <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="flex items-center gap-2 font-semibold text-primary">
+                  <CheckCircle2 size={17} />
+                  Subscription active
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {plans?.find((plan) => plan.duration === currentAccess.subscriptionPlan)?.label ?? currentAccess.subscriptionPlan}
+                  {" · "}
+                  {currentAccess.subscriptionPlan === "lifetime"
+                    ? "Lifetime access"
+                    : currentAccess.subscriptionExpiresAt
+                      ? (() => {
+                          const remainingMs = new Date(currentAccess.subscriptionExpiresAt).getTime() - now;
+                          if (remainingMs <= 0) return "Expired";
+                          const days = Math.floor(remainingMs / 86_400_000);
+                          const hours = Math.floor((remainingMs % 86_400_000) / 3_600_000);
+                          return `${days}d ${hours}h remaining`;
+                        })()
+                      : "Active"}
+                </p>
+              </div>
+              <p className="text-xs text-muted-foreground">This status refreshes automatically after payment confirmation.</p>
+            </CardContent>
+          </Card>
+        )}
 
         {isLoading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">

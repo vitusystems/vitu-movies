@@ -8,10 +8,90 @@
 import * as zod from "zod";
 
 /**
+ * @summary List payment records for the admin payments page
+ */
+export const ListAdminPaymentsResponseItem = zod
+  .object({
+    id: zod.number(),
+    userName: zod.string(),
+    userEmail: zod.string(),
+    planLabel: zod.string(),
+    priceUgx: zod.number(),
+    transactionRef: zod.string(),
+    paymentMethod: zod.string(),
+    status: zod.string(),
+    createdAt: zod.coerce.date(),
+  })
+  .and(
+    zod.object({
+      clerkUserId: zod.string(),
+      subscriptionPlan: zod.string().nullable(),
+      subscriptionExpiresAt: zod.coerce.date().nullable(),
+    }),
+  );
+export const ListAdminPaymentsResponse = zod.array(
+  ListAdminPaymentsResponseItem,
+);
+
+/**
+ * @summary List the signed-in user's payment history
+ */
+export const ListMyPaymentsResponseItem = zod.object({
+  id: zod.number(),
+  userName: zod.string(),
+  userEmail: zod.string(),
+  planLabel: zod.string(),
+  priceUgx: zod.number(),
+  transactionRef: zod.string(),
+  paymentMethod: zod.string(),
+  status: zod.string(),
+  createdAt: zod.coerce.date(),
+});
+export const ListMyPaymentsResponse = zod.array(ListMyPaymentsResponseItem);
+
+/**
+ * @summary Get paid, pending, failed, and trend analytics
+ */
+export const getPaymentAnalyticsQueryRangeDefault = `month`;
+
+export const GetPaymentAnalyticsQueryParams = zod.object({
+  range: zod
+    .enum(["week", "month", "quarter", "year"])
+    .default(getPaymentAnalyticsQueryRangeDefault),
+});
+
+export const GetPaymentAnalyticsResponse = zod.object({
+  range: zod.string(),
+  summary: zod.object({
+    paidCount: zod.number(),
+    paidAmountUgx: zod.number(),
+    pendingCount: zod.number(),
+    pendingAmountUgx: zod.number(),
+    failedCount: zod.number(),
+    failedAmountUgx: zod.number(),
+  }),
+  trend: zod.array(
+    zod.object({
+      date: zod.string(),
+      amountUgx: zod.number(),
+      paymentCount: zod.number(),
+    }),
+  ),
+  byPlan: zod.array(
+    zod.object({
+      planLabel: zod.string(),
+      amountUgx: zod.number(),
+      paymentCount: zod.number(),
+    }),
+  ),
+});
+
+/**
  * @summary Start a user-specific MarzPay mobile-money collection
  */
+
 export const CreateMarzPayCheckoutBody = zod.object({
-  planId: zod.number(),
+  planId: zod.number().min(1),
 });
 
 /**

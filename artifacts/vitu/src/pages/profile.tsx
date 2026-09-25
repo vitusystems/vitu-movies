@@ -11,10 +11,11 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
-import { Crown, Camera, Save, Mail, Loader2, Phone, Bell, BellOff, CheckCircle2, Gift, Copy, Share2, Check } from "lucide-react";
+import { Crown, Camera, Save, Mail, Loader2, Phone, Bell, BellOff, CheckCircle2, Gift, Copy, Share2, Check, Download, ReceiptText } from "lucide-react";
 import { motion } from "framer-motion";
 import { subscribeToPush, unsubscribeFromPush } from "@/components/install-banner";
 import { DeviceSessionsCard } from "@/components/device-sessions-card";
+import { downloadPaymentReceipt, type PaymentReceiptData } from "@/lib/payment-receipt";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -79,6 +80,7 @@ function ProfileContent() {
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [serverUser, setServerUser] = useState<ServerUser | null>(null);
+  const [payments, setPayments] = useState<PaymentReceiptData[]>([]);
   const [pushPermission, setPushPermission] = useState<NotificationPermission>("default");
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
@@ -121,6 +123,55 @@ function ProfileContent() {
       } catch {}
     })();
     return () => { cancelled = true; };
+  }, [isLoaded, user, getToken]);
+
+  useEffect(() => {
+    if (!isLoaded || !user) return;
+    let cancelled = false;
+    const loadPayments = async () => {
+      try {
+        const token = await getToken();
+        if (!token) return;
+        const res = await fetch(`${basePath}/api/payments/mine`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) return;
+        const rows: PaymentReceiptData[] = await res.json();
+        if (!cancelled) setPayments(rows);
+      } catch {
+        // Keep the profile available if payment history is temporarily offline.
+      }
+    };
+    void loadPayments();
+    const interval = window.setInterval(() => void loadPayments(), 10_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [isLoaded, user, getToken]);
+
+  useEffect(() => {
+    if (!isLoaded || !user) return;
+    let cancelled = false;
+    const refreshSubscription = async () => {
+      try {
+        const token = await getToken();
+        if (!token) return;
+        const res = await fetch(`${basePath}/api/users/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) return;
+        const data: ServerUser = await res.json();
+        if (!cancelled) setServerUser(data);
+      } catch {
+        // The initial profile remains usable if this refresh fails.
+      }
+    };
+    const interval = window.setInterval(() => void refreshSubscription(), 10_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
   }, [isLoaded, user, getToken]);
 
   useEffect(() => {
@@ -515,6 +566,59 @@ function ProfileContent() {
                       {isExpired ? "Renew" : "Upgrade"}
                     </Button>
                   </a>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="border-border/50 bg-card">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <ReceiptText size={18} className="text-primary" />
+                Payment history
+              </CardTitle>
+              <CardDescription>Your confirmed payments and downloadable receipts</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {payments.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Your payments will appear here after confirmation.</p>
+              ) : (
+                <div className="divide-y divide-border/50">
+                  {payments.map((payment) => {
+                    const confirmed = payment.status === "paid" || payment.status === "approved";
+                    return (
+                      <div key={payment.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                        <div className="min-w-0">
+                          <p className="font-medium text-sm">{payment.planLabel}</p>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            UGX {payment.priceUgx.toLocaleString("en-UG")} · {new Date(payment.createdAt).toLocaleDateString("en-UG")}
+                          </p>
+                          <Badge className={confirmed
+                            ? "mt-2 bg-primary/15 text-primary border-none"
+                            : payment.status === "failed"
+                              ? "mt-2 bg-destructive/15 text-destructive border-none"
+                              : "mt-2 bg-amber-500/15 text-amber-400 border-none"}>
+                            {confirmed ? "Paid" : payment.status === "failed" ? "Failed" : "Awaiting confirmation"}
+                          </Badge>
+                        </div>
+                        {confirmed && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="shrink-0 gap-2"
+                            onClick={() => downloadPaymentReceipt({
+                              ...payment,
+                              subscriptionExpiresAt: serverUser?.subscriptionExpiresAt,
+                              subscriptionPlan: serverUser?.subscriptionPlan,
+                            })}
+                          >
+                            <Download size={14} />
+                            Download PDF
+                          </Button>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </CardContent>

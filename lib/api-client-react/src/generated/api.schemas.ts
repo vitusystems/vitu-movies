@@ -5,6 +5,59 @@
  * Vitu Movies API
  * OpenAPI spec version: 0.1.0
  */
+export interface MarzPayCheckoutInput {
+  /** @minimum 1 */
+  planId: number;
+}
+
+export interface PaymentHistoryItem {
+  id: number;
+  userName: string;
+  userEmail: string;
+  planLabel: string;
+  priceUgx: number;
+  transactionRef: string;
+  paymentMethod: string;
+  status: string;
+  createdAt: string;
+}
+
+export type AdminPaymentRecord = PaymentHistoryItem & {
+  clerkUserId: string;
+  /** @nullable */
+  subscriptionPlan: string | null;
+  /** @nullable */
+  subscriptionExpiresAt: string | null;
+};
+
+export type PaymentAnalyticsSummary = {
+  paidCount: number;
+  paidAmountUgx: number;
+  pendingCount: number;
+  pendingAmountUgx: number;
+  failedCount: number;
+  failedAmountUgx: number;
+};
+
+export type PaymentAnalyticsTrendItem = {
+  date: string;
+  amountUgx: number;
+  paymentCount: number;
+};
+
+export type PaymentAnalyticsByPlanItem = {
+  planLabel: string;
+  amountUgx: number;
+  paymentCount: number;
+};
+
+export interface PaymentAnalytics {
+  range: string;
+  summary: PaymentAnalyticsSummary;
+  trend: PaymentAnalyticsTrendItem[];
+  byPlan: PaymentAnalyticsByPlanItem[];
+}
+
 export interface Episode {
   ep: number;
   title: string;
@@ -483,9 +536,19 @@ export interface AnnouncementBody {
   endAt?: string;
 }
 
-export type CreateMarzPayCheckoutBody = {
-  planId: number;
+export type GetPaymentAnalyticsParams = {
+  range?: GetPaymentAnalyticsRange;
 };
+
+export type GetPaymentAnalyticsRange =
+  (typeof GetPaymentAnalyticsRange)[keyof typeof GetPaymentAnalyticsRange];
+
+export const GetPaymentAnalyticsRange = {
+  week: "week",
+  month: "month",
+  quarter: "quarter",
+  year: "year",
+} as const;
 
 export type CreateMarzPayCheckout201 = {
   success: boolean;

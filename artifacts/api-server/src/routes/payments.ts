@@ -3,14 +3,16 @@ import { getAuth } from "@clerk/express";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { db } from "@workspace/db";
 import { paymentRequestsTable, usersTable, subscriptionPlansTable } from "@workspace/db";
-import { and, desc, eq, sql } from "drizzle-orm";
-import { sendPaymentConfirmationEmail, sendSubscriptionApprovedEmail } from "../lib/email";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { sendSubscriptionApprovedEmail } from "../lib/email";
 import { logger } from "../lib/logger";
 import { requireAdmin } from "../lib/admin-auth";
 import { getPlanDurationDays, normalizePlanDuration } from "../lib/subscription-entitlements";
 
 const router = Router();
 const MARZPAY_SIGNATURE_MAX_AGE_SECONDS = 5 * 60;
+const PROVIDER_RECHECK_COOLDOWN_MS = 60_000;
+const providerRecheckAt = new Map<string, number>();
 
 interface MarzPayWebhookBody {
   event_type?: string;
@@ -37,6 +39,130 @@ interface MarzPayCollectionResponse {
     };
     redirect_url?: string;
   };
+}
+
+async function activateConfirmedPayment(transactionRef: string, paidAmountUgx: number) {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${transactionRef}))`);
+
+    const matches = await tx
+      .select()
+      .from(paymentRequestsTable)
+      .where(eq(paymentRequestsTable.transactionRef, transactionRef))
+      .limit(2);
+    if (matches.length !== 1) return { outcome: "unmatched" as const };
+
+    const payment = matches[0];
+    if (payment.status === "paid" || payment.status === "approved") {
+      return { outcome: "already_paid" as const };
+    }
+    if (payment.status !== "pending") return { outcome: "not_pending" as const };
+
+    const [plan] = await tx
+      .select()
+      .from(subscriptionPlansTable)
+      .where(eq(subscriptionPlansTable.id, payment.planId))
+      .limit(1);
+    if (!plan || payment.priceUgx !== plan.priceUgx || paidAmountUgx < payment.priceUgx) {
+      return { outcome: "amount_mismatch" as const, payment };
+    }
+
+    const duration = normalizePlanDuration(plan.duration);
+    const durationDays = getPlanDurationDays(plan.duration);
+    if (!duration || durationDays === undefined) return { outcome: "invalid_plan" as const };
+
+    const [user] = await tx
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.clerkUserId, payment.clerkUserId))
+      .limit(1);
+    if (!user) return { outcome: "missing_user" as const };
+
+    let expiresAt: Date | null = null;
+    if (duration !== "lifetime") {
+      const base = user.subscriptionExpiresAt && user.subscriptionExpiresAt > new Date()
+        ? user.subscriptionExpiresAt.getTime()
+        : Date.now();
+      expiresAt = new Date(base + durationDays * 24 * 60 * 60 * 1000);
+    }
+
+    await tx
+      .update(paymentRequestsTable)
+      .set({ status: "paid", updatedAt: new Date() })
+      .where(and(
+        eq(paymentRequestsTable.id, payment.id),
+        eq(paymentRequestsTable.status, "pending"),
+      ));
+    await tx
+      .update(usersTable)
+      .set({
+        isSubscribed: true,
+        subscriptionPlan: duration,
+        subscriptionExpiresAt: expiresAt,
+      })
+      .where(eq(usersTable.id, user.id));
+
+    return { outcome: "activated" as const, payment };
+  });
+}
+
+async function sendPaymentConfirmation(payment: {
+  userEmail: string;
+  userName: string;
+  planLabel: string;
+}, transactionRef: string) {
+  await sendSubscriptionApprovedEmail({
+    to: payment.userEmail,
+    userName: payment.userName,
+    planLabel: payment.planLabel,
+  }).catch((err) => logger.error({ err, transactionRef }, "Failed to send webhook approval email"));
+}
+
+async function recheckPendingPayment(payment: typeof paymentRequestsTable.$inferSelect): Promise<void> {
+  const now = Date.now();
+  const lastCheck = providerRecheckAt.get(payment.transactionRef);
+  if (lastCheck && now - lastCheck < PROVIDER_RECHECK_COOLDOWN_MS) return;
+  providerRecheckAt.set(payment.transactionRef, now);
+  if (providerRecheckAt.size > 2_000) {
+    for (const [reference, checkedAt] of providerRecheckAt) {
+      if (now - checkedAt > 10 * PROVIDER_RECHECK_COOLDOWN_MS) providerRecheckAt.delete(reference);
+    }
+  }
+
+  const apiKey = process.env.MARZPAY_API_KEY;
+  const apiSecret = process.env.MARZPAY_API_SECRET;
+  if (!apiKey || !apiSecret) return;
+
+  try {
+    const identifier = encodeURIComponent(payment.transactionRef);
+    const response = await fetch(`https://wallet.wearemarz.com/api/v1/transactions/${identifier}`, {
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${apiKey}:${apiSecret}`).toString("base64")}`,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!response.ok) return;
+    const details = await response.json().catch(() => null) as MarzPayWebhookBody | null;
+    const transaction = details?.transaction;
+    const paidAmount = Number(transaction?.amount?.raw);
+    if (
+      details?.event_type !== "collection.completed"
+      || transaction?.status !== "completed"
+      || transaction.reference !== payment.transactionRef
+      || transaction.amount?.currency?.toUpperCase() !== "UGX"
+      || !Number.isSafeInteger(paidAmount)
+      || paidAmount < payment.priceUgx
+    ) return;
+
+    const result = await activateConfirmedPayment(payment.transactionRef, paidAmount);
+    if (result.outcome === "activated") {
+      await sendPaymentConfirmation(result.payment, payment.transactionRef);
+      logger.info({ transactionRef: payment.transactionRef }, "Activated subscription after MarzPay status recheck");
+    }
+  } catch (err) {
+    logger.warn({ err, transactionRef: payment.transactionRef }, "Could not recheck pending MarzPay payment");
+  }
 }
 
 function normalizeUgandaPhone(phone: string | null): string | null {
@@ -185,6 +311,7 @@ router.post("/marzpay/webhook", async (req, res) => {
     return res.status(503).json({ error: "Webhook is not configured" });
   }
   if (!verifyMarzPaySignature(req)) {
+    req.log.warn("Rejected MarzPay callback without a valid signature; enable signed outgoing webhooks in MarzPay");
     return res.status(401).json({ error: "Invalid webhook signature" });
   }
 
@@ -212,7 +339,9 @@ router.post("/marzpay/webhook", async (req, res) => {
       if (matches.length !== 1) return { outcome: "unmatched" as const };
 
       const payment = matches[0];
-      if (payment.status === "approved") return { outcome: "already_approved" as const };
+      if (payment.status === "paid" || payment.status === "approved") {
+        return { outcome: "already_approved" as const };
+      }
       if (payment.status !== "pending") return { outcome: "not_pending" as const };
 
       const [plan] = await tx
@@ -245,7 +374,7 @@ router.post("/marzpay/webhook", async (req, res) => {
 
       await tx
         .update(paymentRequestsTable)
-        .set({ status: "approved", updatedAt: new Date() })
+        .set({ status: "paid", updatedAt: new Date() })
         .where(and(
           eq(paymentRequestsTable.id, payment.id),
           eq(paymentRequestsTable.status, "pending"),
@@ -287,97 +416,125 @@ router.post("/marzpay/webhook", async (req, res) => {
   }
 });
 
-router.post("/submit", async (req, res) => {
+router.get("/mine", async (req, res) => {
   const auth = getAuth(req);
   if (!auth?.userId) return res.status(401).json({ error: "Unauthorized" });
-
-  const { planId, transactionRef, paymentMethod } = req.body;
-  if (!planId || !transactionRef) {
-    return res.status(400).json({ error: "Missing required fields" });
-  }
-
-  try {
-    const [[user], [plan]] = await Promise.all([
-      db.select().from(usersTable).where(eq(usersTable.clerkUserId, auth.userId)).limit(1),
-      db.select().from(subscriptionPlansTable).where(eq(subscriptionPlansTable.id, Number(planId))).limit(1),
-    ]);
-    if (!user) return res.status(404).json({ error: "User not found" });
-    if (!user.email) return res.status(400).json({ error: "Add an email address to your profile first" });
-    if (!plan) return res.status(400).json({ error: "Payment plan not found" });
-
-    const [payment] = await db.insert(paymentRequestsTable).values({
-      clerkUserId: auth.userId,
-      userEmail: user.email,
-      userName: user.name || "Vitu User",
-      planId: plan.id,
-      planLabel: plan.label,
-      priceUgx: plan.priceUgx,
-      transactionRef: String(transactionRef).trim(),
-      paymentMethod: paymentMethod || "MTN MoMo",
-      status: "pending",
-    }).returning();
-
-    await sendPaymentConfirmationEmail({
-      to: user.email,
-      userName: user.name || "Vitu User",
-      planLabel: plan.label,
-      priceUgx: plan.priceUgx,
-      transactionRef: String(transactionRef).trim(),
-    });
-
-    return res.status(201).json({ success: true, payment });
-  } catch (err) {
-    logger.error({ err }, "Failed to submit payment request");
-    return res.status(500).json({ error: "Failed to submit payment" });
-  }
-});
-
-router.get("/", requireAdmin, async (_req, res) => {
-  const payments = await db.select().from(paymentRequestsTable).orderBy(desc(paymentRequestsTable.createdAt));
+  const payments = await db
+    .select()
+    .from(paymentRequestsTable)
+    .where(eq(paymentRequestsTable.clerkUserId, auth.userId))
+    .orderBy(desc(paymentRequestsTable.createdAt));
   return res.json(payments);
 });
 
-router.patch("/:id/approve", requireAdmin, async (req, res) => {
-  const id = Number(req.params.id);
-  if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
-
-  const [payment] = await db.select().from(paymentRequestsTable).where(eq(paymentRequestsTable.id, id)).limit(1);
-  if (!payment) return res.status(404).json({ error: "Payment not found" });
-
-  const [plan] = await db.select().from(subscriptionPlansTable).where(eq(subscriptionPlansTable.id, payment.planId)).limit(1);
-  if (!plan) return res.status(400).json({ error: "Payment plan not found" });
-
-  const duration = normalizePlanDuration(plan.duration);
-  const durationDays = getPlanDurationDays(plan.duration);
-  if (!duration || durationDays === undefined) return res.status(400).json({ error: "Invalid payment plan duration" });
-  const expiresAt = duration === "lifetime" ? null : new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000);
-
-  await db.update(paymentRequestsTable)
-    .set({ status: "approved", updatedAt: new Date() })
-    .where(eq(paymentRequestsTable.id, id));
-
-  await db.update(usersTable)
-    .set({ isSubscribed: true, subscriptionPlan: duration, subscriptionExpiresAt: expiresAt })
-    .where(eq(usersTable.clerkUserId, payment.clerkUserId));
-
-  await sendSubscriptionApprovedEmail({
-    to: payment.userEmail,
-    userName: payment.userName,
-    planLabel: payment.planLabel,
-  });
-
-  return res.json({ success: true });
+router.get("/", requireAdmin, async (_req, res) => {
+  const [payments, users] = await Promise.all([
+    db.select().from(paymentRequestsTable).orderBy(desc(paymentRequestsTable.createdAt)),
+    db.select({
+      clerkUserId: usersTable.clerkUserId,
+      subscriptionPlan: usersTable.subscriptionPlan,
+      subscriptionExpiresAt: usersTable.subscriptionExpiresAt,
+    }).from(usersTable),
+  ]);
+  const userAccess = new Map(users.map((user) => [user.clerkUserId, user]));
+  return res.json(payments.map((payment) => {
+    const access = userAccess.get(payment.clerkUserId);
+    return {
+      ...payment,
+      subscriptionPlan: access?.subscriptionPlan ?? null,
+      subscriptionExpiresAt: access?.subscriptionExpiresAt?.toISOString() ?? null,
+    };
+  }));
 });
 
-router.patch("/:id/reject", requireAdmin, async (req, res) => {
-  const id = Number(req.params.id);
-  if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+router.get("/analytics", requireAdmin, async (req, res) => {
+  const range = String(req.query.range ?? "month");
+  if (!["week", "month", "quarter", "year"].includes(range)) {
+    return res.status(400).json({ error: "range must be week|month|quarter|year" });
+  }
+  const now = new Date();
+  const since = new Date(now);
+  since.setUTCHours(0, 0, 0, 0);
+  let granularity = "day";
+  if (range === "week") since.setUTCDate(since.getUTCDate() - 6);
+  if (range === "month") since.setUTCDate(since.getUTCDate() - 29);
+  if (range === "quarter") since.setUTCDate(since.getUTCDate() - 89);
+  if (range === "year") {
+    since.setUTCMonth(since.getUTCMonth() - 11, 1);
+    since.setUTCHours(0, 0, 0, 0);
+    granularity = "month";
+  }
 
-  await db.update(paymentRequestsTable)
-    .set({ status: "rejected", updatedAt: new Date() })
-    .where(eq(paymentRequestsTable.id, id));
+  const successful = inArray(paymentRequestsTable.status, ["paid", "approved"]);
+  const bucket = sql<string>`to_char(date_trunc(${granularity}, ${paymentRequestsTable.createdAt}), 'YYYY-MM-DD')`;
+  const [summaryRows, trendRows, planRows] = await Promise.all([
+    db.select({
+      status: paymentRequestsTable.status,
+      count: sql<number>`count(*)`,
+      totalUgx: sql<number>`coalesce(sum(${paymentRequestsTable.priceUgx}), 0)`,
+    }).from(paymentRequestsTable).groupBy(paymentRequestsTable.status),
+    db.select({
+      bucket,
+      totalUgx: sql<number>`coalesce(sum(${paymentRequestsTable.priceUgx}), 0)`,
+      count: sql<number>`count(*)`,
+    }).from(paymentRequestsTable)
+      .where(and(successful, gte(paymentRequestsTable.createdAt, since)))
+      .groupBy(bucket)
+      .orderBy(bucket),
+    db.select({
+      planLabel: paymentRequestsTable.planLabel,
+      totalUgx: sql<number>`coalesce(sum(${paymentRequestsTable.priceUgx}), 0)`,
+      count: sql<number>`count(*)`,
+    }).from(paymentRequestsTable)
+      .where(successful)
+      .groupBy(paymentRequestsTable.planLabel)
+      .orderBy(sql`sum(${paymentRequestsTable.priceUgx}) desc`),
+  ]);
 
-  return res.json({ success: true });
+  const statusSummary = new Map(summaryRows.map((row) => [row.status, {
+    count: Number(row.count ?? 0),
+    totalUgx: Number(row.totalUgx ?? 0),
+  }]));
+  const paid = statusSummary.get("paid") ?? { count: 0, totalUgx: 0 };
+  const legacyApproved = statusSummary.get("approved") ?? { count: 0, totalUgx: 0 };
+  const pending = statusSummary.get("pending") ?? { count: 0, totalUgx: 0 };
+  const failed = statusSummary.get("failed") ?? { count: 0, totalUgx: 0 };
+  const rejected = statusSummary.get("rejected") ?? { count: 0, totalUgx: 0 };
+  const trendByDate = new Map(trendRows.map((row) => [row.bucket, {
+    amountUgx: Number(row.totalUgx ?? 0),
+    paymentCount: Number(row.count ?? 0),
+  }]));
+  const trend: { date: string; amountUgx: number; paymentCount: number }[] = [];
+  const cursor = new Date(since);
+  while (cursor <= now) {
+    const date = cursor.toISOString().slice(0, 10);
+    const value = trendByDate.get(date);
+    trend.push({
+      date,
+      amountUgx: value?.amountUgx ?? 0,
+      paymentCount: value?.paymentCount ?? 0,
+    });
+    if (granularity === "month") cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+    else cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+
+  return res.json({
+    range,
+    summary: {
+      paidCount: paid.count + legacyApproved.count,
+      paidAmountUgx: paid.totalUgx + legacyApproved.totalUgx,
+      pendingCount: pending.count,
+      pendingAmountUgx: pending.totalUgx,
+      failedCount: failed.count + rejected.count,
+      failedAmountUgx: failed.totalUgx + rejected.totalUgx,
+    },
+    trend,
+    byPlan: planRows.map((row) => ({
+      planLabel: row.planLabel,
+      amountUgx: Number(row.totalUgx ?? 0),
+      paymentCount: Number(row.count ?? 0),
+    })),
+  });
 });
 
 export default router;

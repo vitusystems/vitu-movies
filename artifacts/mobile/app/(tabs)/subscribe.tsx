@@ -31,14 +31,29 @@ function deviceAllowance(duration: string): string {
   return "Up to 2 devices";
 }
 
+function formatRemaining(expiresAt: string, now: number): string {
+  const remainingMs = new Date(expiresAt).getTime() - now;
+  if (remainingMs <= 0) return "Expired";
+  const days = Math.floor(remainingMs / 86_400_000);
+  const hours = Math.floor((remainingMs % 86_400_000) / 3_600_000);
+  if (days > 0) return `${days}d ${hours}h remaining`;
+  const minutes = Math.floor((remainingMs % 3_600_000) / 60_000);
+  return `${hours}h ${minutes}m remaining`;
+}
+
 export default function SubscribeScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useUser();
   const [busyPlanId, setBusyPlanId] = React.useState<number | null>(null);
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(interval);
+  }, []);
   const plans = useListSubscriptionPlans();
   const subStatus = useGetUserSubscription(user?.id ?? 0, {
-    query: { enabled: !!user?.id } as never,
+    query: { enabled: !!user?.id, refetchInterval: 5_000 } as never,
   });
 
   const onSelect = async (planId: number, label: string) => {
@@ -89,7 +104,7 @@ export default function SubscribeScreen() {
               {subStatus.data.isLifetime
                 ? "Lifetime access"
                 : subStatus.data.expiresAt
-                  ? `Expires ${new Date(subStatus.data.expiresAt).toLocaleDateString()}`
+                  ? `${formatRemaining(subStatus.data.expiresAt, now)} · Expires ${new Date(subStatus.data.expiresAt).toLocaleDateString()}`
                   : ""}
             </Text>
           </View>

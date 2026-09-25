@@ -27,7 +27,66 @@ tags:
     description: VJ withdrawal operations
   - name: two-factor
     description: Two-factor email verification
+  - name: payments
+    description: Subscription payments and fund performance
 paths:
+  /payments:
+    get:
+      operationId: listAdminPayments
+      tags: [payments]
+      summary: List payment records for the admin payments page
+      responses:
+        "200":
+          description: Payment history with each customer's current subscription expiry
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminPaymentRecord"
+        "401":
+          description: Admin authentication required
+
+  /payments/mine:
+    get:
+      operationId: listMyPayments
+      tags: [payments]
+      summary: List the signed-in user's payment history
+      responses:
+        "200":
+          description: Payment history for the current account
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PaymentHistoryItem"
+        "401":
+          description: Authentication required
+
+  /payments/analytics:
+    get:
+      operationId: getPaymentAnalytics
+      tags: [payments]
+      summary: Get paid, pending, failed, and trend analytics
+      parameters:
+        - in: query
+          name: range
+          required: false
+          schema:
+            type: string
+            enum: [week, month, quarter, year]
+            default: month
+      responses:
+        "200":
+          description: Aggregate payment and fund performance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentAnalytics"
+        "401":
+          description: Admin authentication required
+
   /payments/marzpay/checkout:
     post:
       operationId: createMarzPayCheckout
@@ -38,11 +97,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [planId]
-              properties:
-                planId:
-                  type: integer
+              $ref: "#/components/schemas/MarzPayCheckoutInput"
       responses:
         "201":
           description: Collection initiated
@@ -1078,6 +1133,99 @@ paths:
 
 components:
   schemas:
+    MarzPayCheckoutInput:
+      type: object
+      properties:
+        planId:
+          type: integer
+          minimum: 1
+      required: [planId]
+
+    PaymentHistoryItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        userName:
+          type: string
+        userEmail:
+          type: string
+        planLabel:
+          type: string
+        priceUgx:
+          type: integer
+        transactionRef:
+          type: string
+        paymentMethod:
+          type: string
+        status:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, userName, userEmail, planLabel, priceUgx, transactionRef, paymentMethod, status, createdAt]
+
+    AdminPaymentRecord:
+      allOf:
+        - $ref: "#/components/schemas/PaymentHistoryItem"
+        - type: object
+          properties:
+            clerkUserId:
+              type: string
+            subscriptionPlan:
+              type: [string, "null"]
+            subscriptionExpiresAt:
+              type: [string, "null"]
+              format: date-time
+          required: [clerkUserId, subscriptionPlan, subscriptionExpiresAt]
+
+    PaymentAnalytics:
+      type: object
+      properties:
+        range:
+          type: string
+        summary:
+          type: object
+          properties:
+            paidCount:
+              type: integer
+            paidAmountUgx:
+              type: integer
+            pendingCount:
+              type: integer
+            pendingAmountUgx:
+              type: integer
+            failedCount:
+              type: integer
+            failedAmountUgx:
+              type: integer
+          required: [paidCount, paidAmountUgx, pendingCount, pendingAmountUgx, failedCount, failedAmountUgx]
+        trend:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+              amountUgx:
+                type: integer
+              paymentCount:
+                type: integer
+            required: [date, amountUgx, paymentCount]
+        byPlan:
+          type: array
+          items:
+            type: object
+            properties:
+              planLabel:
+                type: string
+              amountUgx:
+                type: integer
+              paymentCount:
+                type: integer
+            required: [planLabel, amountUgx, paymentCount]
+      required: [range, summary, trend, byPlan]
+
     CreateVjMovieBody:
       type: object
       properties:

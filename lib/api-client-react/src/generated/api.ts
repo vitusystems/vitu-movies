@@ -19,6 +19,7 @@ import type {
 import type {
   AdminLoginBody,
   AdminLoginResponse,
+  AdminPaymentRecord,
   AdminStats,
   AdminWithdrawal,
   AnalyticsResponse,
@@ -26,7 +27,6 @@ import type {
   AnnouncementBody,
   ChangePasswordBody,
   CreateMarzPayCheckout201,
-  CreateMarzPayCheckoutBody,
   CreateMovieBody,
   CreateSubAdminBody,
   CreateUserBody,
@@ -37,15 +37,19 @@ import type {
   DeviceSessionsResponse,
   ErrorResponse,
   GetAnalyticsParams,
+  GetPaymentAnalyticsParams,
   GrantSubscriptionBody,
   HealthStatus,
   IncrementMovieView200,
   ListMovies200,
   ListMoviesParams,
+  MarzPayCheckoutInput,
   Movie,
   MovieDownloads,
   MovieStats,
   OnlineUsersResponse,
+  PaymentAnalytics,
+  PaymentHistoryItem,
   PresignUploadBody,
   PresignUploadResponse,
   ReceiveMarzPayWebhookBody,
@@ -80,6 +84,256 @@ type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 /**
+ * @summary List payment records for the admin payments page
+ */
+export const getListAdminPaymentsUrl = () => {
+  return `/api/payments`;
+};
+
+export const listAdminPayments = async (
+  options?: RequestInit,
+): Promise<AdminPaymentRecord[]> => {
+  return customFetch<AdminPaymentRecord[]>(getListAdminPaymentsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListAdminPaymentsQueryKey = () => {
+  return [`/api/payments`] as const;
+};
+
+export const getListAdminPaymentsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAdminPayments>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listAdminPayments>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListAdminPaymentsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listAdminPayments>>
+  > = ({ signal }) => listAdminPayments({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAdminPayments>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListAdminPaymentsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAdminPayments>>
+>;
+export type ListAdminPaymentsQueryError = ErrorType<void>;
+
+/**
+ * @summary List payment records for the admin payments page
+ */
+
+export function useListAdminPayments<
+  TData = Awaited<ReturnType<typeof listAdminPayments>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listAdminPayments>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListAdminPaymentsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary List the signed-in user's payment history
+ */
+export const getListMyPaymentsUrl = () => {
+  return `/api/payments/mine`;
+};
+
+export const listMyPayments = async (
+  options?: RequestInit,
+): Promise<PaymentHistoryItem[]> => {
+  return customFetch<PaymentHistoryItem[]>(getListMyPaymentsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListMyPaymentsQueryKey = () => {
+  return [`/api/payments/mine`] as const;
+};
+
+export const getListMyPaymentsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listMyPayments>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listMyPayments>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListMyPaymentsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listMyPayments>>> = ({
+    signal,
+  }) => listMyPayments({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listMyPayments>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListMyPaymentsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listMyPayments>>
+>;
+export type ListMyPaymentsQueryError = ErrorType<void>;
+
+/**
+ * @summary List the signed-in user's payment history
+ */
+
+export function useListMyPayments<
+  TData = Awaited<ReturnType<typeof listMyPayments>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listMyPayments>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListMyPaymentsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get paid, pending, failed, and trend analytics
+ */
+export const getGetPaymentAnalyticsUrl = (
+  params?: GetPaymentAnalyticsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/payments/analytics?${stringifiedParams}`
+    : `/api/payments/analytics`;
+};
+
+export const getPaymentAnalytics = async (
+  params?: GetPaymentAnalyticsParams,
+  options?: RequestInit,
+): Promise<PaymentAnalytics> => {
+  return customFetch<PaymentAnalytics>(getGetPaymentAnalyticsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetPaymentAnalyticsQueryKey = (
+  params?: GetPaymentAnalyticsParams,
+) => {
+  return [`/api/payments/analytics`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetPaymentAnalyticsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getPaymentAnalytics>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetPaymentAnalyticsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getPaymentAnalytics>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetPaymentAnalyticsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getPaymentAnalytics>>
+  > = ({ signal }) =>
+    getPaymentAnalytics(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getPaymentAnalytics>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetPaymentAnalyticsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getPaymentAnalytics>>
+>;
+export type GetPaymentAnalyticsQueryError = ErrorType<void>;
+
+/**
+ * @summary Get paid, pending, failed, and trend analytics
+ */
+
+export function useGetPaymentAnalytics<
+  TData = Awaited<ReturnType<typeof getPaymentAnalytics>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetPaymentAnalyticsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getPaymentAnalytics>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetPaymentAnalyticsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
  * @summary Start a user-specific MarzPay mobile-money collection
  */
 export const getCreateMarzPayCheckoutUrl = () => {
@@ -87,14 +341,14 @@ export const getCreateMarzPayCheckoutUrl = () => {
 };
 
 export const createMarzPayCheckout = async (
-  createMarzPayCheckoutBody: CreateMarzPayCheckoutBody,
+  marzPayCheckoutInput: MarzPayCheckoutInput,
   options?: RequestInit,
 ): Promise<CreateMarzPayCheckout201> => {
   return customFetch<CreateMarzPayCheckout201>(getCreateMarzPayCheckoutUrl(), {
     ...options,
     method: "POST",
     headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(createMarzPayCheckoutBody),
+    body: JSON.stringify(marzPayCheckoutInput),
   });
 };
 
@@ -105,14 +359,14 @@ export const getCreateMarzPayCheckoutMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof createMarzPayCheckout>>,
     TError,
-    { data: BodyType<CreateMarzPayCheckoutBody> },
+    { data: BodyType<MarzPayCheckoutInput> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof createMarzPayCheckout>>,
   TError,
-  { data: BodyType<CreateMarzPayCheckoutBody> },
+  { data: BodyType<MarzPayCheckoutInput> },
   TContext
 > => {
   const mutationKey = ["createMarzPayCheckout"];
@@ -126,7 +380,7 @@ export const getCreateMarzPayCheckoutMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof createMarzPayCheckout>>,
-    { data: BodyType<CreateMarzPayCheckoutBody> }
+    { data: BodyType<MarzPayCheckoutInput> }
   > = (props) => {
     const { data } = props ?? {};
 
@@ -139,8 +393,7 @@ export const getCreateMarzPayCheckoutMutationOptions = <
 export type CreateMarzPayCheckoutMutationResult = NonNullable<
   Awaited<ReturnType<typeof createMarzPayCheckout>>
 >;
-export type CreateMarzPayCheckoutMutationBody =
-  BodyType<CreateMarzPayCheckoutBody>;
+export type CreateMarzPayCheckoutMutationBody = BodyType<MarzPayCheckoutInput>;
 export type CreateMarzPayCheckoutMutationError = ErrorType<void>;
 
 /**
@@ -153,14 +406,14 @@ export const useCreateMarzPayCheckout = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof createMarzPayCheckout>>,
     TError,
-    { data: BodyType<CreateMarzPayCheckoutBody> },
+    { data: BodyType<MarzPayCheckoutInput> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof createMarzPayCheckout>>,
   TError,
-  { data: BodyType<CreateMarzPayCheckoutBody> },
+  { data: BodyType<MarzPayCheckoutInput> },
   TContext
 > => {
   return useMutation(getCreateMarzPayCheckoutMutationOptions(options));
