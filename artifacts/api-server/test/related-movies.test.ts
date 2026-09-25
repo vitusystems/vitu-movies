@@ -148,6 +148,15 @@ test("related movies rank matches, break ties by title, cap at eight, and includ
       viewCount: 10_000,
       likeCount: 0,
     },
+    {
+      key: "no-matches",
+      title: `No matches ${token}`,
+      genre: `no-matches-genre-${token}`,
+      actors: `no-matches-actor-${token}`,
+      vj: `no-matches-vj-${token}`,
+      viewCount: 0,
+      likeCount: 0,
+    },
   ] as const;
 
   const app = express();
@@ -196,8 +205,8 @@ test("related movies rank matches, break ties by title, cap at eight, and includ
 
     const address = server.address();
     assert.ok(address && typeof address === "object");
-    const readRelated = async (): Promise<RelatedMovieResponse[]> => {
-      const response = await fetch(`http://127.0.0.1:${address.port}/api/movies/${selectedId}/related`);
+    const readRelated = async (movieId: number = selectedId): Promise<RelatedMovieResponse[]> => {
+      const response = await fetch(`http://127.0.0.1:${address.port}/api/movies/${movieId}/related`);
       assert.equal(response.status, 200);
       return await response.json() as RelatedMovieResponse[];
     };
@@ -224,6 +233,13 @@ test("related movies rank matches, break ties by title, cap at eight, and includ
     assert.ok(
       body.every((movie) => movie.title !== fixtures.find((fixture) => fixture.key === "unrelated")!.title),
       "movies with no matching genre, cast, or VJ must be excluded",
+    );
+    const noMatchId = idsByTitle.get(fixtures.find((movie) => movie.key === "no-matches")!.title);
+    assert.ok(noMatchId);
+    assert.deepEqual(
+      await readRelated(noMatchId),
+      [],
+      "a movie with no matching genre, cast, or VJ should return an empty related list",
     );
     assert.deepEqual(
       body.map((movie) => movie.likeCount),
