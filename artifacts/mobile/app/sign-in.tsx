@@ -1,9 +1,9 @@
 import { Feather } from "@expo/vector-icons";
-import { useSignIn, useSignUp, useSSO } from "@clerk/expo";
+import { useAuth, useSignIn, useSignUp, useSSO } from "@clerk/expo";
 import * as AuthSession from "expo-auth-session";
 import * as WebBrowser from "expo-web-browser";
 import { useRouter } from "expo-router";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -24,6 +24,7 @@ export default function SignInScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { isLoaded, isSignedIn } = useAuth();
   const { signIn, errors: signInErrors, fetchStatus: signInFetchStatus } = useSignIn();
   const { signUp, errors: signUpErrors, fetchStatus: signUpFetchStatus } = useSignUp();
   const { startSSOFlow } = useSSO();
@@ -39,6 +40,18 @@ export default function SignInScreen() {
   const finish = useCallback(() => {
     router.replace("/(tabs)/profile");
   }, [router]);
+
+  useEffect(() => {
+    if (isLoaded && isSignedIn) finish();
+  }, [finish, isLoaded, isSignedIn]);
+
+  if (!isLoaded || isSignedIn) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}>
+        <ActivityIndicator color={colors.primary} />
+      </View>
+    );
+  }
 
   const onSubmit = async () => {
     setErrorMessage(null);

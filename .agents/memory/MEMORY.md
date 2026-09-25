@@ -2,3 +2,4 @@
 - [Moderation identity boundary](moderation-identity-boundary.md) — only Clerk-linked user records can be enforced by the shared gate; VJ and legacy records need a separate auth check.
 - [MarzPay subscription activation](marzpay-webhooks.md) — preserve strict callback checks while accepting a verified success after Vitu locally expires a request.
 - [Drizzle analytics grouping](analytics-grouping.md) — repeated bound date-bucket intervals can produce non-equivalent GROUP BY expressions in PostgreSQL.
+- [Monorepo package installs](pnpm-package-installs.md) — target the owning workspace package when the package helper attempts to add dependencies at the root.
