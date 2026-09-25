@@ -1274,8 +1274,6 @@ components:
           type: boolean
         isSeries:
           type: boolean
-        isClearCopy:
-          type: boolean
         seasons:
           type: array
           nullable: true
@@ -1619,6 +1617,8 @@ components:
         isFeatured:
           type: boolean
         isSeries:
+          type: boolean
+        isClearCopy:
           type: boolean
         seasons:
           type: array

@@ -196,9 +196,18 @@ export default function AdminMovies() {
           <MediaUploader kind="image" authMode="admin" onUploaded={(url) => setFormData(f => ({ ...f, imageUrl: url }))} label="Upload Poster to Wasabi" />
         </div>
         <div className="space-y-2">
-          <Label>{formData.isSeries ? "Trailer / Preview URL" : "Video URL"}</Label>
+          <Label>
+            {formData.isSeries
+              ? "Trailer / Preview URL"
+              : formData.isClearCopy ? "Clear-Copy Video URL" : "Video URL"}
+          </Label>
           <Input required value={formData.videoUrl} onChange={e => setFormData({ ...formData, videoUrl: e.target.value })} placeholder="paste URL or upload below" />
-          <MediaUploader kind="video" authMode="admin" onUploaded={(url) => setFormData(f => ({ ...f, videoUrl: url }))} label="Upload Video to Wasabi" />
+          <MediaUploader
+            kind="video"
+            authMode="admin"
+            onUploaded={(url) => setFormData(f => ({ ...f, videoUrl: url }))}
+            label={formData.isClearCopy && !formData.isSeries ? "Upload Clear-Copy Video to Wasabi" : "Upload Video to Wasabi"}
+          />
         </div>
       </div>
 

@@ -231,7 +231,10 @@ router.post("/", async (req, res) => {
   const body = CreateMovieBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Invalid body" });
 
-  const [movie] = await db.insert(moviesTable).values(body.data as any).returning();
+  const movieValues = body.data.isClearCopy
+    ? { ...body.data, vj: null }
+    : body.data;
+  const [movie] = await db.insert(moviesTable).values(movieValues as any).returning();
 
   // Build a rich, native-feeling notification for the new movie
   const tagline =
@@ -267,7 +270,10 @@ router.put("/:id", async (req, res) => {
   const body = UpdateMovieBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Invalid body" });
 
-  const [movie] = await db.update(moviesTable).set(body.data as any).where(eq(moviesTable.id, params.data.id)).returning();
+  const movieValues = body.data.isClearCopy
+    ? { ...body.data, vj: null }
+    : body.data;
+  const [movie] = await db.update(moviesTable).set(movieValues as any).where(eq(moviesTable.id, params.data.id)).returning();
   if (!movie) return res.status(404).json({ error: "Movie not found" });
   const likeCounts = await getLikeCounts([movie.id]);
   return res.json(formatMovie(movie, likeCounts.get(movie.id) ?? 0));
@@ -297,7 +303,7 @@ function formatMovie(movie: typeof moviesTable.$inferSelect, likeCount = 0) {
     duration: movie.duration,
     seasons: movie.seasons ?? null,
     actors: movie.actors ?? null,
-    vj: movie.vj ?? null,
+    vj: movie.isClearCopy ? null : movie.vj ?? null,
     isClearCopy: movie.isClearCopy,
     viewCount: movie.viewCount ?? 0,
     likeCount: Number(likeCount),

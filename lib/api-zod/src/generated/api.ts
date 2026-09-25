@@ -139,6 +139,7 @@ export const ListMoviesResponse = zod.object({
       isFree: zod.boolean(),
       isFeatured: zod.boolean(),
       isSeries: zod.boolean(),
+      isClearCopy: zod.boolean(),
       seasons: zod
         .array(
           zod.object({
@@ -178,6 +179,7 @@ export const CreateMovieBody = zod.object({
   isFree: zod.boolean(),
   isFeatured: zod.boolean(),
   isSeries: zod.boolean().optional(),
+  isClearCopy: zod.boolean().optional(),
   seasons: zod
     .array(
       zod.object({
@@ -212,6 +214,7 @@ export const GetFeaturedMoviesResponseItem = zod.object({
   isFree: zod.boolean(),
   isFeatured: zod.boolean(),
   isSeries: zod.boolean(),
+  isClearCopy: zod.boolean(),
   seasons: zod
     .array(
       zod.object({
@@ -289,6 +292,7 @@ export const GetRelatedMoviesResponseItem = zod.object({
   isFree: zod.boolean(),
   isFeatured: zod.boolean(),
   isSeries: zod.boolean(),
+  isClearCopy: zod.boolean(),
   seasons: zod
     .array(
       zod.object({
@@ -331,6 +335,7 @@ export const GetMovieResponse = zod.object({
   isFree: zod.boolean(),
   isFeatured: zod.boolean(),
   isSeries: zod.boolean(),
+  isClearCopy: zod.boolean(),
   seasons: zod
     .array(
       zod.object({
@@ -371,6 +376,7 @@ export const UpdateMovieBody = zod.object({
   isFree: zod.boolean().optional(),
   isFeatured: zod.boolean().optional(),
   isSeries: zod.boolean().optional(),
+  isClearCopy: zod.boolean().optional(),
   seasons: zod
     .array(
       zod.object({
@@ -402,6 +408,7 @@ export const UpdateMovieResponse = zod.object({
   isFree: zod.boolean(),
   isFeatured: zod.boolean(),
   isSeries: zod.boolean(),
+  isClearCopy: zod.boolean(),
   seasons: zod
     .array(
       zod.object({

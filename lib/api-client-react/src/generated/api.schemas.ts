@@ -287,6 +287,7 @@ export interface Movie {
   isFree: boolean;
   isFeatured: boolean;
   isSeries: boolean;
+  isClearCopy: boolean;
   seasons?: Season[] | null;
   actors?: string | null;
   vj?: string | null;
@@ -307,6 +308,7 @@ export interface CreateMovieBody {
   isFree: boolean;
   isFeatured: boolean;
   isSeries?: boolean;
+  isClearCopy?: boolean;
   seasons?: Season[] | null;
   actors?: string | null;
   vj?: string | null;
@@ -324,6 +326,7 @@ export interface UpdateMovieBody {
   isFree?: boolean;
   isFeatured?: boolean;
   isSeries?: boolean;
+  isClearCopy?: boolean;
   seasons?: Season[] | null;
   actors?: string | null;
   vj?: string | null;
