@@ -213,7 +213,7 @@ export function PushNotificationPrompt() {
   if (!visible || subscribed) return null;
 
   return (
-    <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm animate-in slide-in-from-bottom-4 duration-300">
+    <div className="fixed bottom-[calc(10rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm animate-in slide-in-from-bottom-4 duration-300 md:bottom-20">
       <div className="bg-card border border-primary/30 rounded-2xl shadow-[0_0_30px_rgba(74,222,128,0.15)] p-4 flex items-center gap-4">
         <div className="flex-shrink-0 w-10 h-10 rounded-xl bg-primary/20 border border-primary/30 flex items-center justify-center">
           <Bell size={18} className="text-primary" />
@@ -308,8 +308,8 @@ export function InstallBanner() {
       <div
         role="region"
         aria-label="Install Vitu Movies"
-        className="fixed inset-x-0 bottom-0 z-[60] border-t border-border/70 bg-background/95 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shadow-[0_-8px_30px_rgba(0,0,0,0.18)] backdrop-blur md:bottom-5 md:left-auto md:right-5 md:w-[min(28rem,calc(100vw-2.5rem))] md:rounded-2xl md:border md:px-4 md:pb-4"
-        data-testid="install-app-bottom-nav"
+        className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-[60] border-t border-border/70 bg-background/95 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shadow-[0_-8px_30px_rgba(0,0,0,0.18)] backdrop-blur md:bottom-5 md:left-auto md:right-5 md:w-[min(28rem,calc(100vw-2.5rem))] md:rounded-2xl md:border md:px-4 md:pb-4"
+        data-testid="install-app-banner"
       >
         <div className="mx-auto flex max-w-screen-sm items-center gap-3 md:max-w-none">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary/15">

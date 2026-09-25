@@ -133,6 +133,7 @@ export const HealthCheckResponse = zod.object({
 export const ListMoviesQueryParams = zod.object({
   genre: zod.coerce.string().optional(),
   isFree: zod.coerce.boolean().optional(),
+  isClearCopy: zod.coerce.boolean().optional(),
   search: zod.coerce.string().optional(),
   limit: zod.coerce.number().optional(),
   offset: zod.coerce.number().optional(),

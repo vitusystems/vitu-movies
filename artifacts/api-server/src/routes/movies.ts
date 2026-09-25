@@ -63,12 +63,29 @@ function relatedMovieScore(
   return score;
 }
 
+function isBooleanQueryValue(value: unknown): boolean {
+  return value === undefined || value === true || value === false || value === "true" || value === "false";
+}
+
+function normalizeBooleanQueryValue(value: unknown): unknown {
+  if (value === "true") return true;
+  if (value === "false") return false;
+  return value;
+}
+
 router.get("/", async (req, res) => {
-  const query = ListMoviesQueryParams.safeParse(req.query);
+  if (!isBooleanQueryValue(req.query.isFree) || !isBooleanQueryValue(req.query.isClearCopy)) {
+    return res.status(400).json({ error: "Invalid query params" });
+  }
+  const query = ListMoviesQueryParams.safeParse({
+    ...req.query,
+    isFree: normalizeBooleanQueryValue(req.query.isFree),
+    isClearCopy: normalizeBooleanQueryValue(req.query.isClearCopy),
+  });
   if (!query.success) {
     return res.status(400).json({ error: "Invalid query params" });
   }
-  const { genre, isFree, search, limit = 50, offset = 0 } = query.data;
+  const { genre, isFree, isClearCopy, search, limit = 50, offset = 0 } = query.data;
   const vj = req.query.vj as string | undefined;
   const actor = req.query.actor as string | undefined;
   const year = req.query.year ? Number(req.query.year) : undefined;
@@ -76,6 +93,7 @@ router.get("/", async (req, res) => {
   const conditions = [];
   if (genre) conditions.push(eq(moviesTable.genre, genre));
   if (isFree !== undefined) conditions.push(eq(moviesTable.isFree, isFree));
+  if (isClearCopy !== undefined) conditions.push(eq(moviesTable.isClearCopy, isClearCopy));
   if (vj) conditions.push(ilike(moviesTable.vj, `%${vj}%`));
   if (!isNaN(year ?? NaN) && year) conditions.push(eq(moviesTable.year, year));
   if (search) {

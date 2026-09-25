@@ -16,6 +16,9 @@ import {
   LogOut,
   Film,
   Shield,
+  House,
+  Crown,
+  Languages,
   Twitter,
   MessageCircle,
   Facebook,
@@ -25,6 +28,13 @@ import { useClerk } from "@clerk/react";
 import { useSiteSettings } from "@/hooks/use-settings";
 
 const ADMIN_EMAIL = "bitbyte790@gmail.com";
+const mobileNavigation = [
+  { href: "/", label: "Home", icon: House },
+  { href: "/subscribe", label: "Plans", icon: Crown },
+  { href: "/translated", label: "Translated", icon: Languages },
+  { href: "/clear-copies", label: "Clear copies", icon: Film },
+  { href: "/profile", label: "Profile", icon: User },
+];
 
 export function Layout({ children }: { children: ReactNode }) {
   const { user, isLoaded } = useUser();
@@ -50,7 +60,7 @@ export function Layout({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col">
+    <div className="min-h-screen bg-background text-foreground flex flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
       <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="container flex h-16 max-w-screen-2xl items-center justify-between mx-auto px-4 md:px-8">
           <div className="flex items-center gap-6 md:gap-10">
@@ -71,6 +81,18 @@ export function Layout({ children }: { children: ReactNode }) {
                 className={`text-sm font-medium transition-colors hover:text-primary ${location === "/subscribe" ? "text-foreground" : "text-muted-foreground"}`}
               >
                 Plans
+              </Link>
+              <Link
+                href="/translated"
+                className={`text-sm font-medium transition-colors hover:text-primary ${location === "/translated" ? "text-foreground" : "text-muted-foreground"}`}
+              >
+                Translated
+              </Link>
+              <Link
+                href="/clear-copies"
+                className={`text-sm font-medium transition-colors hover:text-primary ${location === "/clear-copies" ? "text-foreground" : "text-muted-foreground"}`}
+              >
+                Clear copies
               </Link>
             </nav>
           </div>
@@ -322,6 +344,31 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </footer>
+
+      <nav
+        aria-label="Primary navigation"
+        className="fixed inset-x-0 bottom-0 z-50 border-t border-border/70 bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+      >
+        <div className="grid min-h-16 grid-cols-5">
+          {mobileNavigation.map(({ href, label, icon: Icon }) => {
+            const active = location === href || (href !== "/" && location.startsWith(`${href}/`));
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-label={label}
+                aria-current={active ? "page" : undefined}
+                className={`flex min-w-0 flex-col items-center justify-center gap-1 px-0.5 pt-1 text-[10px] font-medium transition-colors ${
+                  active ? "text-primary" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Icon size={18} aria-hidden="true" />
+                <span className="whitespace-nowrap">{label}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

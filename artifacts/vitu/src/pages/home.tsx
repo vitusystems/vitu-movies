@@ -139,14 +139,18 @@ export default function Home() {
                   </p>
                   <div className="flex gap-4">
                     <Link href={`/movie/${heroMovie.id}`}>
-                      <Button size="lg" className="gap-5 text-sm shadow-[0_0_20px_rgba(74,222,128,0.3)]">
+                      <Button
+                        size="lg"
+                        aria-label={`${heroMovie.viewCount.toLocaleString()} views, ${heroMovie.likeCount.toLocaleString()} likes`}
+                        className="gap-5 text-sm shadow-[0_0_20px_rgba(74,222,128,0.3)]"
+                      >
                         <span className="inline-flex items-center gap-1.5">
                           <Eye size={17} aria-hidden="true" />
-                          {heroMovie.viewCount.toLocaleString()} views
+                          {heroMovie.viewCount.toLocaleString()}
                         </span>
                         <span className="inline-flex items-center gap-1.5">
                           <Heart size={17} aria-hidden="true" />
-                          {heroMovie.likeCount.toLocaleString()} likes
+                          {heroMovie.likeCount.toLocaleString()}
                         </span>
                       </Button>
                     </Link>

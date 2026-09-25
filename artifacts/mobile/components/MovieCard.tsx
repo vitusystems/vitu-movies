@@ -61,16 +61,16 @@ export function MovieCard({ movie, width = 130 }: Props) {
         {movie.genre} · {movie.year}
       </Text>
       <View style={styles.metricsRow}>
-        <View style={styles.metric}>
+        <View style={styles.metric} accessible accessibilityLabel={`${formatMovieCount(movie.viewCount)} views`}>
           <Feather name="eye" size={11} color={colors.mutedForeground} />
           <Text numberOfLines={1} style={[styles.metricText, { color: colors.mutedForeground }]}>
-            {formatMovieCount(movie.viewCount)} views
+            {formatMovieCount(movie.viewCount)}
           </Text>
         </View>
-        <View style={styles.metric}>
+        <View style={styles.metric} accessible accessibilityLabel={`${formatMovieCount(movie.likeCount)} likes`}>
           <Feather name="heart" size={11} color={colors.mutedForeground} />
           <Text numberOfLines={1} style={[styles.metricText, { color: colors.mutedForeground }]}>
-            {formatMovieCount(movie.likeCount)} likes
+            {formatMovieCount(movie.likeCount)}
           </Text>
         </View>
       </View>

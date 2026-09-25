@@ -17,6 +17,7 @@ import Home from "@/pages/home";
 import MovieDetail from "@/pages/movie";
 import Subscribe from "@/pages/subscribe";
 import Profile from "@/pages/profile";
+import MovieCollectionPage from "@/pages/movie-collection";
 
 import AdminLogin from "@/pages/admin/login";
 import AdminDashboard from "@/pages/admin/dashboard";
@@ -262,6 +263,8 @@ function Router() {
       <Route path="/movie/:id" component={MovieDetail} />
       <Route path="/subscribe" component={Subscribe} />
       <Route path="/profile" component={Profile} />
+      <Route path="/translated">{() => <MovieCollectionPage kind="translated" />}</Route>
+      <Route path="/clear-copies">{() => <MovieCollectionPage kind="clear-copies" />}</Route>
       <Route path="/terms">{() => <LegalPage which="terms" />}</Route>
       <Route path="/privacy">{() => <LegalPage which="privacy" />}</Route>
       <Route path="/refund">{() => <LegalPage which="refund" />}</Route>

@@ -66,11 +66,11 @@ export function MovieCard({ movie, index }: { movie: Movie, index: number }) {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-200">
             <span className="inline-flex items-center gap-1.5" aria-label={`${movie.viewCount} views`}>
               <Eye size={14} aria-hidden="true" />
-              {movie.viewCount.toLocaleString()} views
+              {movie.viewCount.toLocaleString()}
             </span>
             <span className="inline-flex items-center gap-1.5" aria-label={`${movie.likeCount} likes`}>
               <Heart size={14} aria-hidden="true" />
-              {movie.likeCount.toLocaleString()} likes
+              {movie.likeCount.toLocaleString()}
             </span>
           </div>
         </div>

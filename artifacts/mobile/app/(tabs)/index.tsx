@@ -237,16 +237,16 @@ function FeaturedHero({ movies }: { movies: Movie[] }) {
                     backgroundColor: colors.primary,
                   }}
                 >
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }} accessible accessibilityLabel={`${formatMovieCount(item.viewCount)} views`}>
                     <Feather name="eye" size={15} color={colors.primaryForeground} />
                     <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_600SemiBold", fontSize: 12 }}>
-                      {formatMovieCount(item.viewCount)} views
+                      {formatMovieCount(item.viewCount)}
                     </Text>
                   </View>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }} accessible accessibilityLabel={`${formatMovieCount(item.likeCount)} likes`}>
                     <Feather name="heart" size={15} color={colors.primaryForeground} />
                     <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_600SemiBold", fontSize: 12 }}>
-                      {formatMovieCount(item.likeCount)} likes
+                      {formatMovieCount(item.likeCount)}
                     </Text>
                   </View>
                 </View>

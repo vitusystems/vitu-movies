@@ -15,13 +15,17 @@ function NativeTabLayout() {
         <Icon sf={{ default: "house", selected: "house.fill" }} />
         <Label>Home</Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="search">
-        <Icon sf="magnifyingglass" />
-        <Label>Search</Label>
-      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="subscribe">
         <Icon sf={{ default: "crown", selected: "crown.fill" }} />
         <Label>Plans</Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="translated">
+        <Icon sf="captions.bubble" />
+        <Label>Translated</Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="clear-copies">
+        <Icon sf="film" />
+        <Label>Clear copies</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="profile">
         <Icon sf={{ default: "person", selected: "person.fill" }} />
@@ -57,7 +61,7 @@ function ClassicTabLayout() {
           ) : (
             <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} />
           ),
-        tabBarLabelStyle: { fontFamily: "Inter_500Medium", fontSize: 11 },
+        tabBarLabelStyle: { fontFamily: "Inter_500Medium", fontSize: 10 },
       }}
     >
       <Tabs.Screen
@@ -68,17 +72,24 @@ function ClassicTabLayout() {
         }}
       />
       <Tabs.Screen
-        name="search"
-        options={{
-          title: "Search",
-          tabBarIcon: ({ color }) => <Feather name="search" size={22} color={color} />,
-        }}
-      />
-      <Tabs.Screen
         name="subscribe"
         options={{
           title: "Plans",
           tabBarIcon: ({ color }) => <Feather name="award" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="translated"
+        options={{
+          title: "Translated",
+          tabBarIcon: ({ color }) => <Feather name="globe" size={20} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="clear-copies"
+        options={{
+          title: "Clear copies",
+          tabBarIcon: ({ color }) => <Feather name="film" size={20} color={color} />,
         }}
       />
       <Tabs.Screen
@@ -88,6 +99,7 @@ function ClassicTabLayout() {
           tabBarIcon: ({ color }) => <Feather name="user" size={22} color={color} />,
         }}
       />
+      <Tabs.Screen name="search" options={{ href: null }} />
     </Tabs>
   );
 }

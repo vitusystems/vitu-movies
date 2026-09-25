@@ -623,6 +623,7 @@ export type ReceiveMarzPayWebhookBody = { [key: string]: unknown };
 export type ListMoviesParams = {
   genre?: string;
   isFree?: boolean;
+  isClearCopy?: boolean;
   search?: string;
   limit?: number;
   offset?: number;
