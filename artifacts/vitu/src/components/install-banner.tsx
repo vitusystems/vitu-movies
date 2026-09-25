@@ -240,12 +240,7 @@ export function PushNotificationPrompt() {
 
 export function useInstallApp() {
   const [prompt, setPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [installationAvailable, setInstallationAvailable] = useState(false);
-  const [isIos, setIsIos] = useState(false);
-  const [isAndroid, setIsAndroid] = useState(false);
-  const [isMobile, setIsMobile] = useState(false);
   const [isInstalled, setIsInstalled] = useState(false);
-  const [iosInstructionsOpen, setIosInstructionsOpen] = useState(false);
 
   useEffect(() => {
     const checkInstalled = () => {
@@ -258,21 +253,9 @@ export function useInstallApp() {
     };
     checkInstalled();
 
-    const ua = navigator.userAgent;
-    const ios = /iphone|ipad|ipod/i.test(ua) && !(window as any).MSStream;
-    const android = /android/i.test(ua);
-    const isMobileUserAgent = ios || android || /mobi|tablet/i.test(ua);
-    const viewportQuery = window.matchMedia("(max-width: 767px)");
-    const updateMobile = () => setIsMobile(isMobileUserAgent || viewportQuery.matches);
-    updateMobile();
-    viewportQuery.addEventListener?.("change", updateMobile);
-    if (ios) setIsIos(true);
-    if (android) setIsAndroid(true);
-
     const handler = (e: Event) => {
       e.preventDefault();
       setPrompt(e as BeforeInstallPromptEvent);
-      setInstallationAvailable(true);
     };
     window.addEventListener("beforeinstallprompt", handler);
 
@@ -292,46 +275,31 @@ export function useInstallApp() {
       window.removeEventListener("beforeinstallprompt", handler);
       window.removeEventListener("appinstalled", installedHandler);
       mq.removeEventListener?.("change", mqHandler);
-      viewportQuery.removeEventListener?.("change", updateMobile);
       window.removeEventListener("pageshow", checkInstalled);
       document.removeEventListener("visibilitychange", checkInstalled);
     };
   }, []);
 
   const promptInstall = async () => {
-    if (prompt) {
-      try {
-        await prompt.prompt();
-        const { outcome } = await prompt.userChoice;
-        if (outcome === "accepted") setIsInstalled(true);
-      } catch {
-        setIosInstructionsOpen(true);
-      }
+    if (!prompt) return;
+    try {
+      await prompt.prompt();
+      const { outcome } = await prompt.userChoice;
+      if (outcome === "accepted") setIsInstalled(true);
+    } catch (error) {
+      console.warn("The browser could not open its install prompt:", error);
+    } finally {
       setPrompt(null);
-      return;
     }
-    // Fallback: show platform-specific instructions modal
-    setIosInstructionsOpen(true);
   };
 
-  // Show the install button if not already installed AND either:
-  //  - we have a native install prompt (modern Chrome/Edge desktop & Android), OR
-  //  - the user is on a mobile device (so we can show manual instructions for iOS / older Android)
-  const canInstall = !isInstalled && (prompt !== null || installationAvailable || isMobile);
-
-  return { canInstall, isInstalled, isIos, isAndroid, isMobile, promptInstall, iosInstructionsOpen, setIosInstructionsOpen };
+  // Only show Install when the browser can open its native install prompt.
+  const canInstall = !isInstalled && prompt !== null;
+  return { canInstall, isInstalled, promptInstall };
 }
 
 export function InstallBanner() {
-  const {
-    canInstall,
-    isInstalled,
-    isIos,
-    isAndroid,
-    promptInstall,
-    iosInstructionsOpen,
-    setIosInstructionsOpen,
-  } = useInstallApp();
+  const { canInstall, isInstalled, promptInstall } = useInstallApp();
 
   if (!canInstall || isInstalled) return null;
 
@@ -364,55 +332,6 @@ export function InstallBanner() {
           </Button>
         </div>
       </div>
-
-      {iosInstructionsOpen && (
-        <div
-          className="fixed inset-0 z-[100] flex items-end justify-center bg-black/70 p-4 backdrop-blur-sm sm:items-center"
-          onClick={() => setIosInstructionsOpen(false)}
-        >
-          <div
-            className="w-full max-w-sm rounded-2xl border border-primary/30 bg-card p-6 shadow-[0_0_40px_rgba(74,222,128,0.2)]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mb-4 flex items-start justify-between">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-primary/30 bg-primary/20">
-                  <span className="text-lg font-black text-primary">V</span>
-                </div>
-                <div>
-                  <h3 className="font-semibold">Install Vitu Movies</h3>
-                  <p className="text-xs text-muted-foreground">
-                    {isIos ? "iPhone / iPad" : isAndroid ? "Android" : "Your browser"}
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIosInstructionsOpen(false)}
-                className="text-muted-foreground hover:text-foreground"
-                aria-label="Close install instructions"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            {isIos ? (
-              <ol className="list-inside list-decimal space-y-3 text-sm text-muted-foreground">
-                <li>Tap the <strong className="text-foreground">Share</strong> button at the bottom of Safari.</li>
-                <li>Scroll down and tap <strong className="text-foreground">“Add to Home Screen”</strong>.</li>
-                <li>Tap <strong className="text-foreground">Add</strong> in the top right.</li>
-              </ol>
-            ) : (
-              <ol className="list-inside list-decimal space-y-3 text-sm text-muted-foreground">
-                <li>Open your browser menu.</li>
-                <li>Choose <strong className="text-foreground">“Install app”</strong> or <strong className="text-foreground">“Add to Home screen”</strong>.</li>
-                <li>Confirm the installation.</li>
-              </ol>
-            )}
-            <Button onClick={() => setIosInstructionsOpen(false)} className="mt-5 w-full">
-              Got it
-            </Button>
-          </div>
-        </div>
-      )}
     </>
   );
 }
