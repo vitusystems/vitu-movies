@@ -13,7 +13,7 @@ interface RelatedMovieResponse {
   likeCount: number;
 }
 
-test("related movies match genre, cast, and VJ, rank matches, and include like totals", async (t) => {
+test("related movies rank matches, break ties by title, cap at eight, and include like totals", async (t) => {
   const token = randomUUID().replaceAll("-", "");
   const genre = `related-genre-${token}`;
   const actorOne = `related-actor-one-${token}`;
@@ -83,6 +83,42 @@ test("related movies match genre, cast, and VJ, rank matches, and include like t
       vj: `unrelated-vj-${token}`,
       viewCount: 50,
       likeCount: 5,
+    },
+    {
+      key: "genre-tie-alpha",
+      title: `Related ${token} tie alpha`,
+      genre,
+      actors: `unrelated-actor-${token}`,
+      vj: `unrelated-vj-${token}`,
+      viewCount: 200,
+      likeCount: 0,
+    },
+    {
+      key: "genre-tie-bravo",
+      title: `Related ${token} tie bravo`,
+      genre,
+      actors: `unrelated-actor-${token}`,
+      vj: `unrelated-vj-${token}`,
+      viewCount: 200,
+      likeCount: 0,
+    },
+    {
+      key: "genre-tie-charlie",
+      title: `Related ${token} tie charlie`,
+      genre,
+      actors: `unrelated-actor-${token}`,
+      vj: `unrelated-vj-${token}`,
+      viewCount: 200,
+      likeCount: 0,
+    },
+    {
+      key: "genre-tie-delta",
+      title: `Related ${token} tie delta`,
+      genre,
+      actors: `unrelated-actor-${token}`,
+      vj: `unrelated-vj-${token}`,
+      viewCount: 200,
+      likeCount: 0,
     },
     {
       key: "vj-only",
@@ -163,15 +199,16 @@ test("related movies match genre, cast, and VJ, rank matches, and include like t
       "genre-cast",
       "cast-vj",
       "genre-high-views",
-      "genre-low-views",
-      "vj-only",
-      "cast-only",
+      "genre-tie-alpha",
+      "genre-tie-bravo",
+      "genre-tie-charlie",
     ].map((key) => fixtures.find((movie) => movie.key === key)!);
 
+    assert.equal(body.length, 8, "the endpoint should return at most eight recommendations");
     assert.deepEqual(
       body.map((movie) => movie.title),
       expectedOrder.map((movie) => movie.title),
-      "recommendations should rank by match score, then views",
+      "recommendations should rank by match score, views, then title and keep the highest-ranked eight",
     );
     assert.ok(body.every((movie) => movie.id !== selectedId), "the selected movie must be excluded");
     assert.ok(
