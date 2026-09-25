@@ -48,6 +48,10 @@ interface MarzPayCollectionResponse {
       reference?: string;
       status?: string;
     };
+    collection?: {
+      provider?: string;
+      mode?: string;
+    };
     redirect_url?: string;
   };
 }
@@ -505,6 +509,23 @@ router.post("/marzpay/checkout", async (req, res) => {
     );
     sendPaymentPush(payment, "Payment failed", reason);
     return res.status(502).json({ error: reason });
+  }
+
+  const collectionMode = result.data?.collection?.mode?.trim().toLowerCase() ?? null;
+  logger.info({
+    paymentId: payment.id,
+    provider: result.data?.collection?.provider?.trim().toLowerCase() ?? null,
+    collectionMode,
+    transactionStatus: result.data?.transaction?.status?.trim().toLowerCase() ?? null,
+  }, "MarzPay collection accepted");
+  if (collectionMode === "sandbox") {
+    const reason = "MarzPay accepted this request in sandbox mode, so no live mobile-money prompt was sent. Please try again after live collections are enabled.";
+    await db
+      .update(paymentRequestsTable)
+      .set({ status: "failed", statusReason: reason, updatedAt: new Date() })
+      .where(eq(paymentRequestsTable.id, payment.id));
+    sendPaymentPush(payment, "Payment could not start", reason);
+    return res.status(503).json({ error: reason });
   }
 
   const expiresAt = new Date(Date.now() + PAYMENT_CONFIRMATION_TIMEOUT_MS);
