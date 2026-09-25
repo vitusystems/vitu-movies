@@ -328,86 +328,24 @@ router.post("/marzpay/webhook", async (req, res) => {
   }
 
   try {
-    const result = await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${transactionRef}))`);
-
-      const matches = await tx
-        .select()
-        .from(paymentRequestsTable)
-        .where(eq(paymentRequestsTable.transactionRef, transactionRef))
-        .limit(2);
-      if (matches.length !== 1) return { outcome: "unmatched" as const };
-
-      const payment = matches[0];
-      if (payment.status === "paid" || payment.status === "approved") {
-        return { outcome: "already_approved" as const };
-      }
-      if (payment.status !== "pending") return { outcome: "not_pending" as const };
-
-      const [plan] = await tx
-        .select()
-        .from(subscriptionPlansTable)
-        .where(eq(subscriptionPlansTable.id, payment.planId))
-        .limit(1);
-      if (!plan || paidAmount !== payment.priceUgx || paidAmount !== plan.priceUgx) {
-        return { outcome: "amount_mismatch" as const };
-      }
-
-      const duration = normalizePlanDuration(plan.duration);
-      const durationDays = getPlanDurationDays(plan.duration);
-      if (!duration || durationDays === undefined) return { outcome: "invalid_plan" as const };
-
-      const [user] = await tx
-        .select()
-        .from(usersTable)
-        .where(eq(usersTable.clerkUserId, payment.clerkUserId))
-        .limit(1);
-      if (!user) return { outcome: "missing_user" as const };
-
-      let expiresAt: Date | null = null;
-      if (duration !== "lifetime") {
-        const base = user.subscriptionExpiresAt && user.subscriptionExpiresAt > new Date()
-          ? user.subscriptionExpiresAt.getTime()
-          : Date.now();
-        expiresAt = new Date(base + durationDays * 24 * 60 * 60 * 1000);
-      }
-
-      await tx
-        .update(paymentRequestsTable)
-        .set({ status: "paid", updatedAt: new Date() })
-        .where(and(
-          eq(paymentRequestsTable.id, payment.id),
-          eq(paymentRequestsTable.status, "pending"),
-        ));
-      await tx
-        .update(usersTable)
-        .set({
-          isSubscribed: true,
-          subscriptionPlan: duration,
-          subscriptionExpiresAt: expiresAt,
-        })
-        .where(eq(usersTable.id, user.id));
-
-      return { outcome: "approved" as const, payment };
-    });
+    const result = await activateConfirmedPayment(transactionRef, paidAmount);
 
     if (result.outcome === "unmatched") {
       logger.warn({ transactionRef }, "MarzPay webhook did not match exactly one payment request");
       return res.status(202).json({ success: true, pendingMatch: true });
     }
     if (result.outcome === "amount_mismatch") {
-      logger.warn({ transactionRef, paidAmount }, "MarzPay webhook amount did not match the requested plan");
+      logger.warn(
+        { transactionRef, paidAmount, requestedAmount: result.payment.priceUgx },
+        "MarzPay webhook amount was below the requested plan price or the stored plan price changed",
+      );
       return res.status(202).json({ success: true, pendingReview: true });
     }
-    if (result.outcome !== "approved") {
+    if (result.outcome !== "activated") {
       return res.json({ success: true, ignored: true });
     }
 
-    await sendSubscriptionApprovedEmail({
-      to: result.payment.userEmail,
-      userName: result.payment.userName,
-      planLabel: result.payment.planLabel,
-    }).catch((err) => logger.error({ err, transactionRef }, "Failed to send webhook approval email"));
+    await sendPaymentConfirmation(result.payment, transactionRef);
 
     return res.json({ success: true });
   } catch (err) {
@@ -419,6 +357,18 @@ router.post("/marzpay/webhook", async (req, res) => {
 router.get("/mine", async (req, res) => {
   const auth = getAuth(req);
   if (!auth?.userId) return res.status(401).json({ error: "Unauthorized" });
+
+  const pendingPayments = await db
+    .select()
+    .from(paymentRequestsTable)
+    .where(and(
+      eq(paymentRequestsTable.clerkUserId, auth.userId),
+      eq(paymentRequestsTable.status, "pending"),
+    ))
+    .orderBy(desc(paymentRequestsTable.createdAt))
+    .limit(10);
+  await Promise.all(pendingPayments.map(recheckPendingPayment));
+
   const payments = await db
     .select()
     .from(paymentRequestsTable)
