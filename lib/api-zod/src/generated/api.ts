@@ -20,6 +20,8 @@ export const ListAdminPaymentsResponseItem = zod
     transactionRef: zod.string(),
     paymentMethod: zod.string(),
     status: zod.string(),
+    statusReason: zod.string().nullable(),
+    expiresAt: zod.coerce.date().nullable(),
     createdAt: zod.coerce.date(),
   })
   .and(
@@ -36,6 +38,15 @@ export const ListAdminPaymentsResponse = zod.array(
 /**
  * @summary List the signed-in user's payment history
  */
+export const ListMyPaymentsQueryParams = zod.object({
+  refresh: zod.coerce
+    .boolean()
+    .optional()
+    .describe(
+      "Force a MarzPay status check for recent locally expired requests",
+    ),
+});
+
 export const ListMyPaymentsResponseItem = zod.object({
   id: zod.number(),
   userName: zod.string(),
@@ -45,6 +56,8 @@ export const ListMyPaymentsResponseItem = zod.object({
   transactionRef: zod.string(),
   paymentMethod: zod.string(),
   status: zod.string(),
+  statusReason: zod.string().nullable(),
+  expiresAt: zod.coerce.date().nullable(),
   createdAt: zod.coerce.date(),
 });
 export const ListMyPaymentsResponse = zod.array(ListMyPaymentsResponseItem);

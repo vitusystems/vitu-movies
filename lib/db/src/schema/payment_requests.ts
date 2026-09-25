@@ -13,6 +13,8 @@ export const paymentRequestsTable = pgTable("payment_requests", {
   transactionRef: text("transaction_ref").notNull(),
   paymentMethod: text("payment_method").notNull().default("MTN MoMo"),
   status: text("status").notNull().default("pending"),
+  statusReason: text("status_reason"),
+  expiresAt: timestamp("expires_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

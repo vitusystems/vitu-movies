@@ -7,6 +7,8 @@ export interface PaymentReceiptData {
   transactionRef: string;
   paymentMethod: string;
   status: string;
+  statusReason?: string | null;
+  expiresAt?: string | null;
   createdAt: string;
   subscriptionExpiresAt?: string | null;
   subscriptionPlan?: string | null;

@@ -19,6 +19,10 @@ export interface PaymentHistoryItem {
   transactionRef: string;
   paymentMethod: string;
   status: string;
+  /** @nullable */
+  statusReason: string | null;
+  /** @nullable */
+  expiresAt: string | null;
   createdAt: string;
 }
 
@@ -540,6 +544,13 @@ export interface AnnouncementBody {
   endAt?: string;
 }
 
+export type ListMyPaymentsParams = {
+  /**
+   * Force a MarzPay status check for recent locally expired requests
+   */
+  refresh?: boolean;
+};
+
 export type GetPaymentAnalyticsParams = {
   range?: GetPaymentAnalyticsRange;
 };
@@ -558,6 +569,8 @@ export type CreateMarzPayCheckout201 = {
   success: boolean;
   reference: string;
   status: string;
+  statusReason: string;
+  expiresAt: string;
   /** @nullable */
   redirectUrl?: string | null;
   message: string;

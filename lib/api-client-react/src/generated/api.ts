@@ -43,6 +43,7 @@ import type {
   IncrementMovieView200,
   ListMovies200,
   ListMoviesParams,
+  ListMyPaymentsParams,
   MarzPayCheckoutInput,
   Movie,
   MovieDownloads,
@@ -161,41 +162,57 @@ export function useListAdminPayments<
 /**
  * @summary List the signed-in user's payment history
  */
-export const getListMyPaymentsUrl = () => {
-  return `/api/payments/mine`;
+export const getListMyPaymentsUrl = (params?: ListMyPaymentsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/payments/mine?${stringifiedParams}`
+    : `/api/payments/mine`;
 };
 
 export const listMyPayments = async (
+  params?: ListMyPaymentsParams,
   options?: RequestInit,
 ): Promise<PaymentHistoryItem[]> => {
-  return customFetch<PaymentHistoryItem[]>(getListMyPaymentsUrl(), {
+  return customFetch<PaymentHistoryItem[]>(getListMyPaymentsUrl(params), {
     ...options,
     method: "GET",
   });
 };
 
-export const getListMyPaymentsQueryKey = () => {
-  return [`/api/payments/mine`] as const;
+export const getListMyPaymentsQueryKey = (params?: ListMyPaymentsParams) => {
+  return [`/api/payments/mine`, ...(params ? [params] : [])] as const;
 };
 
 export const getListMyPaymentsQueryOptions = <
   TData = Awaited<ReturnType<typeof listMyPayments>>,
   TError = ErrorType<void>,
->(options?: {
-  query?: UseQueryOptions<
-    Awaited<ReturnType<typeof listMyPayments>>,
-    TError,
-    TData
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}) => {
+>(
+  params?: ListMyPaymentsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listMyPayments>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getListMyPaymentsQueryKey();
+  const queryKey = queryOptions?.queryKey ?? getListMyPaymentsQueryKey(params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof listMyPayments>>> = ({
     signal,
-  }) => listMyPayments({ signal, ...requestOptions });
+  }) => listMyPayments(params, { signal, ...requestOptions });
 
   return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
     Awaited<ReturnType<typeof listMyPayments>>,
@@ -216,15 +233,18 @@ export type ListMyPaymentsQueryError = ErrorType<void>;
 export function useListMyPayments<
   TData = Awaited<ReturnType<typeof listMyPayments>>,
   TError = ErrorType<void>,
->(options?: {
-  query?: UseQueryOptions<
-    Awaited<ReturnType<typeof listMyPayments>>,
-    TError,
-    TData
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
-  const queryOptions = getListMyPaymentsQueryOptions(options);
+>(
+  params?: ListMyPaymentsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listMyPayments>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListMyPaymentsQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

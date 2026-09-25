@@ -3,23 +3,34 @@ import { getAuth } from "@clerk/express";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { db } from "@workspace/db";
 import { paymentRequestsTable, usersTable, subscriptionPlansTable } from "@workspace/db";
-import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { sendSubscriptionApprovedEmail } from "../lib/email";
 import { logger } from "../lib/logger";
 import { requireAdmin } from "../lib/admin-auth";
 import { getPlanDurationDays, normalizePlanDuration } from "../lib/subscription-entitlements";
+import { sendPushToUser } from "../lib/push-helpers";
 
 const router = Router();
 const MARZPAY_SIGNATURE_MAX_AGE_SECONDS = 5 * 60;
 const PROVIDER_RECHECK_COOLDOWN_MS = 60_000;
+const PAYMENT_CONFIRMATION_TIMEOUT_MS = 2 * 60_000;
+const PAYMENT_EXPIRY_SCAN_INTERVAL_MS = 5_000;
+const PAYMENT_TIMEOUT_REASON = "Vitu stopped waiting after 2 minutes without MarzPay confirmation. The mobile-money prompt may still complete, so check this status before starting another payment.";
+const PAYMENT_WAITING_REASON = "Waiting for MarzPay confirmation. Approve the mobile-money prompt on your phone.";
 const providerRecheckAt = new Map<string, number>();
 
 interface MarzPayWebhookBody {
   event_type?: string;
+  message?: string;
+  error?: string;
   transaction?: {
     uuid?: string;
     reference?: string;
     status?: string;
+    reason?: string;
+    failure_reason?: string;
+    error_message?: string;
+    message?: string;
     amount?: {
       raw?: number | string;
       currency?: string;
@@ -56,7 +67,11 @@ async function activateConfirmedPayment(transactionRef: string, paidAmountUgx: n
     if (payment.status === "paid" || payment.status === "approved") {
       return { outcome: "already_paid" as const };
     }
-    if (payment.status !== "pending") return { outcome: "not_pending" as const };
+    // A delayed, signed MarzPay success must still grant access if Vitu's
+    // two-minute local timeout already expired the request.
+    if (payment.status !== "pending" && payment.status !== "expired") {
+      return { outcome: "not_pending" as const };
+    }
 
     const [plan] = await tx
       .select()
@@ -86,13 +101,15 @@ async function activateConfirmedPayment(transactionRef: string, paidAmountUgx: n
       expiresAt = new Date(base + durationDays * 24 * 60 * 60 * 1000);
     }
 
-    await tx
+    const [updatedPayment] = await tx
       .update(paymentRequestsTable)
-      .set({ status: "paid", updatedAt: new Date() })
+      .set({ status: "paid", statusReason: null, updatedAt: new Date() })
       .where(and(
         eq(paymentRequestsTable.id, payment.id),
-        eq(paymentRequestsTable.status, "pending"),
-      ));
+        inArray(paymentRequestsTable.status, ["pending", "expired"]),
+      ))
+      .returning({ id: paymentRequestsTable.id });
+    if (!updatedPayment) return { outcome: "not_pending" as const };
     await tx
       .update(usersTable)
       .set({
@@ -106,22 +123,125 @@ async function activateConfirmedPayment(transactionRef: string, paidAmountUgx: n
   });
 }
 
-async function sendPaymentConfirmation(payment: {
-  userEmail: string;
-  userName: string;
-  planLabel: string;
-}, transactionRef: string) {
-  await sendSubscriptionApprovedEmail({
-    to: payment.userEmail,
-    userName: payment.userName,
-    planLabel: payment.planLabel,
-  }).catch((err) => logger.error({ err, transactionRef }, "Failed to send webhook approval email"));
+function cleanReason(value: unknown, fallback: string): string {
+  if (typeof value !== "string") return fallback;
+  const cleaned = value.replace(/\s+/g, " ").trim();
+  return cleaned ? cleaned.slice(0, 500) : fallback;
 }
 
-async function recheckPendingPayment(payment: typeof paymentRequestsTable.$inferSelect): Promise<void> {
+function providerFailureReason(body: MarzPayWebhookBody, fallback: string): string {
+  return cleanReason(
+    body.transaction?.failure_reason
+      ?? body.transaction?.error_message
+      ?? body.transaction?.reason
+      ?? body.transaction?.message
+      ?? body.message
+      ?? body.error,
+    fallback,
+  );
+}
+
+function sendPaymentPush(
+  payment: Pick<typeof paymentRequestsTable.$inferSelect, "id" | "clerkUserId" | "planLabel">,
+  title: string,
+  reason: string,
+) {
+  void sendPushToUser(payment.clerkUserId, {
+    title,
+    body: `${payment.planLabel}: ${reason}`,
+    url: "/profile",
+    tag: `payment-${payment.id}`,
+    data: { kind: "payment-status", paymentId: payment.id },
+  }).catch((err) => logger.warn({ err, paymentId: payment.id }, "Failed to send payment status push"));
+}
+
+async function updatePendingPaymentStatus(
+  transactionRef: string,
+  status: "failed" | "cancelled" | "expired",
+  reason: string,
+) {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${transactionRef}))`);
+    const matches = await tx
+      .select()
+      .from(paymentRequestsTable)
+      .where(eq(paymentRequestsTable.transactionRef, transactionRef))
+      .limit(2);
+    const allowedCurrentStatuses = status === "expired" ? ["pending"] : ["pending", "expired"];
+    if (matches.length !== 1 || !allowedCurrentStatuses.includes(matches[0].status)) return null;
+
+    const [updated] = await tx
+      .update(paymentRequestsTable)
+      .set({ status, statusReason: reason, updatedAt: new Date() })
+      .where(and(
+        eq(paymentRequestsTable.id, matches[0].id),
+        inArray(paymentRequestsTable.status, allowedCurrentStatuses),
+      ))
+      .returning();
+    return updated ?? null;
+  });
+}
+
+async function updatePendingPaymentReason(transactionRef: string, reason: string) {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${transactionRef}))`);
+    const matches = await tx
+      .select()
+      .from(paymentRequestsTable)
+      .where(eq(paymentRequestsTable.transactionRef, transactionRef))
+      .limit(2);
+    if (matches.length !== 1 || !["pending", "expired"].includes(matches[0].status)) return null;
+
+    const [updated] = await tx
+      .update(paymentRequestsTable)
+      .set({ statusReason: reason, updatedAt: new Date() })
+      .where(and(
+        eq(paymentRequestsTable.id, matches[0].id),
+        inArray(paymentRequestsTable.status, ["pending", "expired"]),
+      ))
+      .returning();
+    return updated ?? null;
+  });
+}
+
+function paymentDeadline(payment: typeof paymentRequestsTable.$inferSelect): Date {
+  return payment.expiresAt ?? new Date(payment.createdAt.getTime() + PAYMENT_CONFIRMATION_TIMEOUT_MS);
+}
+
+function isPaymentPastDeadline(payment: typeof paymentRequestsTable.$inferSelect, now = new Date()): boolean {
+  return paymentDeadline(payment).getTime() <= now.getTime();
+}
+
+async function sendPaymentConfirmation(payment: {
+  id: number;
+  clerkUserId: string;
+  planLabel: string;
+  userEmail: string;
+  userName: string;
+}, transactionRef: string) {
+  await Promise.all([
+    sendSubscriptionApprovedEmail({
+      to: payment.userEmail,
+      userName: payment.userName,
+      planLabel: payment.planLabel,
+    }).catch((err) => logger.error({ err, transactionRef }, "Failed to send webhook approval email")),
+    sendPushToUser(payment.clerkUserId, {
+      title: "Payment confirmed",
+      body: `${payment.planLabel}: MarzPay confirmed your payment. Your subscription is active.`,
+      url: "/profile",
+      tag: `payment-${payment.id}`,
+      data: { kind: "payment-status", paymentId: payment.id },
+    }).catch((err) => logger.warn({ err, transactionRef }, "Failed to send payment confirmation push")),
+  ]);
+}
+
+async function recheckPendingPayment(
+  payment: typeof paymentRequestsTable.$inferSelect,
+  force = false,
+): Promise<"activated" | "failed" | "cancelled" | "pending" | "unavailable"> {
   const now = Date.now();
   const lastCheck = providerRecheckAt.get(payment.transactionRef);
-  if (lastCheck && now - lastCheck < PROVIDER_RECHECK_COOLDOWN_MS) return;
+  if (!force && lastCheck && now - lastCheck < PROVIDER_RECHECK_COOLDOWN_MS) return "pending";
   providerRecheckAt.set(payment.transactionRef, now);
   if (providerRecheckAt.size > 2_000) {
     for (const [reference, checkedAt] of providerRecheckAt) {
@@ -131,7 +251,7 @@ async function recheckPendingPayment(payment: typeof paymentRequestsTable.$infer
 
   const apiKey = process.env.MARZPAY_API_KEY;
   const apiSecret = process.env.MARZPAY_API_SECRET;
-  if (!apiKey || !apiSecret) return;
+  if (!apiKey || !apiSecret) return "unavailable";
 
   try {
     const identifier = encodeURIComponent(payment.transactionRef);
@@ -142,27 +262,111 @@ async function recheckPendingPayment(payment: typeof paymentRequestsTable.$infer
       },
       signal: AbortSignal.timeout(8_000),
     });
-    if (!response.ok) return;
+    if (!response.ok) return "unavailable";
     const details = await response.json().catch(() => null) as MarzPayWebhookBody | null;
     const transaction = details?.transaction;
+    if (!transaction || transaction.reference !== payment.transactionRef) return "unavailable";
+    const status = transaction.status?.toLowerCase();
+    if (details?.event_type === "collection.failed" || status === "failed") {
+      const updated = await updatePendingPaymentStatus(
+        payment.transactionRef,
+        "failed",
+        providerFailureReason(details, "MarzPay reported that the payment failed. Check your mobile-money balance and try again."),
+      );
+      if (updated) sendPaymentPush(updated, "Payment failed", updated.statusReason ?? "Please try the payment again.");
+      return updated ? "failed" : "pending";
+    }
+    if (details?.event_type === "collection.cancelled" || status === "cancelled") {
+      const updated = await updatePendingPaymentStatus(
+        payment.transactionRef,
+        "cancelled",
+        providerFailureReason(details, "MarzPay cancelled the payment request."),
+      );
+      if (updated) sendPaymentPush(updated, "Payment cancelled", updated.statusReason ?? "Start a new payment when you are ready.");
+      return updated ? "cancelled" : "pending";
+    }
+
     const paidAmount = Number(transaction?.amount?.raw);
     if (
-      details?.event_type !== "collection.completed"
-      || transaction?.status !== "completed"
-      || transaction.reference !== payment.transactionRef
+      !["collection.completed", "collection.successful"].includes(details?.event_type ?? "")
+      || !["completed", "successful"].includes(status ?? "")
       || transaction.amount?.currency?.toUpperCase() !== "UGX"
       || !Number.isSafeInteger(paidAmount)
       || paidAmount < payment.priceUgx
-    ) return;
+    ) return "pending";
 
     const result = await activateConfirmedPayment(payment.transactionRef, paidAmount);
     if (result.outcome === "activated") {
       await sendPaymentConfirmation(result.payment, payment.transactionRef);
       logger.info({ transactionRef: payment.transactionRef }, "Activated subscription after MarzPay status recheck");
+      return "activated";
     }
+    return "pending";
   } catch (err) {
     logger.warn({ err, transactionRef: payment.transactionRef }, "Could not recheck pending MarzPay payment");
+    return "unavailable";
   }
+}
+
+export async function expirePaymentIfOverdue(
+  payment: typeof paymentRequestsTable.$inferSelect,
+): Promise<boolean> {
+  if (payment.status !== "pending" || !isPaymentPastDeadline(payment)) return false;
+  const providerState = await recheckPendingPayment(payment, true);
+  if (providerState !== "pending" && providerState !== "unavailable") return false;
+  const updated = await updatePendingPaymentStatus(
+    payment.transactionRef,
+    "expired",
+    PAYMENT_TIMEOUT_REASON,
+  );
+  if (updated) {
+    sendPaymentPush(updated, "Payment request expired", PAYMENT_TIMEOUT_REASON);
+  }
+  return Boolean(updated);
+}
+
+let expiryScanRunning = false;
+
+export async function expireOverduePaymentRequests(): Promise<void> {
+  if (expiryScanRunning) return;
+  expiryScanRunning = true;
+  try {
+    const now = new Date();
+    const createdBefore = new Date(now.getTime() - PAYMENT_CONFIRMATION_TIMEOUT_MS);
+    const overdue = await db
+      .select()
+      .from(paymentRequestsTable)
+      .where(and(
+        eq(paymentRequestsTable.status, "pending"),
+        or(
+          lte(paymentRequestsTable.expiresAt, now),
+          and(isNull(paymentRequestsTable.expiresAt), lte(paymentRequestsTable.createdAt, createdBefore)),
+        ),
+      ))
+      .orderBy(paymentRequestsTable.createdAt)
+      .limit(25);
+
+    for (const payment of overdue) {
+      await expirePaymentIfOverdue(payment);
+    }
+  } finally {
+    expiryScanRunning = false;
+  }
+}
+
+let expirySchedulerStarted = false;
+
+export function startPaymentExpiryScheduler(): void {
+  if (expirySchedulerStarted) return;
+  expirySchedulerStarted = true;
+  const scan = () => {
+    void expireOverduePaymentRequests().catch((err) => {
+      logger.error({ err }, "Failed to expire overdue payment requests");
+    });
+  };
+  scan();
+  const interval = setInterval(scan, PAYMENT_EXPIRY_SCAN_INTERVAL_MS);
+  interval.unref();
 }
 
 function normalizeUgandaPhone(phone: string | null): string | null {
@@ -265,9 +469,11 @@ router.post("/marzpay/checkout", async (req, res) => {
     { vituPlanId: String(plan.id) },
   ]));
 
+  let response: Response;
+  let result: MarzPayCollectionResponse | null;
   try {
     const authorization = Buffer.from(`${apiKey}:${apiSecret}`).toString("base64");
-    const response = await fetch("https://wallet.wearemarz.com/api/v1/collect-money", {
+    response = await fetch("https://wallet.wearemarz.com/api/v1/collect-money", {
       method: "POST",
       headers: {
         Authorization: `Basic ${authorization}`,
@@ -275,34 +481,61 @@ router.post("/marzpay/checkout", async (req, res) => {
       },
       body: form,
     });
-    const result = await response.json().catch(() => null) as MarzPayCollectionResponse | null;
-    if (!response.ok || (!result?.success && result?.status !== "success")) {
-      await db
-        .update(paymentRequestsTable)
-        .set({ status: "failed", updatedAt: new Date() })
-        .where(eq(paymentRequestsTable.id, payment.id));
-      logger.error(
-        { statusCode: response.status, paymentId: payment.id, message: result?.message },
-        "MarzPay collection request failed",
-      );
-      return res.status(502).json({ error: result?.message ?? "Could not start the payment" });
-    }
-
-    return res.status(201).json({
-      success: true,
-      reference: transactionRef,
-      status: result.data?.transaction?.status ?? "pending",
-      redirectUrl: result.data?.redirect_url ?? null,
-      message: result.message ?? "Approve the mobile-money prompt on your phone.",
-    });
+    result = await response.json().catch(() => null) as MarzPayCollectionResponse | null;
   } catch (err) {
+    const reason = "Could not reach MarzPay to start the payment. Please try again.";
     await db
       .update(paymentRequestsTable)
-      .set({ status: "failed", updatedAt: new Date() })
+      .set({ status: "failed", statusReason: reason, updatedAt: new Date() })
       .where(eq(paymentRequestsTable.id, payment.id));
     logger.error({ err, paymentId: payment.id }, "Failed to reach MarzPay");
-    return res.status(502).json({ error: "Could not reach the payment provider" });
+    sendPaymentPush(payment, "Payment failed", reason);
+    return res.status(502).json({ error: reason });
   }
+
+  if (!response.ok || (!result?.success && result?.status !== "success")) {
+    const reason = cleanReason(result?.message, "MarzPay could not start the payment. Please try again.");
+    await db
+      .update(paymentRequestsTable)
+      .set({ status: "failed", statusReason: reason, updatedAt: new Date() })
+      .where(eq(paymentRequestsTable.id, payment.id));
+    logger.error(
+      { statusCode: response.status, paymentId: payment.id, message: result?.message },
+      "MarzPay collection request failed",
+    );
+    sendPaymentPush(payment, "Payment failed", reason);
+    return res.status(502).json({ error: reason });
+  }
+
+  const expiresAt = new Date(Date.now() + PAYMENT_CONFIRMATION_TIMEOUT_MS);
+  const statusReason = PAYMENT_WAITING_REASON;
+  const [awaitingPayment] = await db
+    .update(paymentRequestsTable)
+    .set({ statusReason, expiresAt, updatedAt: new Date() })
+    .where(and(
+      eq(paymentRequestsTable.id, payment.id),
+      eq(paymentRequestsTable.status, "pending"),
+    ))
+    .returning();
+  if (!awaitingPayment) {
+    logger.error({ paymentId: payment.id }, "Could not save initiated MarzPay collection deadline");
+    return res.status(500).json({
+      error: "Payment was started but its status could not be saved. Check payment history before trying again.",
+    });
+  }
+  const timeoutNotice = "Vitu will mark this request expired after 2 minutes without confirmation. The MarzPay mobile-money prompt may still complete, so check payment history before starting another payment.";
+  const message = `${result.message ?? "Approve the mobile-money prompt on your phone."} ${timeoutNotice}`;
+  sendPaymentPush(awaitingPayment, "Payment awaiting confirmation", `${statusReason} ${timeoutNotice}`);
+
+  return res.status(201).json({
+    success: true,
+    reference: transactionRef,
+    status: result.data?.transaction?.status ?? "pending",
+    statusReason,
+    expiresAt: expiresAt.toISOString(),
+    redirectUrl: result.data?.redirect_url ?? null,
+    message,
+  });
 });
 
 router.post("/marzpay/webhook", async (req, res) => {
@@ -316,13 +549,37 @@ router.post("/marzpay/webhook", async (req, res) => {
   }
 
   const body = req.body as MarzPayWebhookBody;
-  if (body.event_type !== "collection.completed" || body.transaction?.status !== "completed") {
+  const transaction = body.transaction;
+  const transactionRef = transaction?.reference?.trim();
+  const providerStatus = transaction?.status?.toLowerCase();
+  const isFailure = body.event_type === "collection.failed" || providerStatus === "failed";
+  const isCancelled = body.event_type === "collection.cancelled" || providerStatus === "cancelled";
+
+  if (isFailure || isCancelled) {
+    if (!transactionRef) return res.status(400).json({ error: "Invalid final transaction payload" });
+    const status = isCancelled ? "cancelled" : "failed";
+    const fallback = isCancelled
+      ? "MarzPay cancelled the payment request."
+      : "MarzPay reported that the payment failed. Check your mobile-money balance and try again.";
+    const reason = providerFailureReason(body, fallback);
+    try {
+      const updated = await updatePendingPaymentStatus(transactionRef, status, reason);
+      if (updated) {
+        sendPaymentPush(updated, status === "cancelled" ? "Payment cancelled" : "Payment failed", reason);
+      }
+      return res.json({ success: true, ignored: !updated });
+    } catch (err) {
+      logger.error({ err, transactionRef }, "Failed to process MarzPay failure callback");
+      return res.status(500).json({ error: "Failed to process webhook" });
+    }
+  }
+
+  if (body.event_type !== "collection.completed" || providerStatus !== "completed") {
     return res.json({ success: true, ignored: true });
   }
 
-  const transactionRef = body.transaction.reference?.trim();
-  const currency = body.transaction.amount?.currency?.toUpperCase();
-  const paidAmount = Number(body.transaction.amount?.raw);
+  const currency = transaction?.amount?.currency?.toUpperCase();
+  const paidAmount = Number(transaction?.amount?.raw);
   if (!transactionRef || currency !== "UGX" || !Number.isSafeInteger(paidAmount) || paidAmount <= 0) {
     return res.status(400).json({ error: "Invalid completed transaction payload" });
   }
@@ -335,6 +592,9 @@ router.post("/marzpay/webhook", async (req, res) => {
       return res.status(202).json({ success: true, pendingMatch: true });
     }
     if (result.outcome === "amount_mismatch") {
+      const reason = "The amount confirmed by MarzPay does not match the selected plan. Your payment is awaiting review.";
+      const updated = await updatePendingPaymentReason(transactionRef, reason);
+      if (updated) sendPaymentPush(updated, "Payment needs review", reason);
       logger.warn(
         { transactionRef, paidAmount, requestedAmount: result.payment.priceUgx },
         "MarzPay webhook amount was below the requested plan price or the stored plan price changed",
@@ -367,7 +627,23 @@ router.get("/mine", async (req, res) => {
     ))
     .orderBy(desc(paymentRequestsTable.createdAt))
     .limit(10);
-  await Promise.all(pendingPayments.map(recheckPendingPayment));
+  const recentExpiredPayments = await db
+    .select()
+    .from(paymentRequestsTable)
+    .where(and(
+      eq(paymentRequestsTable.clerkUserId, auth.userId),
+      eq(paymentRequestsTable.status, "expired"),
+      gte(paymentRequestsTable.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000)),
+    ))
+    .orderBy(desc(paymentRequestsTable.createdAt))
+    .limit(10);
+  const forceProviderRefresh = req.query.refresh === "true";
+  await Promise.all(pendingPayments.map(async (payment) => {
+    const deadlinePassed = isPaymentPastDeadline(payment);
+    if (deadlinePassed) await expirePaymentIfOverdue(payment);
+    else await recheckPendingPayment(payment, forceProviderRefresh);
+  }));
+  await Promise.all(recentExpiredPayments.map((payment) => recheckPendingPayment(payment, forceProviderRefresh)));
 
   const payments = await db
     .select()
@@ -451,6 +727,8 @@ router.get("/analytics", requireAdmin, async (req, res) => {
   const pending = statusSummary.get("pending") ?? { count: 0, totalUgx: 0 };
   const failed = statusSummary.get("failed") ?? { count: 0, totalUgx: 0 };
   const rejected = statusSummary.get("rejected") ?? { count: 0, totalUgx: 0 };
+  const cancelled = statusSummary.get("cancelled") ?? { count: 0, totalUgx: 0 };
+  const expired = statusSummary.get("expired") ?? { count: 0, totalUgx: 0 };
   const trendByDate = new Map(trendRows.map((row) => [row.bucket, {
     amountUgx: Number(row.totalUgx ?? 0),
     paymentCount: Number(row.count ?? 0),
@@ -476,8 +754,8 @@ router.get("/analytics", requireAdmin, async (req, res) => {
       paidAmountUgx: paid.totalUgx + legacyApproved.totalUgx,
       pendingCount: pending.count,
       pendingAmountUgx: pending.totalUgx,
-      failedCount: failed.count + rejected.count,
-      failedAmountUgx: failed.totalUgx + rejected.totalUgx,
+      failedCount: failed.count + rejected.count + cancelled.count + expired.count,
+      failedAmountUgx: failed.totalUgx + rejected.totalUgx + cancelled.totalUgx + expired.totalUgx,
     },
     trend,
     byPlan: planRows.map((row) => ({

@@ -11,11 +11,13 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
-import { Crown, Camera, Save, Mail, Loader2, Phone, Bell, BellOff, CheckCircle2, Gift, Copy, Share2, Check, Download, ReceiptText } from "lucide-react";
+import { Crown, Camera, Save, Mail, Loader2, Phone, Bell, BellOff, CheckCircle2, Gift, Copy, Share2, Check, Download, ReceiptText, Clock3, RefreshCw, RotateCcw } from "lucide-react";
 import { motion } from "framer-motion";
 import { subscribeToPush, unsubscribeFromPush } from "@/components/install-banner";
 import { DeviceSessionsCard } from "@/components/device-sessions-card";
 import { downloadPaymentReceipt, type PaymentReceiptData } from "@/lib/payment-receipt";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -70,6 +72,29 @@ function formatRemaining(expiresAt: string | null, plan: string | null, now: num
   return `${secs}s remaining`;
 }
 
+function isPaidPayment(status: string): boolean {
+  return status === "paid" || status === "approved";
+}
+
+function isFailedPayment(status: string): boolean {
+  return status === "failed" || status === "rejected" || status === "cancelled" || status === "expired";
+}
+
+function paymentStatusLabel(status: string): string {
+  if (isPaidPayment(status)) return "Paid";
+  if (status === "pending") return "Awaiting confirmation";
+  if (status === "expired") return "Expired";
+  if (status === "cancelled") return "Cancelled by MarzPay";
+  return "Failed";
+}
+
+function formatPaymentCountdown(expiresAt: string | null | undefined, now: number): string | null {
+  if (!expiresAt) return null;
+  const remaining = Math.max(0, new Date(expiresAt).getTime() - now);
+  const totalSeconds = Math.ceil(remaining / 1000);
+  return `${String(Math.floor(totalSeconds / 60)).padStart(2, "0")}:${String(totalSeconds % 60).padStart(2, "0")}`;
+}
+
 function ProfileContent() {
   const { user, isLoaded } = useUser();
   const { getToken } = useAuth();
@@ -81,6 +106,10 @@ function ProfileContent() {
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [serverUser, setServerUser] = useState<ServerUser | null>(null);
   const [payments, setPayments] = useState<PaymentReceiptData[]>([]);
+  const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
+  const [paymentTab, setPaymentTab] = useState("paid");
+  const [paymentRefreshing, setPaymentRefreshing] = useState(false);
+  const [paymentNow, setPaymentNow] = useState(Date.now());
   const [pushPermission, setPushPermission] = useState<NotificationPermission>("default");
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
@@ -95,6 +124,8 @@ function ProfileContent() {
   } | null>(null);
   const [copied, setCopied] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const paymentRefreshRef = useRef<(forceProviderRefresh?: boolean) => Promise<void>>(async () => {});
+  const paymentStatusesRef = useRef<Map<number, string> | null>(null);
 
   // Load profile data from server (single source of truth for first/last/phone)
   useEffect(() => {
@@ -126,29 +157,63 @@ function ProfileContent() {
   }, [isLoaded, user, getToken]);
 
   useEffect(() => {
-    if (!isLoaded || !user) return;
+    if (!isLoaded) return;
+    if (!user) {
+      setPayments([]);
+      paymentStatusesRef.current = null;
+      return;
+    }
     let cancelled = false;
-    const loadPayments = async () => {
+    const loadPayments = async (showRefreshState = false, forceProviderRefresh = false) => {
+      if (showRefreshState) setPaymentRefreshing(true);
       try {
         const token = await getToken();
         if (!token) return;
-        const res = await fetch(`${basePath}/api/payments/mine`, {
+        const res = await fetch(`${basePath}/api/payments/mine${forceProviderRefresh ? "?refresh=true" : ""}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!res.ok) return;
         const rows: PaymentReceiptData[] = await res.json();
-        if (!cancelled) setPayments(rows);
+        if (cancelled) return;
+        const previousStatuses = paymentStatusesRef.current;
+        if (previousStatuses) {
+          for (const payment of rows) {
+            const oldStatus = previousStatuses.get(payment.id);
+            if (oldStatus && oldStatus !== payment.status) {
+              const paid = isPaidPayment(payment.status);
+              toast({
+                title: paid ? "Payment confirmed" : `Payment ${paymentStatusLabel(payment.status).toLowerCase()}`,
+                description: payment.statusReason ?? (paid ? "Your subscription is active." : "Open payment history for details."),
+                variant: paid ? undefined : "destructive",
+              });
+            }
+          }
+        }
+        paymentStatusesRef.current = new Map(rows.map((payment) => [payment.id, payment.status]));
+        setPayments(rows);
       } catch {
         // Keep the profile available if payment history is temporarily offline.
+      } finally {
+        if (showRefreshState && !cancelled) setPaymentRefreshing(false);
       }
     };
+    setPayments([]);
+    paymentStatusesRef.current = null;
+    paymentRefreshRef.current = (forceProviderRefresh = false) => loadPayments(true, forceProviderRefresh);
     void loadPayments();
-    const interval = window.setInterval(() => void loadPayments(), 10_000);
+    const interval = window.setInterval(() => void loadPayments(true), 10_000);
     return () => {
       cancelled = true;
+      paymentRefreshRef.current = async () => {};
       window.clearInterval(interval);
     };
-  }, [isLoaded, user, getToken]);
+  }, [isLoaded, user, getToken, toast]);
+
+  useEffect(() => {
+    if (!paymentDialogOpen) return;
+    const interval = window.setInterval(() => setPaymentNow(Date.now()), 1_000);
+    return () => window.clearInterval(interval);
+  }, [paymentDialogOpen]);
 
   useEffect(() => {
     if (!isLoaded || !user) return;
@@ -217,6 +282,95 @@ function ProfileContent() {
   const referralLink = referral
     ? `${window.location.origin}${import.meta.env.BASE_URL}?ref=${referral.code}`
     : "";
+
+  const paidPayments = payments.filter((payment) => isPaidPayment(payment.status));
+  const awaitingPayments = payments.filter((payment) => payment.status === "pending");
+  const failedPayments = payments.filter((payment) => isFailedPayment(payment.status));
+
+  const renderPaymentRow = (payment: PaymentReceiptData) => {
+    const paid = isPaidPayment(payment.status);
+    const pending = payment.status === "pending";
+    const statusClass = paid
+      ? "bg-primary/15 text-primary border-none"
+      : pending
+        ? "bg-amber-500/15 text-amber-400 border-none"
+        : "bg-destructive/15 text-destructive border-none";
+    const deadline = payment.expiresAt
+      ?? new Date(new Date(payment.createdAt).getTime() + 2 * 60_000).toISOString();
+    const countdown = pending ? formatPaymentCountdown(deadline, paymentNow) : null;
+
+    return (
+      <div key={payment.id} className="rounded-xl border border-border/50 bg-background/35 p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-semibold">{payment.planLabel}</p>
+              <Badge className={statusClass}>{paymentStatusLabel(payment.status)}</Badge>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              UGX {payment.priceUgx.toLocaleString("en-UG")} · {new Date(payment.createdAt).toLocaleString("en-UG", {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}
+            </p>
+            <p className="break-all font-mono text-xs text-muted-foreground">
+              Ref: {payment.transactionRef}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {payment.statusReason ?? (pending
+                ? "Waiting for MarzPay to confirm. Approve the mobile-money prompt on your phone."
+                : paid
+                  ? "Payment confirmed and subscription active."
+                  : "MarzPay could not confirm this payment. You can start a new payment.")}
+            </p>
+            {pending && countdown && (
+              <p className="flex items-center gap-1.5 text-xs font-medium text-amber-300">
+                <Clock3 size={13} />
+                {countdown === "00:00"
+                  ? "Vitu is expiring this request"
+                  : `Vitu expires this request in ${countdown} if unconfirmed`}
+              </p>
+            )}
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {paid ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="gap-2"
+                onClick={() => downloadPaymentReceipt({
+                  ...payment,
+                  subscriptionExpiresAt: serverUser?.subscriptionExpiresAt,
+                  subscriptionPlan: serverUser?.subscriptionPlan,
+                })}
+              >
+                <Download size={14} />
+                Download receipt
+              </Button>
+            ) : pending || payment.status === "expired" ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="gap-2"
+                disabled={paymentRefreshing}
+                onClick={() => void paymentRefreshRef.current(true)}
+              >
+                <RefreshCw size={14} className={paymentRefreshing ? "animate-spin" : ""} />
+                {pending ? "Check status" : "Check with MarzPay"}
+              </Button>
+            ) : (
+              <a href="/subscribe">
+                <Button size="sm" variant="outline" className="gap-2">
+                  <RotateCcw size={14} />
+                  Try again
+                </Button>
+              </a>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   const handleCopyReferral = async () => {
     if (!referralLink) return;
@@ -577,52 +731,58 @@ function ProfileContent() {
                 <ReceiptText size={18} className="text-primary" />
                 Payment history
               </CardTitle>
-              <CardDescription>Your confirmed payments and downloadable receipts</CardDescription>
+              <CardDescription>Paid, awaiting confirmation, and failed transactions</CardDescription>
             </CardHeader>
             <CardContent>
               {payments.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Your payments will appear here after confirmation.</p>
+                <p className="text-sm text-muted-foreground">Your payment attempts will appear here after you start a plan payment.</p>
               ) : (
-                <div className="divide-y divide-border/50">
-                  {payments.map((payment) => {
-                    const confirmed = payment.status === "paid" || payment.status === "approved";
-                    return (
-                      <div key={payment.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                        <div className="min-w-0">
-                          <p className="font-medium text-sm">{payment.planLabel}</p>
-                          <p className="text-xs text-muted-foreground mt-1">
-                            UGX {payment.priceUgx.toLocaleString("en-UG")} · {new Date(payment.createdAt).toLocaleDateString("en-UG")}
-                          </p>
-                          <Badge className={confirmed
-                            ? "mt-2 bg-primary/15 text-primary border-none"
-                            : payment.status === "failed"
-                              ? "mt-2 bg-destructive/15 text-destructive border-none"
-                              : "mt-2 bg-amber-500/15 text-amber-400 border-none"}>
-                            {confirmed ? "Paid" : payment.status === "failed" ? "Failed" : "Awaiting confirmation"}
-                          </Badge>
-                        </div>
-                        {confirmed && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="shrink-0 gap-2"
-                            onClick={() => downloadPaymentReceipt({
-                              ...payment,
-                              subscriptionExpiresAt: serverUser?.subscriptionExpiresAt,
-                              subscriptionPlan: serverUser?.subscriptionPlan,
-                            })}
-                          >
-                            <Download size={14} />
-                            Download PDF
-                          </Button>
-                        )}
-                      </div>
-                    );
-                  })}
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    <Badge variant="outline" className="border-primary/30 text-primary">{paidPayments.length} paid</Badge>
+                    <Badge variant="outline" className="border-amber-500/30 text-amber-400">{awaitingPayments.length} awaiting</Badge>
+                    <Badge variant="outline" className="border-destructive/30 text-destructive">{failedPayments.length} failed</Badge>
+                  </div>
+                  <Button variant="outline" onClick={() => setPaymentDialogOpen(true)}>
+                    View payment history
+                  </Button>
                 </div>
               )}
             </CardContent>
           </Card>
+
+          <Dialog open={paymentDialogOpen} onOpenChange={setPaymentDialogOpen}>
+            <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto bg-card">
+              <DialogHeader>
+                <DialogTitle>Payment history</DialogTitle>
+                <DialogDescription>
+                  Review each payment, see why it is waiting or failed, and take the next step.
+                </DialogDescription>
+              </DialogHeader>
+              <Tabs value={paymentTab} onValueChange={setPaymentTab}>
+                <TabsList className="grid w-full grid-cols-3">
+                  <TabsTrigger value="paid">Paid ({paidPayments.length})</TabsTrigger>
+                  <TabsTrigger value="awaiting">Awaiting ({awaitingPayments.length})</TabsTrigger>
+                  <TabsTrigger value="failed">Failed ({failedPayments.length})</TabsTrigger>
+                </TabsList>
+                <TabsContent value="paid" className="space-y-3">
+                  {paidPayments.length > 0
+                    ? paidPayments.map(renderPaymentRow)
+                    : <p className="py-8 text-center text-sm text-muted-foreground">No paid transactions yet.</p>}
+                </TabsContent>
+                <TabsContent value="awaiting" className="space-y-3">
+                  {awaitingPayments.length > 0
+                    ? awaitingPayments.map(renderPaymentRow)
+                    : <p className="py-8 text-center text-sm text-muted-foreground">No payments are awaiting confirmation.</p>}
+                </TabsContent>
+                <TabsContent value="failed" className="space-y-3">
+                  {failedPayments.length > 0
+                    ? failedPayments.map(renderPaymentRow)
+                    : <p className="py-8 text-center text-sm text-muted-foreground">No failed or cancelled transactions.</p>}
+                </TabsContent>
+              </Tabs>
+            </DialogContent>
+          </Dialog>
 
           {/* Refer & Earn */}
           <Card className="border-primary/20 bg-card relative overflow-hidden">
@@ -697,7 +857,7 @@ function ProfileContent() {
                 <Bell size={18} className="text-primary" />
                 Notifications
               </CardTitle>
-              <CardDescription>Get alerted when new movies are added</CardDescription>
+              <CardDescription>Get payment status updates and alerts when new movies are added</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="flex items-center justify-between gap-3">
@@ -719,10 +879,10 @@ function ProfileContent() {
                     </p>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       {pushSubscribed
-                        ? "You'll receive a vibration + alert when new movies are uploaded."
+                          ? "You'll receive alerts for payment updates and new movie uploads."
                         : pushPermission === "denied"
                           ? "Unblock notifications in your browser settings, then toggle on."
-                          : "Toggle on to be alerted the moment new movies drop."}
+                          : "Toggle on to receive payment updates and new movie alerts."}
                     </p>
                   </div>
                 </div>

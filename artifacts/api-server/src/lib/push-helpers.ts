@@ -6,8 +6,9 @@ import { logger } from "./logger";
 
 const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY;
 const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY;
+const pushConfigured = Boolean(VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY);
 
-if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
+if (pushConfigured && VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
   webpush.setVapidDetails("mailto:bitbyte790@gmail.com", VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
 } else {
   logger.warn("VAPID keys not configured — push notifications disabled");
@@ -27,10 +28,13 @@ export interface PushPayload {
   actions?: Array<{ action: string; title: string; icon?: string }>;
 }
 
-export async function sendPushToAll(payload: PushPayload) {
-  const subscriptions = await db.select().from(pushSubscriptionsTable);
+async function sendPushToSubscriptions(
+  subscriptions: Array<{ endpoint: string; p256dh: string; auth: string }>,
+  payload: PushPayload,
+) {
+  if (!pushConfigured) return { sent: 0, failed: 0, total: 0 };
   if (subscriptions.length === 0) {
-    logger.info("sendPushToAll: no subscribers — skipping");
+    logger.info("Push skipped: no subscribers");
     return { sent: 0, failed: 0, total: 0 };
   }
 
@@ -67,4 +71,17 @@ export async function sendPushToAll(payload: PushPayload) {
 
   logger.info({ sent, failed, total: subscriptions.length, title: payload.title }, "Push broadcast complete");
   return { sent, failed, total: subscriptions.length };
+}
+
+export async function sendPushToAll(payload: PushPayload) {
+  const subscriptions = await db.select().from(pushSubscriptionsTable);
+  return sendPushToSubscriptions(subscriptions, payload);
+}
+
+export async function sendPushToUser(clerkUserId: string, payload: PushPayload) {
+  const subscriptions = await db
+    .select()
+    .from(pushSubscriptionsTable)
+    .where(eq(pushSubscriptionsTable.clerkUserId, clerkUserId));
+  return sendPushToSubscriptions(subscriptions, payload);
 }

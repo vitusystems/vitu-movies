@@ -52,6 +52,13 @@ paths:
       operationId: listMyPayments
       tags: [payments]
       summary: List the signed-in user's payment history
+      parameters:
+        - in: query
+          name: refresh
+          required: false
+          description: Force a MarzPay status check for recent locally expired requests
+          schema:
+            type: boolean
       responses:
         "200":
           description: Payment history for the current account
@@ -105,7 +112,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [success, reference, status, message]
+                required: [success, reference, status, statusReason, expiresAt, message]
                 properties:
                   success:
                     type: boolean
@@ -113,6 +120,11 @@ paths:
                     type: string
                   status:
                     type: string
+                  statusReason:
+                    type: string
+                  expiresAt:
+                    type: string
+                    format: date-time
                   redirectUrl:
                     type: [string, "null"]
                   message:
@@ -1185,10 +1197,15 @@ components:
           type: string
         status:
           type: string
+        statusReason:
+          type: [string, "null"]
+        expiresAt:
+          type: [string, "null"]
+          format: date-time
         createdAt:
           type: string
           format: date-time
-      required: [id, userName, userEmail, planLabel, priceUgx, transactionRef, paymentMethod, status, createdAt]
+      required: [id, userName, userEmail, planLabel, priceUgx, transactionRef, paymentMethod, status, statusReason, expiresAt, createdAt]
 
     AdminPaymentRecord:
       allOf:

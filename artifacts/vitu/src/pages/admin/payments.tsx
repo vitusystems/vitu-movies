@@ -344,7 +344,9 @@ export default function AdminPayments() {
                     <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">No payment records yet.</TableCell></TableRow>
                   ) : payments.map((payment) => {
                     const isPaid = payment.status === "paid" || payment.status === "approved";
-                    const isFailed = payment.status === "failed" || payment.status === "rejected";
+                    const isExpired = payment.status === "expired";
+                    const isCancelled = payment.status === "cancelled";
+                    const isFailed = payment.status === "failed" || payment.status === "rejected" || isCancelled || isExpired;
                     return (
                       <TableRow key={payment.id}>
                         <TableCell>
@@ -368,8 +370,11 @@ export default function AdminPayments() {
                             : isFailed
                               ? "border-none bg-destructive/15 text-destructive"
                               : "border-none bg-amber-500/15 text-amber-400"}>
-                            {isPaid ? "Paid" : isFailed ? "Failed" : "Awaiting confirmation"}
+                            {isPaid ? "Paid" : isExpired ? "Expired" : isCancelled ? "Cancelled by MarzPay" : isFailed ? "Failed" : "Awaiting confirmation"}
                           </Badge>
+                          {payment.statusReason && (
+                            <p className="mt-1 max-w-56 text-xs text-muted-foreground">{payment.statusReason}</p>
+                          )}
                         </TableCell>
                         <TableCell className="text-right">
                           {isPaid ? (
