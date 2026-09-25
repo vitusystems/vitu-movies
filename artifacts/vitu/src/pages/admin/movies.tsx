@@ -55,7 +55,7 @@ export default function AdminMovies() {
     title: "", description: "", imageUrl: "", videoUrl: "",
     genre: "", year: new Date().getFullYear(), rating: "PG",
     duration: "120 min", isFree: false, isFeatured: false,
-    isSeries: false, seasons: [] as Season[],
+    isSeries: false, isClearCopy: false, seasons: [] as Season[],
     actors: "", vj: "",
   };
 
@@ -108,7 +108,10 @@ export default function AdminMovies() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const payload: any = { ...formData };
+      const payload: any = {
+        ...formData,
+        vj: formData.isClearCopy ? null : (formData.vj.trim() || null),
+      };
       if (!formData.isSeries) { payload.seasons = null; }
       await createMutation.mutateAsync({ data: payload });
       setIsCreateOpen(false);
@@ -127,6 +130,7 @@ export default function AdminMovies() {
       genre: movie.genre, year: movie.year, rating: movie.rating,
       duration: movie.duration, isFree: movie.isFree, isFeatured: movie.isFeatured,
       isSeries: movie.isSeries ?? false,
+      isClearCopy: movie.isClearCopy ?? false,
       seasons: movie.seasons ?? [],
       actors: movie.actors ?? "",
       vj: movie.vj ?? "",
@@ -140,7 +144,10 @@ export default function AdminMovies() {
     e.preventDefault();
     if (!editingId) return;
     try {
-      const payload: any = { ...formData };
+      const payload: any = {
+        ...formData,
+        vj: formData.isClearCopy ? null : (formData.vj.trim() || null),
+      };
       if (!formData.isSeries) { payload.seasons = null; }
       await updateMutation.mutateAsync({ id: editingId, data: payload });
       setIsEditOpen(false);
@@ -210,15 +217,38 @@ export default function AdminMovies() {
         </div>
       </div>
 
+      <div className="flex items-start gap-3 rounded-lg border border-border/50 bg-muted/20 p-3">
+        <Checkbox
+          id="isClearCopy"
+          checked={formData.isClearCopy}
+          onCheckedChange={(value) => setFormData((current) => ({ ...current, isClearCopy: value === true }))}
+        />
+        <div className="space-y-1">
+          <Label htmlFor="isClearCopy">Clear copy (not translated, no VJ)</Label>
+          <p className="text-xs text-muted-foreground">
+            Use for the original audio version. Saving this clears the VJ name.
+          </p>
+        </div>
+      </div>
+
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>Actors / Cast</Label>
           <Input value={formData.actors} placeholder="e.g. Kansiime Anne, Salvado..." onChange={e => setFormData({ ...formData, actors: e.target.value })} />
         </div>
-        <div className="space-y-2">
-          <Label>VJ Name</Label>
-          <Input value={formData.vj} placeholder="e.g. VJ Junior, VJ Shiru..." onChange={e => setFormData({ ...formData, vj: e.target.value })} />
-        </div>
+        {formData.isClearCopy ? (
+          <div className="space-y-2">
+            <Label>VJ</Label>
+            <p className="rounded-md border border-border/50 bg-muted/20 px-3 py-2 text-sm text-muted-foreground">
+              Not used for a clear copy
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <Label>VJ Name</Label>
+            <Input value={formData.vj} placeholder="e.g. VJ Junior, VJ Shiru..." onChange={e => setFormData({ ...formData, vj: e.target.value })} />
+          </div>
+        )}
       </div>
 
       <div className="flex items-center gap-6 py-3 border-y border-border/50">
@@ -273,18 +303,12 @@ export default function AdminMovies() {
               {expandedSeason === season.season && (
                 <div className="p-3 space-y-2">
                   {season.episodes.map((ep) => (
-                    <div key={ep.ep} className="grid grid-cols-[40px_1fr_1fr_32px] gap-2 items-center">
+                    <div key={ep.ep} className="grid grid-cols-[40px_1fr_32px] gap-2 items-center">
                       <span className="text-sm text-muted-foreground text-center font-mono">E{ep.ep}</span>
                       <Input
                         placeholder="Episode title"
                         value={ep.title}
                         onChange={(e) => updateEpisode(season.season, ep.ep, "title", e.target.value)}
-                        className="h-8 text-sm"
-                      />
-                      <Input
-                        placeholder="Video URL"
-                        value={ep.url}
-                        onChange={(e) => updateEpisode(season.season, ep.ep, "url", e.target.value)}
                         className="h-8 text-sm"
                       />
                       <button
@@ -295,6 +319,20 @@ export default function AdminMovies() {
                       >
                         <Minus size={14} />
                       </button>
+                      <div className="col-start-2 col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <Input
+                          placeholder={formData.isClearCopy ? "Clear-copy episode video URL" : "Episode video URL"}
+                          value={ep.url}
+                          onChange={(e) => updateEpisode(season.season, ep.ep, "url", e.target.value)}
+                          className="h-8 text-sm"
+                        />
+                        <MediaUploader
+                          kind="video"
+                          authMode="admin"
+                          onUploaded={(url) => updateEpisode(season.season, ep.ep, "url", url)}
+                          label={formData.isClearCopy ? "Upload Clear-Copy Episode" : "Upload Episode Video"}
+                        />
+                      </div>
                     </div>
                   ))}
                   <Button type="button" variant="ghost" size="sm" onClick={() => addEpisode(season.season)} className="gap-1 text-xs mt-1">
@@ -401,6 +439,7 @@ export default function AdminMovies() {
                         )}
                         {movie.isFeatured && <Badge className="bg-primary/20 text-primary border-none">Featured</Badge>}
                         {movie.isSeries && <Badge variant="outline" className="text-purple-400 border-purple-400/30">Series</Badge>}
+                        {movie.isClearCopy && <Badge variant="outline" className="text-emerald-400 border-emerald-400/30">Clear copy · No VJ</Badge>}
                       </div>
                     </TableCell>
                     <TableCell className="text-right">

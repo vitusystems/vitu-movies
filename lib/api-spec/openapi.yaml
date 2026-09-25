@@ -1274,6 +1274,8 @@ components:
           type: boolean
         isSeries:
           type: boolean
+        isClearCopy:
+          type: boolean
         seasons:
           type: array
           nullable: true
@@ -1637,7 +1639,7 @@ components:
           type: integer
         createdAt:
           type: string
-      required: [id, title, description, imageUrl, videoUrl, genre, year, rating, isFree, isFeatured, isSeries, duration, viewCount, likeCount, createdAt]
+      required: [id, title, description, imageUrl, videoUrl, genre, year, rating, isFree, isFeatured, isSeries, isClearCopy, duration, viewCount, likeCount, createdAt]
 
     CreateMovieBody:
       type: object
@@ -1661,6 +1663,8 @@ components:
         isFeatured:
           type: boolean
         isSeries:
+          type: boolean
+        isClearCopy:
           type: boolean
         seasons:
           type: array
@@ -1699,6 +1703,8 @@ components:
         isFeatured:
           type: boolean
         isSeries:
+          type: boolean
+        isClearCopy:
           type: boolean
         seasons:
           type: array

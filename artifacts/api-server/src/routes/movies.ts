@@ -298,6 +298,7 @@ function formatMovie(movie: typeof moviesTable.$inferSelect, likeCount = 0) {
     seasons: movie.seasons ?? null,
     actors: movie.actors ?? null,
     vj: movie.vj ?? null,
+    isClearCopy: movie.isClearCopy,
     viewCount: movie.viewCount ?? 0,
     likeCount: Number(likeCount),
     createdAt: movie.createdAt.toISOString(),

@@ -31,6 +31,7 @@ export const moviesTable = pgTable("movies", {
   seasons: jsonb("seasons").$type<z.infer<typeof seasonsSchema>>(),
   actors: text("actors"),
   vj: text("vj"),
+  isClearCopy: boolean("is_clear_copy").notNull().default(false),
   viewCount: integer("view_count").notNull().default(0),
   uploadedById: integer("uploaded_by_id"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
