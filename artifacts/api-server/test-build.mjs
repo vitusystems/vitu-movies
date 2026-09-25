@@ -1,0 +1,40 @@
+import { createRequire } from "node:module";
+import { mkdir, rm } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import esbuildPluginPino from "esbuild-plugin-pino";
+
+globalThis.require = createRequire(import.meta.url);
+
+const artifactDir = path.dirname(fileURLToPath(import.meta.url));
+const outputDir = path.resolve(artifactDir, "dist/payments-analytics-tests");
+
+await rm(outputDir, { recursive: true, force: true });
+await mkdir(outputDir, { recursive: true });
+await build({
+  entryPoints: [path.resolve(artifactDir, "test/payments-analytics.test.ts")],
+  outdir: outputDir,
+  platform: "node",
+  bundle: true,
+  format: "esm",
+  outExtension: { ".js": ".mjs" },
+  logLevel: "info",
+  external: [
+    "*.node",
+    "nodemailer",
+    "@aws-sdk/*",
+    "pg-native",
+  ],
+  plugins: [esbuildPluginPino({ transports: ["pino-pretty"] })],
+  banner: {
+    js: `import { createRequire as __bannerCrReq } from 'node:module';
+import __bannerPath from 'node:path';
+import __bannerUrl from 'node:url';
+
+globalThis.require = __bannerCrReq(import.meta.url);
+globalThis.__filename = __bannerUrl.fileURLToPath(import.meta.url);
+globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
+    `,
+  },
+});
