@@ -19,10 +19,12 @@ interface UserContextValue {
 }
 
 const UserContext = createContext<UserContextValue | null>(null);
+export const AuthTokenReadyContext = createContext(false);
 
 export function UserProvider({ children }: { children: React.ReactNode }) {
   const [user, setUserState] = useState<LocalUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const authTokenReady = useContext(AuthTokenReadyContext);
   const { isLoaded, isSignedIn } = useAuth();
   const { user: clerkUser } = useClerkUser();
 
@@ -30,7 +32,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
 
     async function syncUser() {
-      if (!isLoaded) return;
+      if (!isLoaded || !authTokenReady) return;
       if (!isSignedIn || !clerkUser) {
         if (!cancelled) {
           setUserState(null);
@@ -73,7 +75,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [clerkUser, isLoaded, isSignedIn]);
+  }, [authTokenReady, clerkUser, isLoaded, isSignedIn]);
 
   return (
     <UserContext.Provider value={{ user, loading }}>

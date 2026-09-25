@@ -21,7 +21,7 @@ import { customFetch, setAuthTokenGetter, setBaseUrl } from "@workspace/api-clie
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { DownloadsProvider } from "@/lib/downloads";
-import { UserProvider, useUser } from "@/lib/user";
+import { AuthTokenReadyContext, UserProvider, useUser } from "@/lib/user";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -65,11 +65,11 @@ function AuthTokenBridge({ children }: { children: React.ReactNode }) {
     return () => setAuthTokenGetter(null);
   }, [getToken]);
 
-  // Keep descendants from issuing authenticated API requests before the
-  // module-level token getter is registered.
-  if (!tokenGetterReady) return null;
-
-  return <>{children}</>;
+  return (
+    <AuthTokenReadyContext.Provider value={tokenGetterReady}>
+      {children}
+    </AuthTokenReadyContext.Provider>
+  );
 }
 
 function PresenceHeartbeat() {
