@@ -1069,6 +1069,93 @@ export const useIncrementMovieView = <
 };
 
 /**
+ * @summary Get movies related by genre, cast, or VJ
+ */
+export const getGetRelatedMoviesUrl = (id: number) => {
+  return `/api/movies/${id}/related`;
+};
+
+export const getRelatedMovies = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Movie[]> => {
+  return customFetch<Movie[]>(getGetRelatedMoviesUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetRelatedMoviesQueryKey = (id: number) => {
+  return [`/api/movies/${id}/related`] as const;
+};
+
+export const getGetRelatedMoviesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getRelatedMovies>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getRelatedMovies>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetRelatedMoviesQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getRelatedMovies>>
+  > = ({ signal }) => getRelatedMovies(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getRelatedMovies>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetRelatedMoviesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getRelatedMovies>>
+>;
+export type GetRelatedMoviesQueryError = ErrorType<void>;
+
+/**
+ * @summary Get movies related by genre, cast, or VJ
+ */
+
+export function useGetRelatedMovies<
+  TData = Awaited<ReturnType<typeof getRelatedMovies>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getRelatedMovies>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetRelatedMoviesQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
  * @summary Get a single movie
  */
 export const getGetMovieUrl = (id: number) => {

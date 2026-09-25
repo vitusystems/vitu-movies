@@ -1,9 +1,20 @@
 import { useState, useEffect } from "react";
 import { useRoute, Link } from "wouter";
-import { useGetMovie, getGetMovieQueryKey, useIncrementMovieView, useRecordMovieDownload } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  getGetFeaturedMoviesQueryKey,
+  getGetMovieQueryKey,
+  getGetRelatedMoviesQueryKey,
+  getListMoviesQueryKey,
+  useGetMovie,
+  useGetRelatedMovies,
+  useIncrementMovieView,
+  useRecordMovieDownload,
+} from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { VideoPlayer } from "@/components/video-player";
 import { CommentsSection } from "@/components/comments-section";
+import { MovieCard } from "@/components/movie-card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +31,7 @@ interface Season { season: number; episodes: Episode[]; }
 
 function useLikes(movieId: number) {
   const { getToken, isSignedIn } = useAuth();
+  const queryClient = useQueryClient();
   const [liked, setLiked] = useState(false);
   const [count, setCount] = useState(0);
   const [isToggling, setIsToggling] = useState(false);
@@ -48,6 +60,10 @@ function useLikes(movieId: number) {
       const data = await res.json();
       setLiked(data.liked);
       setCount(data.count);
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: getListMoviesQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetFeaturedMoviesQueryKey() }),
+      ]);
     } catch {}
     finally { setIsToggling(false); }
   };
@@ -62,8 +78,26 @@ export default function MovieDetail() {
   const { data: movie, isLoading } = useGetMovie(movieId, {
     query: { enabled: !!movieId, queryKey: getGetMovieQueryKey(movieId) },
   });
+  const {
+    data: relatedMovies = [],
+    isLoading: isLoadingRelatedMovies,
+    isError: isRelatedMoviesError,
+  } = useGetRelatedMovies(movieId, {
+    query: {
+      enabled: !!movieId && !!movie,
+      queryKey: getGetRelatedMoviesQueryKey(movieId),
+    },
+  });
 
-  const incrementView = useIncrementMovieView();
+  const queryClient = useQueryClient();
+  const incrementView = useIncrementMovieView({
+    mutation: {
+      onSuccess: () => Promise.all([
+        queryClient.invalidateQueries({ queryKey: getListMoviesQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetFeaturedMoviesQueryKey() }),
+      ]),
+    },
+  });
   const recordDownload = useRecordMovieDownload();
   const logDownload = () => {
     if (!movieId) return;
@@ -374,6 +408,23 @@ export default function MovieDetail() {
               )}
 
               <p className="text-muted-foreground text-lg leading-relaxed mb-4">{movie.description}</p>
+
+              <section className="space-y-4 mb-6" aria-labelledby="related-movies-heading">
+                <h2 id="related-movies-heading" className="text-xl font-semibold">Related movies</h2>
+                {isLoadingRelatedMovies ? (
+                  <p className="text-sm text-muted-foreground">Finding related movies…</p>
+                ) : isRelatedMoviesError ? (
+                  <p className="text-sm text-muted-foreground">Related movies couldn’t be loaded.</p>
+                ) : relatedMovies.length > 0 ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                    {relatedMovies.map((relatedMovie, index) => (
+                      <MovieCard key={relatedMovie.id} movie={relatedMovie} index={index} />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">No related movies found.</p>
+                )}
+              </section>
 
               {/* Like button */}
               <div className="flex items-center gap-3">

@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "wouter";
-import { Play, CreditCard, ChevronRight, Search, ChevronLeft, X } from "lucide-react";
+import { Eye, Heart, CreditCard, ChevronRight, Search, ChevronLeft, X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -139,9 +139,15 @@ export default function Home() {
                   </p>
                   <div className="flex gap-4">
                     <Link href={`/movie/${heroMovie.id}`}>
-                      <Button size="lg" className="gap-2 text-md shadow-[0_0_20px_rgba(74,222,128,0.3)]">
-                        <Play fill="currentColor" size={20} />
-                        Watch Now
+                      <Button size="lg" className="gap-5 text-sm shadow-[0_0_20px_rgba(74,222,128,0.3)]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Eye size={17} aria-hidden="true" />
+                          {heroMovie.viewCount.toLocaleString()} views
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <Heart size={17} aria-hidden="true" />
+                          {heroMovie.likeCount.toLocaleString()} likes
+                        </span>
                       </Button>
                     </Link>
                     {!heroMovie.isFree && (

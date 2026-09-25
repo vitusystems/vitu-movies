@@ -17,7 +17,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
-import { MovieCard } from "@/components/MovieCard";
+import { formatMovieCount, MovieCard } from "@/components/MovieCard";
 import {
   useGetFeaturedMovies,
   useListGenres,
@@ -226,11 +226,29 @@ function FeaturedHero({ movies }: { movies: Movie[] }) {
                 {item.description}
               </Text>
               <View style={styles.heroActions}>
-                <View style={[styles.playBtn, { backgroundColor: colors.primary }]}>
-                  <Feather name="play" size={16} color={colors.primaryForeground} />
-                  <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_600SemiBold", marginLeft: 6 }}>
-                    Watch Now
-                  </Text>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 16,
+                    paddingHorizontal: 14,
+                    paddingVertical: 12,
+                    borderRadius: 10,
+                    backgroundColor: colors.primary,
+                  }}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                    <Feather name="eye" size={15} color={colors.primaryForeground} />
+                    <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_600SemiBold", fontSize: 12 }}>
+                      {formatMovieCount(item.viewCount)} views
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                    <Feather name="heart" size={15} color={colors.primaryForeground} />
+                    <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_600SemiBold", fontSize: 12 }}>
+                      {formatMovieCount(item.likeCount)} likes
+                    </Text>
+                  </View>
                 </View>
                 {!item.isFree ? (
                   <Pressable

@@ -1,8 +1,8 @@
 import { Router } from "express";
 import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
-import { moviesTable, downloadsTable, usersTable } from "@workspace/db";
-import { eq, ilike, and, sql, or, desc } from "drizzle-orm";
+import { moviesTable, downloadsTable, usersTable, likesTable } from "@workspace/db";
+import { eq, ilike, and, sql, or, desc, inArray, ne, count } from "drizzle-orm";
 import {
   ListMoviesQueryParams,
   CreateMovieBody,
@@ -15,6 +15,53 @@ import { sendPushToAll } from "../lib/push-helpers";
 import { canDownloadWithPlan, isSubscriptionActive } from "../lib/subscription-entitlements";
 
 const router = Router();
+
+async function getLikeCounts(movieIds: number[]): Promise<Map<number, number>> {
+  if (movieIds.length === 0) return new Map();
+  const rows = await db
+    .select({ movieId: likesTable.movieId, likeCount: count() })
+    .from(likesTable)
+    .where(inArray(likesTable.movieId, movieIds))
+    .groupBy(likesTable.movieId);
+  return new Map(rows.map((row) => [row.movieId, Number(row.likeCount)]));
+}
+
+function normalizeMatchText(value: string | null | undefined): string {
+  return (value ?? "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function matchTerms(value: string | null | undefined): Set<string> {
+  return new Set(
+    (value ?? "")
+      .split(/[,;|\/\n•]+|\s+(?:and|&)\s+/i)
+      .map(normalizeMatchText)
+      .filter(Boolean),
+  );
+}
+
+function relatedMovieScore(
+  current: typeof moviesTable.$inferSelect,
+  candidate: typeof moviesTable.$inferSelect,
+): number {
+  let score = 0;
+  const currentGenres = matchTerms(current.genre);
+  const candidateGenres = matchTerms(candidate.genre);
+  if ([...currentGenres].some((genre) => candidateGenres.has(genre))) score += 4;
+
+  const currentActors = matchTerms(current.actors);
+  const candidateActors = matchTerms(candidate.actors);
+  const sharedActors = [...currentActors].filter((actor) => candidateActors.has(actor)).length;
+  score += Math.min(sharedActors, 3) * 2;
+
+  const currentVj = normalizeMatchText(current.vj);
+  if (currentVj && currentVj === normalizeMatchText(candidate.vj)) score += 3;
+  return score;
+}
 
 router.get("/", async (req, res) => {
   const query = ListMoviesQueryParams.safeParse(req.query);
@@ -50,8 +97,12 @@ router.get("/", async (req, res) => {
     db.select().from(moviesTable).where(whereClause).limit(limit).offset(offset).orderBy(desc(moviesTable.createdAt)),
     db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(whereClause),
   ]);
+  const likeCounts = await getLikeCounts(movies.map((movie) => movie.id));
 
-  return res.json({ movies: movies.map(formatMovie), total: Number(countResult[0]?.count ?? 0) });
+  return res.json({
+    movies: movies.map((movie) => formatMovie(movie, likeCounts.get(movie.id) ?? 0)),
+    total: Number(countResult[0]?.count ?? 0),
+  });
 });
 
 router.get("/featured", async (_req, res) => {
@@ -61,7 +112,8 @@ router.get("/featured", async (_req, res) => {
     .where(eq(moviesTable.isFeatured, true))
     .orderBy(desc(moviesTable.createdAt))
     .limit(5);
-  return res.json(movies.map(formatMovie));
+  const likeCounts = await getLikeCounts(movies.map((movie) => movie.id));
+  return res.json(movies.map((movie) => formatMovie(movie, likeCounts.get(movie.id) ?? 0)));
 });
 
 router.get("/vjs", async (_req, res) => {
@@ -96,13 +148,45 @@ router.get("/vjs-list", async (_req, res) => {
   return res.json(rows.map((r) => r.vj).filter(Boolean));
 });
 
+router.get("/:id/related", async (req, res) => {
+  const params = GetMovieParams.safeParse({ id: Number(req.params.id) });
+  if (!params.success) return res.status(400).json({ error: "Invalid id" });
+
+  const [current] = await db
+    .select()
+    .from(moviesTable)
+    .where(eq(moviesTable.id, params.data.id))
+    .limit(1);
+  if (!current) return res.status(404).json({ error: "Movie not found" });
+
+  const candidates = await db
+    .select()
+    .from(moviesTable)
+    .where(ne(moviesTable.id, current.id));
+  const related = candidates
+    .map((movie) => ({ movie, score: relatedMovieScore(current, movie) }))
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) =>
+      b.score - a.score
+      || Number(b.movie.viewCount ?? 0) - Number(a.movie.viewCount ?? 0)
+      || a.movie.title.localeCompare(b.movie.title),
+    )
+    .slice(0, 8);
+
+  const likeCounts = await getLikeCounts(related.map(({ movie }) => movie.id));
+  return res.json(related.map(({ movie }) =>
+    formatMovie(movie, likeCounts.get(movie.id) ?? 0),
+  ));
+});
+
 router.get("/:id", async (req, res) => {
   const params = GetMovieParams.safeParse({ id: Number(req.params.id) });
   if (!params.success) return res.status(400).json({ error: "Invalid id" });
 
   const movie = await db.select().from(moviesTable).where(eq(moviesTable.id, params.data.id)).limit(1);
   if (!movie[0]) return res.status(404).json({ error: "Movie not found" });
-  return res.json(formatMovie(movie[0]));
+  const likeCounts = await getLikeCounts([movie[0].id]);
+  return res.json(formatMovie(movie[0], likeCounts.get(movie[0].id) ?? 0));
 });
 
 router.post("/:id/view", async (req, res) => {
@@ -185,7 +269,8 @@ router.put("/:id", async (req, res) => {
 
   const [movie] = await db.update(moviesTable).set(body.data as any).where(eq(moviesTable.id, params.data.id)).returning();
   if (!movie) return res.status(404).json({ error: "Movie not found" });
-  return res.json(formatMovie(movie));
+  const likeCounts = await getLikeCounts([movie.id]);
+  return res.json(formatMovie(movie, likeCounts.get(movie.id) ?? 0));
 });
 
 router.delete("/:id", async (req, res) => {
@@ -196,7 +281,7 @@ router.delete("/:id", async (req, res) => {
   return res.json({ success: true, message: "Movie deleted" });
 });
 
-function formatMovie(movie: typeof moviesTable.$inferSelect) {
+function formatMovie(movie: typeof moviesTable.$inferSelect, likeCount = 0) {
   return {
     id: movie.id,
     title: movie.title,
@@ -214,6 +299,7 @@ function formatMovie(movie: typeof moviesTable.$inferSelect) {
     actors: movie.actors ?? null,
     vj: movie.vj ?? null,
     viewCount: movie.viewCount ?? 0,
+    likeCount: Number(likeCount),
     createdAt: movie.createdAt.toISOString(),
   };
 }

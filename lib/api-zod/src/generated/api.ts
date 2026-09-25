@@ -157,6 +157,7 @@ export const ListMoviesResponse = zod.object({
       vj: zod.string().nullish(),
       duration: zod.string(),
       viewCount: zod.number(),
+      likeCount: zod.number(),
       createdAt: zod.string(),
     }),
   ),
@@ -229,6 +230,7 @@ export const GetFeaturedMoviesResponseItem = zod.object({
   vj: zod.string().nullish(),
   duration: zod.string(),
   viewCount: zod.number(),
+  likeCount: zod.number(),
   createdAt: zod.string(),
 });
 export const GetFeaturedMoviesResponse = zod.array(
@@ -269,6 +271,48 @@ export const IncrementMovieViewResponse = zod.object({
 });
 
 /**
+ * @summary Get movies related by genre, cast, or VJ
+ */
+export const GetRelatedMoviesParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetRelatedMoviesResponseItem = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  description: zod.string(),
+  imageUrl: zod.string(),
+  videoUrl: zod.string(),
+  genre: zod.string(),
+  year: zod.number(),
+  rating: zod.string(),
+  isFree: zod.boolean(),
+  isFeatured: zod.boolean(),
+  isSeries: zod.boolean(),
+  seasons: zod
+    .array(
+      zod.object({
+        season: zod.number(),
+        episodes: zod.array(
+          zod.object({
+            ep: zod.number(),
+            title: zod.string(),
+            url: zod.string(),
+          }),
+        ),
+      }),
+    )
+    .nullish(),
+  actors: zod.string().nullish(),
+  vj: zod.string().nullish(),
+  duration: zod.string(),
+  viewCount: zod.number(),
+  likeCount: zod.number(),
+  createdAt: zod.string(),
+});
+export const GetRelatedMoviesResponse = zod.array(GetRelatedMoviesResponseItem);
+
+/**
  * @summary Get a single movie
  */
 export const GetMovieParams = zod.object({
@@ -305,6 +349,7 @@ export const GetMovieResponse = zod.object({
   vj: zod.string().nullish(),
   duration: zod.string(),
   viewCount: zod.number(),
+  likeCount: zod.number(),
   createdAt: zod.string(),
 });
 
@@ -375,6 +420,7 @@ export const UpdateMovieResponse = zod.object({
   vj: zod.string().nullish(),
   duration: zod.string(),
   viewCount: zod.number(),
+  likeCount: zod.number(),
   createdAt: zod.string(),
 });
 

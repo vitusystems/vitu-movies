@@ -1,6 +1,6 @@
 import { Link } from "wouter";
 import { Badge } from "@/components/ui/badge";
-import { Play } from "lucide-react";
+import { Eye, Heart } from "lucide-react";
 import { motion } from "framer-motion";
 import type { Movie } from "@workspace/api-client-react";
 
@@ -52,7 +52,7 @@ export function MovieCard({ movie, index }: { movie: Movie, index: number }) {
       })()}
       
       <div className="absolute bottom-0 left-0 w-full p-4 z-20">
-        <div className="transform translate-y-4 group-hover:translate-y-0 transition-transform duration-300">
+        <div className="transition-transform duration-300 group-hover:-translate-y-1">
           <h3 className="font-bold text-lg text-white mb-1 line-clamp-1">{movie.title}</h3>
           
           <div className="flex items-center gap-2 text-xs text-gray-300 mb-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-100">
@@ -63,11 +63,15 @@ export function MovieCard({ movie, index }: { movie: Movie, index: number }) {
             <span className="border border-gray-500 px-1 rounded">{movie.rating}</span>
           </div>
           
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground shadow-[0_0_10px_rgba(74,222,128,0.5)]">
-              <Play size={14} className="ml-0.5" />
-            </div>
-            <span className="text-sm font-medium text-white">Watch Now</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-200">
+            <span className="inline-flex items-center gap-1.5" aria-label={`${movie.viewCount} views`}>
+              <Eye size={14} aria-hidden="true" />
+              {movie.viewCount.toLocaleString()} views
+            </span>
+            <span className="inline-flex items-center gap-1.5" aria-label={`${movie.likeCount} likes`}>
+              <Heart size={14} aria-hidden="true" />
+              {movie.likeCount.toLocaleString()} likes
+            </span>
           </div>
         </div>
       </div>

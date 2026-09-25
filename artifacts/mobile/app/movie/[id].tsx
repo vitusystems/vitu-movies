@@ -4,6 +4,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import React, { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ActivityIndicator,
   Alert,
@@ -16,10 +17,14 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
+import { MovieCard } from "@/components/MovieCard";
 import { isDownloadEligible, useDownloads } from "@/lib/downloads";
 import { useUser } from "@/lib/user";
 import {
+  getGetFeaturedMoviesQueryKey,
+  getListMoviesQueryKey,
   useGetMovie,
+  useGetRelatedMovies,
   useGetUserSubscription,
   useIncrementMovieView,
   useRecordMovieDownload,
@@ -34,10 +39,19 @@ export default function MovieDetailsScreen() {
   const { user } = useUser();
   const dls = useDownloads();
   const dlStatus = dls.statusFor(id);
+  const queryClient = useQueryClient();
 
   const movie = useGetMovie(id, { query: { enabled: !!id } as never });
+  const relatedMovies = useGetRelatedMovies(id, { query: { enabled: !!id } as never });
   const sub = useGetUserSubscription(user?.id ?? 0, { query: { enabled: !!user?.id } as never });
-  const incView = useIncrementMovieView();
+  const incView = useIncrementMovieView({
+    mutation: {
+      onSuccess: () => Promise.all([
+        queryClient.invalidateQueries({ queryKey: getListMoviesQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetFeaturedMoviesQueryKey() }),
+      ]),
+    },
+  });
   const recordDownload = useRecordMovieDownload();
 
   const [playing, setPlaying] = useState(false);
@@ -222,6 +236,28 @@ export default function MovieDetailsScreen() {
 
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Synopsis</Text>
           <Text style={[styles.body, { color: colors.mutedForeground }]}>{m.description}</Text>
+
+          <View style={{ marginTop: 8 }}>
+            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Related movies</Text>
+            {relatedMovies.isLoading ? (
+              <Text style={[styles.body, { color: colors.mutedForeground }]}>Finding related movies…</Text>
+            ) : relatedMovies.isError ? (
+              <Text style={[styles.body, { color: colors.mutedForeground }]}>Related movies couldn’t be loaded.</Text>
+            ) : relatedMovies.data?.length ? (
+              <ScrollView
+                horizontal
+                nestedScrollEnabled
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ paddingRight: 20, columnGap: 12 }}
+              >
+                {relatedMovies.data.map((relatedMovie) => (
+                  <MovieCard key={relatedMovie.id} movie={relatedMovie} width={132} />
+                ))}
+              </ScrollView>
+            ) : (
+              <Text style={[styles.body, { color: colors.mutedForeground }]}>No related movies found.</Text>
+            )}
+          </View>
 
           {m.actors ? (
             <>

@@ -293,6 +293,31 @@ paths:
                     type: integer
                 required: [viewCount]
 
+  /movies/{id}/related:
+    get:
+      operationId: getRelatedMovies
+      tags: [movies]
+      summary: Get movies related by genre, cast, or VJ
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Movies related to the selected movie
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Movie"
+        "400":
+          description: Invalid movie ID
+        "404":
+          description: Movie not found
+
   /movies/{id}:
     get:
       operationId: getMovie
@@ -1608,9 +1633,11 @@ components:
           type: string
         viewCount:
           type: integer
+        likeCount:
+          type: integer
         createdAt:
           type: string
-      required: [id, title, description, imageUrl, videoUrl, genre, year, rating, isFree, isFeatured, isSeries, duration, viewCount, createdAt]
+      required: [id, title, description, imageUrl, videoUrl, genre, year, rating, isFree, isFeatured, isSeries, duration, viewCount, likeCount, createdAt]
 
     CreateMovieBody:
       type: object

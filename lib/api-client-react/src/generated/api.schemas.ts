@@ -292,6 +292,7 @@ export interface Movie {
   vj?: string | null;
   duration: string;
   viewCount: number;
+  likeCount: number;
   createdAt: string;
 }
 

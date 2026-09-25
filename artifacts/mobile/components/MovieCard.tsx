@@ -1,3 +1,4 @@
+import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import React from "react";
@@ -8,6 +9,12 @@ import { useColors } from "@/hooks/useColors";
 import type { Movie } from "@workspace/api-client-react";
 
 const posterPlaceholder = require("@/assets/images/hero-placeholder.png");
+
+export function formatMovieCount(count: number): string {
+  if (count < 1_000) return String(count);
+  if (count < 1_000_000) return `${(count / 1_000).toFixed(count >= 10_000 ? 0 : 1).replace(/\.0$/, "")}K`;
+  return `${(count / 1_000_000).toFixed(count >= 10_000_000 ? 0 : 1).replace(/\.0$/, "")}M`;
+}
 
 interface Props {
   movie: Movie;
@@ -53,6 +60,20 @@ export function MovieCard({ movie, width = 130 }: Props) {
       <Text numberOfLines={1} style={[styles.meta, { color: colors.mutedForeground }]}>
         {movie.genre} · {movie.year}
       </Text>
+      <View style={styles.metricsRow}>
+        <View style={styles.metric}>
+          <Feather name="eye" size={11} color={colors.mutedForeground} />
+          <Text numberOfLines={1} style={[styles.metricText, { color: colors.mutedForeground }]}>
+            {formatMovieCount(movie.viewCount)} views
+          </Text>
+        </View>
+        <View style={styles.metric}>
+          <Feather name="heart" size={11} color={colors.mutedForeground} />
+          <Text numberOfLines={1} style={[styles.metricText, { color: colors.mutedForeground }]}>
+            {formatMovieCount(movie.likeCount)} likes
+          </Text>
+        </View>
+      </View>
     </Pressable>
   );
 }
@@ -74,4 +95,7 @@ const styles = StyleSheet.create({
   badgeText: { fontSize: 9, fontFamily: "Inter_700Bold", letterSpacing: 0.5 },
   title: { marginTop: 8, fontFamily: "Inter_600SemiBold", fontSize: 13 },
   meta: { marginTop: 2, fontFamily: "Inter_400Regular", fontSize: 11 },
+  metricsRow: { flexDirection: "row", flexWrap: "wrap", columnGap: 8, rowGap: 3, marginTop: 6 },
+  metric: { flexDirection: "row", alignItems: "center", gap: 3 },
+  metricText: { fontFamily: "Inter_400Regular", fontSize: 9 },
 });
