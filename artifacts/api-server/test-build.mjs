@@ -13,7 +13,10 @@ const outputDir = path.resolve(artifactDir, "dist/payments-analytics-tests");
 await rm(outputDir, { recursive: true, force: true });
 await mkdir(outputDir, { recursive: true });
 await build({
-  entryPoints: [path.resolve(artifactDir, "test/payments-analytics.test.ts")],
+  entryPoints: {
+    "payments-analytics.test": path.resolve(artifactDir, "test/payments-analytics.test.ts"),
+    "related-movies.test": path.resolve(artifactDir, "test/related-movies.test.ts"),
+  },
   outdir: outputDir,
   platform: "node",
   bundle: true,
