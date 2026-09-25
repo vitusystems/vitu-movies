@@ -56,6 +56,10 @@ interface MarzPayCollectionResponse {
   };
 }
 
+export function isSandboxMarzPayMode(mode: string | null | undefined): boolean {
+  return mode?.trim().toLowerCase() === "sandbox";
+}
+
 async function activateConfirmedPayment(transactionRef: string, paidAmountUgx: number) {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${transactionRef}))`);
@@ -518,7 +522,7 @@ router.post("/marzpay/checkout", async (req, res) => {
     collectionMode,
     transactionStatus: result.data?.transaction?.status?.trim().toLowerCase() ?? null,
   }, "MarzPay collection accepted");
-  if (collectionMode === "sandbox") {
+  if (isSandboxMarzPayMode(collectionMode)) {
     const reason = "MarzPay accepted this request in sandbox mode, so no live mobile-money prompt was sent. Please try again after live collections are enabled.";
     await db
       .update(paymentRequestsTable)
