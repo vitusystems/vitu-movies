@@ -104,6 +104,10 @@ router.get("/me", async (req, res) => {
     user = updated;
   }
 
+  if (user.moderationStatus === "suspended" || user.moderationStatus === "banned") {
+    return res.json(formatUser(user));
+  }
+
   // Apply referral if a code was provided and the user isn't already attributed.
   // We allow attribution for users created within the last 10 minutes to handle
   // a race with other /users/me callers (e.g. useSubscription) that may create
@@ -431,6 +435,10 @@ function formatUser(user: typeof usersTable.$inferSelect) {
     isSubscribed: user.isSubscribed,
     subscriptionPlan: user.subscriptionPlan ?? null,
     subscriptionExpiresAt: user.subscriptionExpiresAt ? user.subscriptionExpiresAt.toISOString() : null,
+    moderationStatus: user.moderationStatus,
+    moderationReason: user.moderationReason ?? null,
+    moderationUpdatedAt: user.moderationUpdatedAt ? user.moderationUpdatedAt.toISOString() : null,
+    canEnforceModeration: Boolean(user.clerkUserId),
     createdAt: user.createdAt.toISOString(),
   };
 }

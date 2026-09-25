@@ -3,6 +3,7 @@ import type { RequestHandler } from "express";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { db, deviceSessionsTable, usersTable } from "@workspace/db";
 import { deviceLimitForUser } from "./subscription-entitlements";
+import { canAccessWhileRestricted, isUserAccessRestricted } from "./moderation-access";
 
 export type DeviceSessionState = "active" | "blocked" | "revoked";
 
@@ -74,9 +75,9 @@ export async function touchDeviceSession(
 
 const DEVICE_MANAGEMENT_PATH = "/users/me/devices";
 
-export const enforceDeviceLimit: RequestHandler = async (req, res, next) => {
+export const enforceAccountAccess: RequestHandler = async (req, res, next) => {
   const auth = getAuth(req);
-  if (!auth?.userId || !auth.sessionId) return next();
+  if (!auth?.userId) return next();
 
   try {
     const [user] = await db
@@ -87,6 +88,21 @@ export const enforceDeviceLimit: RequestHandler = async (req, res, next) => {
 
     // Let the signed-in user finish their first profile sync before enforcing plan limits.
     if (!user) return next();
+
+    if (isUserAccessRestricted(user.moderationStatus)) {
+      if (canAccessWhileRestricted(req.method, req.path)) return next();
+      const isBanned = user.moderationStatus === "banned";
+      return res.status(403).json({
+        error: isBanned
+          ? "This Vitu account is banned and cannot use the service."
+          : "This Vitu account is suspended and cannot use the service.",
+        code: isBanned ? "USER_BANNED" : "USER_SUSPENDED",
+        moderationStatus: user.moderationStatus,
+        reason: user.moderationReason,
+      });
+    }
+
+    if (!auth.sessionId) return next();
 
     const maxDevices = deviceLimitForUser(user);
     const state = await touchDeviceSession(

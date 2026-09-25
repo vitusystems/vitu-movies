@@ -2,7 +2,12 @@ import { Router } from "express";
 import { db } from "@workspace/db";
 import { moviesTable, usersTable, downloadsTable } from "@workspace/db";
 import { eq, sql, gte } from "drizzle-orm";
-import { AdminLoginBody } from "@workspace/api-zod";
+import {
+  AdminLoginBody,
+  SetUserModerationBody,
+  SetUserModerationParams,
+  SetUserModerationResponse,
+} from "@workspace/api-zod";
 import { getAnalytics, type Range } from "../lib/analytics";
 import { issueAdminToken, revokeAdminToken, requireAdmin } from "../lib/admin-auth";
 import { timingSafeEqual } from "crypto";
@@ -113,20 +118,69 @@ router.get("/analytics", async (req, res) => {
 
 router.get("/users", async (_req, res) => {
   const users = await db.select().from(usersTable).orderBy(usersTable.createdAt);
-  return res.json(
-    users.map((user) => ({
-      id: user.id,
-      phone: user.phone ?? null,
-      name: user.name,
-      email: user.email ?? null,
-      avatarUrl: user.avatarUrl ?? null,
-      isSubscribed: user.isSubscribed,
-      subscriptionPlan: user.subscriptionPlan ?? null,
-      subscriptionExpiresAt: user.subscriptionExpiresAt ? user.subscriptionExpiresAt.toISOString() : null,
-      createdAt: user.createdAt.toISOString(),
-    }))
-  );
+  return res.json(users.map(formatAdminUser));
 });
+
+router.put("/users/:id/moderation", async (req, res) => {
+  const params = SetUserModerationParams.safeParse(req.params);
+  if (!params.success) return res.status(400).json({ error: "Invalid user id" });
+
+  const body = SetUserModerationBody.safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: "Invalid moderation update" });
+
+  const status = body.data.status;
+  const reason = body.data.reason?.trim() ?? "";
+  if (status !== "active" && !reason) {
+    return res.status(400).json({ error: "A reason is required for warnings, suspensions, and bans" });
+  }
+
+  const [target] = await db
+    .select({ clerkUserId: usersTable.clerkUserId })
+    .from(usersTable)
+    .where(eq(usersTable.id, params.data.id))
+    .limit(1);
+  if (!target) return res.status(404).json({ error: "User not found" });
+  if (!target.clerkUserId) {
+    return res.status(400).json({ error: "This record is not linked to a Vitu sign-in account, so moderation cannot be enforced" });
+  }
+
+  const [user] = await db
+    .update(usersTable)
+    .set(status === "active"
+      ? {
+          moderationStatus: "active",
+          moderationReason: null,
+          moderationUpdatedAt: null,
+        }
+      : {
+          moderationStatus: status,
+          moderationReason: reason.slice(0, 500),
+          moderationUpdatedAt: new Date(),
+        })
+    .where(eq(usersTable.id, params.data.id))
+    .returning();
+
+  if (!user) return res.status(404).json({ error: "User not found" });
+  return res.json(SetUserModerationResponse.parse(formatAdminUser(user)));
+});
+
+function formatAdminUser(user: typeof usersTable.$inferSelect) {
+  return {
+    id: user.id,
+    phone: user.phone ?? null,
+    name: user.name,
+    email: user.email ?? null,
+    avatarUrl: user.avatarUrl ?? null,
+    isSubscribed: user.isSubscribed,
+    subscriptionPlan: user.subscriptionPlan ?? null,
+    subscriptionExpiresAt: user.subscriptionExpiresAt ? user.subscriptionExpiresAt.toISOString() : null,
+    moderationStatus: user.moderationStatus,
+    moderationReason: user.moderationReason ?? null,
+    moderationUpdatedAt: user.moderationUpdatedAt ? user.moderationUpdatedAt.toISOString() : null,
+    canEnforceModeration: Boolean(user.clerkUserId),
+    createdAt: user.createdAt.toISOString(),
+  };
+}
 
 router.get("/referrals", async (_req, res) => {
   // Top referrers (by count) plus aggregate totals
@@ -186,17 +240,7 @@ router.get("/users/:id", async (req, res) => {
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, id)).limit(1);
   if (!user) return res.status(404).json({ error: "User not found" });
 
-  return res.json({
-    id: user.id,
-    phone: user.phone ?? null,
-    name: user.name,
-    email: user.email ?? null,
-    avatarUrl: user.avatarUrl ?? null,
-    isSubscribed: user.isSubscribed,
-    subscriptionPlan: user.subscriptionPlan ?? null,
-    subscriptionExpiresAt: user.subscriptionExpiresAt ? user.subscriptionExpiresAt.toISOString() : null,
-    createdAt: user.createdAt.toISOString(),
-  });
+  return res.json(formatAdminUser(user));
 });
 
 export default router;

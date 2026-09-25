@@ -454,6 +454,21 @@ paths:
               schema:
                 $ref: "#/components/schemas/User"
 
+  /users/me:
+    get:
+      operationId: getCurrentUser
+      tags: [users]
+      summary: Get the current user's account and moderation status
+      responses:
+        "200":
+          description: Current user account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Authentication required
+
   /users/me/devices:
     get:
       operationId: listMyDevices
@@ -620,6 +635,35 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/User"
+
+  /admin/users/{id}/moderation:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    put:
+      operationId: setUserModeration
+      tags: [admin]
+      summary: Set or clear a user's moderation status
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserModerationInput"
+      responses:
+        "200":
+          description: Updated user account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          description: Invalid status or reason
+        "404":
+          description: User not found
 
   /admin/online:
     get:
@@ -1795,20 +1839,58 @@ components:
         id:
           type: integer
         phone:
-          type: string
+          type: ["string", "null"]
         name:
           type: string
+        email:
+          type: ["string", "null"]
+        avatarUrl:
+          type: ["string", "null"]
         isSubscribed:
           type: boolean
         subscriptionPlan:
-          type: string
-          nullable: true
+          type: ["string", "null"]
         subscriptionExpiresAt:
+          type: ["string", "null"]
+          format: date-time
+        moderationStatus:
           type: string
-          nullable: true
+          enum: [active, warned, suspended, banned]
+        moderationReason:
+          type: ["string", "null"]
+        moderationUpdatedAt:
+          type: ["string", "null"]
+          format: date-time
+        canEnforceModeration:
+          type: boolean
         createdAt:
           type: string
-      required: [id, phone, name, isSubscribed, subscriptionPlan, subscriptionExpiresAt, createdAt]
+          format: date-time
+      required:
+        - id
+        - phone
+        - name
+        - email
+        - avatarUrl
+        - isSubscribed
+        - subscriptionPlan
+        - subscriptionExpiresAt
+        - moderationStatus
+        - moderationReason
+        - moderationUpdatedAt
+        - canEnforceModeration
+        - createdAt
+
+    UserModerationInput:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [active, warned, suspended, banned]
+        reason:
+          type: ["string", "null"]
+          maxLength: 500
+      required: [status, reason]
 
     CreateUserBody:
       type: object

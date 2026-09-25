@@ -1,7 +1,14 @@
-import { useState, useEffect } from "react";
-import { useListUsers, useGrantUserSubscription, useListSubscriptionPlans, getListUsersQueryKey } from "@workspace/api-client-react";
+import { useState, useEffect, useMemo } from "react";
+import {
+  useListUsers,
+  useGrantUserSubscription,
+  useListSubscriptionPlans,
+  useSetUserModeration,
+  getListUsersQueryKey,
+} from "@workspace/api-client-react";
 import { AdminLayout } from "@/components/admin-layout";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -9,7 +16,23 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
-import { Crown, Gift, Eye, Mail, Phone, Calendar, Clock, User, AlertCircle, Infinity as InfinityIcon } from "lucide-react";
+import {
+  AlertCircle,
+  Ban,
+  Calendar,
+  Clock,
+  Crown,
+  Eye,
+  Gift,
+  Infinity as InfinityIcon,
+  Mail,
+  Pause,
+  Phone,
+  Search,
+  ShieldAlert,
+  User,
+  X,
+} from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 
 const PLAN_LABELS: Record<string, string> = {
@@ -55,7 +78,20 @@ type UserItem = {
   isSubscribed: boolean;
   subscriptionPlan: string | null;
   subscriptionExpiresAt: string | null;
+  moderationStatus: "active" | "warned" | "suspended" | "banned";
+  moderationReason: string | null;
+  moderationUpdatedAt: string | null;
+  canEnforceModeration: boolean;
   createdAt: string;
+};
+
+type ModerationStatus = UserItem["moderationStatus"];
+
+const MODERATION_LABELS: Record<ModerationStatus, string> = {
+  active: "Active",
+  warned: "Warned",
+  suspended: "Suspended",
+  banned: "Banned",
 };
 
 export default function AdminUsers() {
@@ -71,6 +107,7 @@ export default function AdminUsers() {
   });
   const { data: plans } = useListSubscriptionPlans();
   const grantMutation = useGrantUserSubscription();
+  const moderationMutation = useSetUserModeration();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -86,6 +123,19 @@ export default function AdminUsers() {
   const [selectedPlanDuration, setSelectedPlanDuration] = useState<string>("");
   const [isGrantOpen, setIsGrantOpen] = useState(false);
   const [viewUser, setViewUser] = useState<UserItem | null>(null);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [moderationAction, setModerationAction] = useState<Exclude<ModerationStatus, "active"> | null>(null);
+  const [moderationReason, setModerationReason] = useState("");
+  const filteredUsers = useMemo(() => {
+    const query = searchTerm.trim().toLocaleLowerCase();
+    const allUsers = (users ?? []) as UserItem[];
+    if (!query) return allUsers;
+    return allUsers.filter((user) =>
+      [user.name, user.email, user.phone, String(user.id)]
+        .filter(Boolean)
+        .some((value) => value!.toLocaleLowerCase().includes(query)),
+    );
+  }, [users, searchTerm]);
 
   const handleGrantOpen = (userId: number) => {
     setSelectedUserId(userId);
@@ -110,6 +160,29 @@ export default function AdminUsers() {
     }
   };
 
+  const handleModeration = async (status: ModerationStatus, reason: string | null) => {
+    if (!viewUser || (status !== "active" && !reason?.trim())) return;
+    try {
+      const updated = await moderationMutation.mutateAsync({
+        id: viewUser.id,
+        data: { status, reason: status === "active" ? null : reason!.trim() },
+      });
+      setViewUser(updated as UserItem);
+      setModerationAction(null);
+      setModerationReason("");
+      toast({
+        title: status === "active" ? "Account restored" : `${MODERATION_LABELS[status]} status applied`,
+        description: status === "active"
+          ? `${viewUser.name} can use Vitu again.`
+          : `${viewUser.name} will see the reason on their account.`,
+      });
+      await queryClient.invalidateQueries({ queryKey: getListUsersQueryKey() });
+    } catch (error: any) {
+      const message = error?.data?.error || error?.message || "Failed to update account status";
+      toast({ title: message, variant: "destructive" });
+    }
+  };
+
   return (
     <AdminLayout>
       <div className="space-y-6">
@@ -121,13 +194,45 @@ export default function AdminUsers() {
           </p>
         </div>
 
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative w-full max-w-xl">
+            <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={searchTerm}
+              onChange={(event) => setSearchTerm(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setSearchTerm("");
+              }}
+              placeholder="Search by name, email, phone, or user ID"
+              aria-label="Search users"
+              className="pl-9 pr-9"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm("")}
+                aria-label="Clear user search"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X size={15} />
+              </button>
+            )}
+          </div>
+          {users && (
+            <p className="text-sm text-muted-foreground" aria-live="polite">
+              Showing {filteredUsers.length} of {users.length} users
+            </p>
+          )}
+        </div>
+
         <div className="border border-border/50 rounded-xl bg-card overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/50">
                 <TableHead>User</TableHead>
                 <TableHead>Contact</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead>Subscription</TableHead>
+                <TableHead>Moderation</TableHead>
                 <TableHead>Time Remaining</TableHead>
                 <TableHead>Joined</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
@@ -136,12 +241,12 @@ export default function AdminUsers() {
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                  <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
                     Loading users...
                   </TableCell>
                 </TableRow>
-              ) : users && users.length > 0 ? (
-                (users as UserItem[]).map((user) => {
+              ) : filteredUsers.length > 0 ? (
+                filteredUsers.map((user) => {
                   const status = getSubStatus(user, now);
                   const planLabel = user.subscriptionPlan ? PLAN_LABELS[user.subscriptionPlan] ?? user.subscriptionPlan : null;
                   const isLifetime = user.subscriptionPlan === "lifetime";
@@ -184,6 +289,26 @@ export default function AdminUsers() {
                       ) : (
                         <Badge variant="outline" className="text-muted-foreground border-border/50">
                           Free
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {user.moderationStatus === "active" ? (
+                        user.canEnforceModeration
+                          ? <span className="text-sm text-muted-foreground">—</span>
+                          : <Badge variant="outline" className="text-muted-foreground">Unlinked</Badge>
+                      ) : (
+                        <Badge
+                          variant="outline"
+                          className={
+                            user.moderationStatus === "warned"
+                              ? "border-amber-500/40 text-amber-400"
+                              : user.moderationStatus === "suspended"
+                                ? "border-orange-500/50 text-orange-400"
+                                : "border-destructive/50 text-destructive"
+                          }
+                        >
+                          {MODERATION_LABELS[user.moderationStatus]}
                         </Badge>
                       )}
                     </TableCell>
@@ -230,9 +355,9 @@ export default function AdminUsers() {
                 })
               ) : (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
+                  <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
                     <User size={32} className="mx-auto mb-3 opacity-30" />
-                    <p>No users have signed up yet.</p>
+                    <p>{searchTerm.trim() ? "No users match this search." : "No users have signed up yet."}</p>
                   </TableCell>
                 </TableRow>
               )}
@@ -241,7 +366,16 @@ export default function AdminUsers() {
         </div>
 
         {/* User Detail Dialog */}
-        <Dialog open={!!viewUser} onOpenChange={(open) => !open && setViewUser(null)}>
+        <Dialog
+          open={!!viewUser}
+          onOpenChange={(open) => {
+            if (!open) {
+              setViewUser(null);
+              setModerationAction(null);
+              setModerationReason("");
+            }
+          }}
+        >
           <DialogContent className="max-w-md bg-card border-border/60">
             {viewUser && (
               <>
@@ -318,6 +452,111 @@ export default function AdminUsers() {
                         </div>
                       )}
                     </div>
+                  </div>
+
+                  <Separator className="border-border/40" />
+
+                  <div className="space-y-3">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Account moderation</p>
+                    <div className="rounded-lg border border-border/50 bg-background p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-sm text-muted-foreground">Current status</span>
+                        <Badge
+                          variant="outline"
+                          className={
+                            viewUser.moderationStatus === "warned"
+                              ? "border-amber-500/40 text-amber-400"
+                              : viewUser.moderationStatus === "suspended"
+                                ? "border-orange-500/50 text-orange-400"
+                                : viewUser.moderationStatus === "banned"
+                                  ? "border-destructive/50 text-destructive"
+                                  : "text-muted-foreground"
+                          }
+                        >
+                          {MODERATION_LABELS[viewUser.moderationStatus]}
+                        </Badge>
+                      </div>
+                      {viewUser.moderationReason && (
+                        <p className="text-sm text-muted-foreground break-words">{viewUser.moderationReason}</p>
+                      )}
+                      {viewUser.moderationUpdatedAt && (
+                        <p className="text-xs text-muted-foreground">
+                          Updated {new Date(viewUser.moderationUpdatedAt).toLocaleString()}
+                        </p>
+                      )}
+                    </div>
+
+                    {!viewUser.canEnforceModeration ? (
+                      <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-muted-foreground">
+                        This record is not linked to a Vitu sign-in account, so moderation cannot be enforced.
+                      </p>
+                    ) : moderationAction ? (
+                      <div className="space-y-3 rounded-lg border border-border/50 p-3">
+                        <p className="text-sm font-medium">
+                          {MODERATION_LABELS[moderationAction]} {viewUser.name}
+                        </p>
+                        <label htmlFor="moderation-reason" className="text-sm text-muted-foreground">
+                          Reason shown in the user’s account
+                        </label>
+                        <textarea
+                          id="moderation-reason"
+                          value={moderationReason}
+                          onChange={(event) => setModerationReason(event.target.value)}
+                          maxLength={500}
+                          rows={3}
+                          placeholder="Explain why this action was taken"
+                          className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        />
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => {
+                              setModerationAction(null);
+                              setModerationReason("");
+                            }}
+                            disabled={moderationMutation.isPending}
+                          >
+                            Cancel
+                          </Button>
+                          <Button
+                            type="button"
+                            variant={moderationAction === "banned" ? "destructive" : "default"}
+                            onClick={() => void handleModeration(moderationAction, moderationReason)}
+                            disabled={!moderationReason.trim() || moderationMutation.isPending}
+                          >
+                            {moderationMutation.isPending ? "Saving..." : `Apply ${MODERATION_LABELS[moderationAction]}`}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {viewUser.moderationStatus !== "active" ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="gap-1.5"
+                            onClick={() => void handleModeration("active", null)}
+                            disabled={moderationMutation.isPending}
+                          >
+                            <ShieldAlert size={14} /> Restore account
+                          </Button>
+                        ) : (
+                          <>
+                            <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setModerationAction("warned")}>
+                              <AlertCircle size={14} /> Warn
+                            </Button>
+                            <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setModerationAction("suspended")}>
+                              <Pause size={14} /> Suspend
+                            </Button>
+                            <Button type="button" variant="destructive" size="sm" className="gap-1.5" onClick={() => setModerationAction("banned")}>
+                              <Ban size={14} /> Ban
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <Separator className="border-border/40" />

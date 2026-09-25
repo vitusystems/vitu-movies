@@ -16,6 +16,9 @@ export const usersTable = pgTable("users", {
   referralCode: text("referral_code").unique(),
   referredBy: text("referred_by"),
   referralRewardGranted: boolean("referral_reward_granted").notNull().default(false),
+  moderationStatus: text("moderation_status").notNull().default("active"),
+  moderationReason: text("moderation_reason"),
+  moderationUpdatedAt: timestamp("moderation_updated_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

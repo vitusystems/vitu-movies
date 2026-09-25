@@ -7,6 +7,10 @@ export interface LocalUser {
   phone: string | null;
   name: string;
   email: string | null;
+  moderationStatus: "active" | "warned" | "suspended" | "banned";
+  moderationReason: string | null;
+  moderationUpdatedAt: string | null;
+  canEnforceModeration: boolean;
 }
 
 interface UserContextValue {

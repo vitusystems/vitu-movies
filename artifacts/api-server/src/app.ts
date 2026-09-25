@@ -10,7 +10,7 @@ import {
 } from "./middlewares/clerkProxyMiddleware";
 import router from "./routes";
 import { logger } from "./lib/logger";
-import { enforceDeviceLimit } from "./lib/device-sessions";
+import { enforceAccountAccess } from "./lib/device-sessions";
 
 const app: Express = express();
 const clerkPublishableKey =
@@ -56,7 +56,7 @@ app.use(express.json({
 }));
 app.use(express.urlencoded({ extended: true }));
 
-app.use("/api", enforceDeviceLimit);
+app.use("/api", enforceAccountAccess);
 app.use("/api", router);
 
 export default app;

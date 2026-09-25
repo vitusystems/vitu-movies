@@ -510,12 +510,37 @@ export const CreateUserBody = zod.object({
 
 export const CreateUserResponse = zod.object({
   id: zod.number(),
-  phone: zod.string(),
+  phone: zod.string().nullable(),
   name: zod.string(),
+  email: zod.string().nullable(),
+  avatarUrl: zod.string().nullable(),
   isSubscribed: zod.boolean(),
   subscriptionPlan: zod.string().nullable(),
-  subscriptionExpiresAt: zod.string().nullable(),
-  createdAt: zod.string(),
+  subscriptionExpiresAt: zod.coerce.date().nullable(),
+  moderationStatus: zod.enum(["active", "warned", "suspended", "banned"]),
+  moderationReason: zod.string().nullable(),
+  moderationUpdatedAt: zod.coerce.date().nullable(),
+  canEnforceModeration: zod.boolean(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Get the current user's account and moderation status
+ */
+export const GetCurrentUserResponse = zod.object({
+  id: zod.number(),
+  phone: zod.string().nullable(),
+  name: zod.string(),
+  email: zod.string().nullable(),
+  avatarUrl: zod.string().nullable(),
+  isSubscribed: zod.boolean(),
+  subscriptionPlan: zod.string().nullable(),
+  subscriptionExpiresAt: zod.coerce.date().nullable(),
+  moderationStatus: zod.enum(["active", "warned", "suspended", "banned"]),
+  moderationReason: zod.string().nullable(),
+  moderationUpdatedAt: zod.coerce.date().nullable(),
+  canEnforceModeration: zod.boolean(),
+  createdAt: zod.coerce.date(),
 });
 
 /**
@@ -594,12 +619,18 @@ export const GrantUserSubscriptionBody = zod.object({
 
 export const GrantUserSubscriptionResponse = zod.object({
   id: zod.number(),
-  phone: zod.string(),
+  phone: zod.string().nullable(),
   name: zod.string(),
+  email: zod.string().nullable(),
+  avatarUrl: zod.string().nullable(),
   isSubscribed: zod.boolean(),
   subscriptionPlan: zod.string().nullable(),
-  subscriptionExpiresAt: zod.string().nullable(),
-  createdAt: zod.string(),
+  subscriptionExpiresAt: zod.coerce.date().nullable(),
+  moderationStatus: zod.enum(["active", "warned", "suspended", "banned"]),
+  moderationReason: zod.string().nullable(),
+  moderationUpdatedAt: zod.coerce.date().nullable(),
+  canEnforceModeration: zod.boolean(),
+  createdAt: zod.coerce.date(),
 });
 
 /**
@@ -640,14 +671,50 @@ export const GetAdminStatsResponse = zod.object({
  */
 export const ListUsersResponseItem = zod.object({
   id: zod.number(),
-  phone: zod.string(),
+  phone: zod.string().nullable(),
   name: zod.string(),
+  email: zod.string().nullable(),
+  avatarUrl: zod.string().nullable(),
   isSubscribed: zod.boolean(),
   subscriptionPlan: zod.string().nullable(),
-  subscriptionExpiresAt: zod.string().nullable(),
-  createdAt: zod.string(),
+  subscriptionExpiresAt: zod.coerce.date().nullable(),
+  moderationStatus: zod.enum(["active", "warned", "suspended", "banned"]),
+  moderationReason: zod.string().nullable(),
+  moderationUpdatedAt: zod.coerce.date().nullable(),
+  canEnforceModeration: zod.boolean(),
+  createdAt: zod.coerce.date(),
 });
 export const ListUsersResponse = zod.array(ListUsersResponseItem);
+
+/**
+ * @summary Set or clear a user's moderation status
+ */
+export const SetUserModerationParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const setUserModerationBodyReasonMax = 500;
+
+export const SetUserModerationBody = zod.object({
+  status: zod.enum(["active", "warned", "suspended", "banned"]),
+  reason: zod.string().max(setUserModerationBodyReasonMax).nullable(),
+});
+
+export const SetUserModerationResponse = zod.object({
+  id: zod.number(),
+  phone: zod.string().nullable(),
+  name: zod.string(),
+  email: zod.string().nullable(),
+  avatarUrl: zod.string().nullable(),
+  isSubscribed: zod.boolean(),
+  subscriptionPlan: zod.string().nullable(),
+  subscriptionExpiresAt: zod.coerce.date().nullable(),
+  moderationStatus: zod.enum(["active", "warned", "suspended", "banned"]),
+  moderationReason: zod.string().nullable(),
+  moderationUpdatedAt: zod.coerce.date().nullable(),
+  canEnforceModeration: zod.boolean(),
+  createdAt: zod.coerce.date(),
+});
 
 /**
  * @summary Get count of users currently online (heartbeat in last 2 min)

@@ -366,14 +366,56 @@ export interface UpdateSubscriptionPlanBody {
   paymentLink: string;
 }
 
+export type UserModerationStatus =
+  (typeof UserModerationStatus)[keyof typeof UserModerationStatus];
+
+export const UserModerationStatus = {
+  active: "active",
+  warned: "warned",
+  suspended: "suspended",
+  banned: "banned",
+} as const;
+
 export interface User {
   id: number;
-  phone: string;
+  /** @nullable */
+  phone: string | null;
   name: string;
+  /** @nullable */
+  email: string | null;
+  /** @nullable */
+  avatarUrl: string | null;
   isSubscribed: boolean;
+  /** @nullable */
   subscriptionPlan: string | null;
+  /** @nullable */
   subscriptionExpiresAt: string | null;
+  moderationStatus: UserModerationStatus;
+  /** @nullable */
+  moderationReason: string | null;
+  /** @nullable */
+  moderationUpdatedAt: string | null;
+  canEnforceModeration: boolean;
   createdAt: string;
+}
+
+export type UserModerationInputStatus =
+  (typeof UserModerationInputStatus)[keyof typeof UserModerationInputStatus];
+
+export const UserModerationInputStatus = {
+  active: "active",
+  warned: "warned",
+  suspended: "suspended",
+  banned: "banned",
+} as const;
+
+export interface UserModerationInput {
+  status: UserModerationInputStatus;
+  /**
+   * @maxLength 500
+   * @nullable
+   */
+  reason: string | null;
 }
 
 export interface CreateUserBody {

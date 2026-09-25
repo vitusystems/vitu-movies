@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
-import { Crown, Camera, Save, Mail, Loader2, Phone, Bell, BellOff, CheckCircle2, Gift, Copy, Share2, Check, Download, ReceiptText, Clock3, RefreshCw, RotateCcw } from "lucide-react";
+import { Crown, Camera, Save, Mail, Loader2, Phone, Bell, BellOff, CheckCircle2, Gift, Copy, Share2, Check, Download, ReceiptText, Clock3, RefreshCw, RotateCcw, ShieldAlert } from "lucide-react";
 import { motion } from "framer-motion";
 import { subscribeToPush, unsubscribeFromPush } from "@/components/install-banner";
 import { DeviceSessionsCard } from "@/components/device-sessions-card";
@@ -43,6 +43,10 @@ interface ServerUser {
   isSubscribed: boolean;
   subscriptionPlan: string | null;
   subscriptionExpiresAt: string | null;
+  moderationStatus: "active" | "warned" | "suspended" | "banned";
+  moderationReason: string | null;
+  moderationUpdatedAt: string | null;
+  canEnforceModeration: boolean;
 }
 
 const PLAN_LABELS: Record<string, string> = {
@@ -404,7 +408,12 @@ function ProfileContent() {
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !user) return;
+    if (
+      !file ||
+      !user ||
+      serverUser?.moderationStatus === "suspended" ||
+      serverUser?.moderationStatus === "banned"
+    ) return;
     setIsUploadingAvatar(true);
     try {
       await user.setProfileImage({ file });
@@ -419,7 +428,11 @@ function ProfileContent() {
   };
 
   const handleSaveProfile = async () => {
-    if (!user) return;
+    if (
+      !user ||
+      serverUser?.moderationStatus === "suspended" ||
+      serverUser?.moderationStatus === "banned"
+    ) return;
     setIsSaving(true);
     try {
       // Save first/last/phone to OUR backend (Clerk's first/last update can fail
@@ -525,6 +538,13 @@ function ProfileContent() {
   const isActiveSub = !!serverUser?.isSubscribed && (isLifetime || !isExpired);
   const planLabel = planKey ? (PLAN_LABELS[planKey] ?? planKey) : null;
   const remaining = formatRemaining(expiresAt, planKey, now);
+  const moderationStatus = serverUser?.moderationStatus ?? "active";
+  const isAccountRestricted = moderationStatus === "suspended" || moderationStatus === "banned";
+  const moderationTitle = moderationStatus === "warned"
+    ? "Account warning"
+    : moderationStatus === "suspended"
+      ? "Account suspended"
+      : "Account banned";
 
   return (
     <Layout>
@@ -539,6 +559,44 @@ function ProfileContent() {
             <h1 className="text-3xl font-bold tracking-tight">My Profile</h1>
             <p className="text-muted-foreground mt-1">Manage your account settings and preferences</p>
           </div>
+
+          {serverUser && moderationStatus !== "active" && (
+            <Card
+              role="status"
+              className={
+                moderationStatus === "warned"
+                  ? "border-amber-500/40 bg-amber-500/5"
+                  : "border-destructive/50 bg-destructive/5"
+              }
+            >
+              <CardContent className="flex gap-3 p-4">
+                <ShieldAlert
+                  size={20}
+                  className={`mt-0.5 shrink-0 ${moderationStatus === "warned" ? "text-amber-400" : "text-destructive"}`}
+                />
+                <div className="space-y-1">
+                  <h2 className="font-semibold">{moderationTitle}</h2>
+                  <p className="text-sm text-muted-foreground">
+                    {serverUser.moderationReason || (
+                      moderationStatus === "warned"
+                        ? "An administrator has issued a warning for this account."
+                        : "Access to Vitu is restricted until an administrator restores this account."
+                    )}
+                  </p>
+                  {serverUser.moderationUpdatedAt && (
+                    <p className="text-xs text-muted-foreground">
+                      Updated {new Date(serverUser.moderationUpdatedAt).toLocaleString()}
+                    </p>
+                  )}
+                  {isAccountRestricted && (
+                    <p className="text-xs text-muted-foreground">
+                      You can still view this status and sign out. Contact Vitu support if you believe this is a mistake.
+                    </p>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           <Card className="border-border/50 bg-card">
             <CardHeader>
@@ -557,7 +615,7 @@ function ProfileContent() {
                   </Avatar>
                   <button
                     onClick={handleAvatarClick}
-                    disabled={isUploadingAvatar}
+                    disabled={isUploadingAvatar || isAccountRestricted}
                     className="absolute -bottom-1 -right-1 bg-primary rounded-full p-1.5 hover:bg-primary/90 transition-colors disabled:opacity-60"
                     title="Change profile photo"
                   >
@@ -566,7 +624,7 @@ function ProfileContent() {
                       : <Camera size={12} className="text-primary-foreground" />
                     }
                   </button>
-                  <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
+                  <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} disabled={isAccountRestricted} />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold text-lg truncate">{displayName}</p>
@@ -587,6 +645,7 @@ function ProfileContent() {
                     id="firstName"
                     value={firstName}
                     onChange={(e) => setFirstName(e.target.value)}
+                    disabled={isAccountRestricted}
                     className="bg-background"
                     placeholder="First name"
                   />
@@ -597,6 +656,7 @@ function ProfileContent() {
                     id="lastName"
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
+                    disabled={isAccountRestricted}
                     className="bg-background"
                     placeholder="Last name"
                   />
@@ -613,6 +673,7 @@ function ProfileContent() {
                   inputMode="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
+                  disabled={isAccountRestricted}
                   className="bg-background"
                   placeholder="+256 7XX XXX XXX"
                 />
@@ -621,14 +682,14 @@ function ProfileContent() {
                 </p>
               </div>
 
-              <Button onClick={handleSaveProfile} disabled={isSaving} className="w-full sm:w-auto gap-2">
+              <Button onClick={handleSaveProfile} disabled={isSaving || isAccountRestricted} className="w-full sm:w-auto gap-2">
                 {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-                {isSaving ? "Saving..." : "Save Changes"}
+                {isSaving ? "Saving..." : isAccountRestricted ? "Profile editing unavailable" : "Save Changes"}
               </Button>
             </CardContent>
           </Card>
 
-          <DeviceSessionsCard />
+          {!isAccountRestricted && <DeviceSessionsCard />}
 
           {/* Email Info */}
           <Card className="border-border/50 bg-card">

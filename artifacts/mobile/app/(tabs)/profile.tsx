@@ -19,7 +19,7 @@ import { DeviceSessionsPanel } from "@/components/DeviceSessionsPanel";
 import { formatBytes, useDownloads } from "@/lib/downloads";
 import { useUser } from "@/lib/user";
 import { customFetch } from "@workspace/api-client-react";
-import { useGetUserSubscription } from "@workspace/api-client-react";
+import { useGetCurrentUser, useGetUserSubscription } from "@workspace/api-client-react";
 
 export default function ProfileScreen() {
   const colors = useColors();
@@ -29,8 +29,15 @@ export default function ProfileScreen() {
   const { signOut } = useClerk();
   const dls = useDownloads();
   const downloadCount = Object.keys(dls.downloads).length;
+  const currentUserQuery = useGetCurrentUser({
+    query: { enabled: !!user?.id, refetchInterval: 15_000 } as never,
+  });
+  const moderationStatus = currentUserQuery.data?.moderationStatus ?? user?.moderationStatus ?? "active";
+  const moderationReason = currentUserQuery.data?.moderationReason ?? user?.moderationReason ?? null;
+  const moderationUpdatedAt = currentUserQuery.data?.moderationUpdatedAt ?? user?.moderationUpdatedAt ?? null;
+  const isAccountRestricted = moderationStatus === "suspended" || moderationStatus === "banned";
 
-  const sub = useGetUserSubscription(user?.id ?? 0, { query: { enabled: !!user?.id } as never });
+  const sub = useGetUserSubscription(user?.id ?? 0, { query: { enabled: !!user?.id && !isAccountRestricted } as never });
 
   if (loading) {
     return (
@@ -110,8 +117,66 @@ export default function ProfileScreen() {
         </Text>
       </View>
 
+      {moderationStatus !== "active" && (
+        <View
+          accessibilityRole="alert"
+          style={[
+            styles.card,
+            {
+              marginTop: 20,
+              padding: 14,
+              backgroundColor: colors.card,
+              borderColor: isAccountRestricted ? colors.destructive : colors.primary,
+              flexDirection: "row",
+              alignItems: "flex-start",
+              gap: 10,
+            },
+          ]}
+        >
+          <Feather
+            name="alert-triangle"
+            size={18}
+            color={isAccountRestricted ? colors.destructive : colors.primary}
+          />
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={{ color: colors.foreground, fontFamily: "Inter_600SemiBold", fontSize: 14 }}>
+              {moderationStatus === "warned"
+                ? "Account warning"
+                : moderationStatus === "suspended"
+                  ? "Account suspended"
+                  : "Account banned"}
+            </Text>
+            <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 13, lineHeight: 19 }}>
+              {moderationReason || (
+                moderationStatus === "warned"
+                  ? "An administrator has issued a warning for this account."
+                  : "Access to Vitu is restricted until an administrator restores this account."
+              )}
+            </Text>
+            {moderationUpdatedAt && (
+              <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 11, marginTop: 2 }}>
+                Updated {new Date(moderationUpdatedAt).toLocaleString()}
+              </Text>
+            )}
+            {isAccountRestricted && (
+              <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 11, lineHeight: 16, marginTop: 2 }}>
+                You can still view this status and sign out. Contact Vitu support if you believe this is a mistake.
+              </Text>
+            )}
+          </View>
+        </View>
+      )}
+
       <Section title="Subscription" colors={colors}>
-        {sub.isLoading ? (
+        {isAccountRestricted ? (
+          <Row
+            icon="slash"
+            iconColor={colors.destructive}
+            title={moderationStatus === "banned" ? "Account banned" : "Account suspended"}
+            subtitle="Subscription access is unavailable while this restriction is active."
+            colors={colors}
+          />
+        ) : sub.isLoading ? (
           <View style={{ padding: 14 }}><ActivityIndicator color={colors.primary} /></View>
         ) : sub.data?.isSubscribed ? (
           <Row
@@ -132,23 +197,27 @@ export default function ProfileScreen() {
         )}
       </Section>
 
-      <Section title="Library" colors={colors}>
-        <Pressable onPress={() => router.push("/downloads")}>
-          <Row
-            icon="download-cloud"
-            title="Downloads"
-            subtitle={
-              downloadCount === 0
-                ? "No movies downloaded"
-                : `${downloadCount} ${downloadCount === 1 ? "movie" : "movies"} · ${formatBytes(dls.totalBytes)}`
-            }
-            colors={colors}
-            chevron
-          />
-        </Pressable>
-      </Section>
+      {!isAccountRestricted && (
+        <>
+          <Section title="Library" colors={colors}>
+            <Pressable onPress={() => router.push("/downloads")}>
+              <Row
+                icon="download-cloud"
+                title="Downloads"
+                subtitle={
+                  downloadCount === 0
+                    ? "No movies downloaded"
+                    : `${downloadCount} ${downloadCount === 1 ? "movie" : "movies"} · ${formatBytes(dls.totalBytes)}`
+                }
+                colors={colors}
+                chevron
+              />
+            </Pressable>
+          </Section>
 
-      <DeviceSessionsPanel />
+          <DeviceSessionsPanel />
+        </>
+      )}
 
       <Section title="Account" colors={colors}>
         <Pressable
@@ -167,11 +236,15 @@ export default function ProfileScreen() {
             chevron
           />
         </Pressable>
-        <View style={[styles.divider, { backgroundColor: colors.border }]} />
-        <Pressable onPress={() => router.push("/vj/login")}>
-          <Row icon="film" title="VJ portal" subtitle="Sign in as a VJ" colors={colors} chevron />
-        </Pressable>
-        <View style={[styles.divider, { backgroundColor: colors.border }]} />
+        {!isAccountRestricted && (
+          <>
+            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+            <Pressable onPress={() => router.push("/vj/login")}>
+              <Row icon="film" title="VJ portal" subtitle="Sign in as a VJ" colors={colors} chevron />
+            </Pressable>
+            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+          </>
+        )}
         <Pressable onPress={onSignOut}>
           <Row icon="log-out" iconColor={colors.destructive} title="Sign out" colors={colors} />
         </Pressable>

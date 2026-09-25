@@ -68,6 +68,7 @@ import type {
   UpdateVjMeBody,
   UpdateWithdrawalStatusBody,
   User,
+  UserModerationInput,
   VjEarnings,
   VjLoginBody,
   VjLoginResponse,
@@ -1680,6 +1681,79 @@ export const useCreateUser = <
 };
 
 /**
+ * @summary Get the current user's account and moderation status
+ */
+export const getGetCurrentUserUrl = () => {
+  return `/api/users/me`;
+};
+
+export const getCurrentUser = async (options?: RequestInit): Promise<User> => {
+  return customFetch<User>(getGetCurrentUserUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetCurrentUserQueryKey = () => {
+  return [`/api/users/me`] as const;
+};
+
+export const getGetCurrentUserQueryOptions = <
+  TData = Awaited<ReturnType<typeof getCurrentUser>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getCurrentUser>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetCurrentUserQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getCurrentUser>>> = ({
+    signal,
+  }) => getCurrentUser({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getCurrentUser>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetCurrentUserQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getCurrentUser>>
+>;
+export type GetCurrentUserQueryError = ErrorType<void>;
+
+/**
+ * @summary Get the current user's account and moderation status
+ */
+
+export function useGetCurrentUser<
+  TData = Awaited<ReturnType<typeof getCurrentUser>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getCurrentUser>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetCurrentUserQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
  * @summary List sessions signed into the current account
  */
 export const getListMyDevicesUrl = () => {
@@ -2399,6 +2473,93 @@ export function useListUsers<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Set or clear a user's moderation status
+ */
+export const getSetUserModerationUrl = (id: number) => {
+  return `/api/admin/users/${id}/moderation`;
+};
+
+export const setUserModeration = async (
+  id: number,
+  userModerationInput: UserModerationInput,
+  options?: RequestInit,
+): Promise<User> => {
+  return customFetch<User>(getSetUserModerationUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(userModerationInput),
+  });
+};
+
+export const getSetUserModerationMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setUserModeration>>,
+    TError,
+    { id: number; data: BodyType<UserModerationInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setUserModeration>>,
+  TError,
+  { id: number; data: BodyType<UserModerationInput> },
+  TContext
+> => {
+  const mutationKey = ["setUserModeration"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setUserModeration>>,
+    { id: number; data: BodyType<UserModerationInput> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return setUserModeration(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetUserModerationMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setUserModeration>>
+>;
+export type SetUserModerationMutationBody = BodyType<UserModerationInput>;
+export type SetUserModerationMutationError = ErrorType<void>;
+
+/**
+ * @summary Set or clear a user's moderation status
+ */
+export const useSetUserModeration = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setUserModeration>>,
+    TError,
+    { id: number; data: BodyType<UserModerationInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof setUserModeration>>,
+  TError,
+  { id: number; data: BodyType<UserModerationInput> },
+  TContext
+> => {
+  return useMutation(getSetUserModerationMutationOptions(options));
+};
 
 /**
  * @summary Get count of users currently online (heartbeat in last 2 min)
