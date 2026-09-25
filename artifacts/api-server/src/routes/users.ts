@@ -79,7 +79,16 @@ router.post("/", async (req, res) => {
 
 router.get("/me", async (req, res) => {
   const auth = getAuth(req);
-  if (!auth?.userId) return res.status(401).json({ error: "Unauthorized" });
+  if (!auth?.userId) {
+    req.log.warn(
+      {
+        bearerHeaderPresent: /^Bearer\s+/i.test(req.get("authorization") ?? ""),
+        clerkUserIdResolved: Boolean(auth?.userId),
+      },
+      "Clerk auth failed for GET /users/me",
+    );
+    return res.status(401).json({ error: "Unauthorized" });
+  }
 
   const refCodeRaw = typeof req.query.ref === "string" ? req.query.ref.toUpperCase().trim() : null;
 
