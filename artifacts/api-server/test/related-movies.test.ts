@@ -5,6 +5,7 @@ import test from "node:test";
 import express from "express";
 import { inArray } from "drizzle-orm";
 import { db, likesTable, moviesTable, pool } from "@workspace/db";
+import likesRouter from "../src/routes/likes";
 import moviesRouter from "../src/routes/movies";
 
 interface RelatedMovieResponse {
@@ -150,6 +151,12 @@ test("related movies rank matches, break ties by title, cap at eight, and includ
   ] as const;
 
   const app = express();
+  app.use("/api/likes", (req, _res, next) => {
+    Object.assign(req, {
+      auth: () => ({ userId: `related-test-viewer-${token}`, tokenType: "session_token" }),
+    });
+    next();
+  }, likesRouter);
   app.use("/api/movies", moviesRouter);
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -189,9 +196,12 @@ test("related movies rank matches, break ties by title, cap at eight, and includ
 
     const address = server.address();
     assert.ok(address && typeof address === "object");
-    const response = await fetch(`http://127.0.0.1:${address.port}/api/movies/${selectedId}/related`);
-    assert.equal(response.status, 200);
-    const body = await response.json() as RelatedMovieResponse[];
+    const readRelated = async (): Promise<RelatedMovieResponse[]> => {
+      const response = await fetch(`http://127.0.0.1:${address.port}/api/movies/${selectedId}/related`);
+      assert.equal(response.status, 200);
+      return await response.json() as RelatedMovieResponse[];
+    };
+    const body = await readRelated();
 
     const expectedOrder = [
       "all",
@@ -220,6 +230,49 @@ test("related movies rank matches, break ties by title, cap at eight, and includ
       expectedOrder.map((movie) => movie.likeCount),
       "each recommendation should have its own like total (including zero)",
     );
+
+    const toggledMovieId = idsByTitle.get(fixtures[1].title);
+    assert.ok(toggledMovieId);
+    const originalCounts = new Map(body.map((movie) => [movie.id, movie.likeCount]));
+    const assertOtherCountsUnchanged = (recommendations: RelatedMovieResponse[]) => {
+      for (const [movieId, likeCount] of originalCounts) {
+        const recommendation = recommendations.find((movie) => movie.id === movieId);
+        assert.ok(recommendation, `recommendation ${movieId} should remain in the related list`);
+        if (movieId !== toggledMovieId) {
+          assert.equal(recommendation.likeCount, likeCount, `recommendation ${movieId} should keep its like total`);
+        }
+      }
+    };
+
+    const likeResponse = await fetch(`http://127.0.0.1:${address.port}/api/likes/${toggledMovieId}/toggle`, {
+      method: "POST",
+    });
+    assert.equal(likeResponse.status, 200);
+    assert.deepEqual(await likeResponse.json(), {
+      liked: true,
+      count: (originalCounts.get(toggledMovieId) ?? 0) + 1,
+    });
+
+    const afterLike = await readRelated();
+    const likedRecommendation = afterLike.find((movie) => movie.id === toggledMovieId);
+    assert.ok(likedRecommendation);
+    assert.equal(likedRecommendation.likeCount, (originalCounts.get(toggledMovieId) ?? 0) + 1);
+    assertOtherCountsUnchanged(afterLike);
+
+    const unlikeResponse = await fetch(`http://127.0.0.1:${address.port}/api/likes/${toggledMovieId}/toggle`, {
+      method: "POST",
+    });
+    assert.equal(unlikeResponse.status, 200);
+    assert.deepEqual(await unlikeResponse.json(), {
+      liked: false,
+      count: originalCounts.get(toggledMovieId) ?? 0,
+    });
+
+    const afterUnlike = await readRelated();
+    const unlikedRecommendation = afterUnlike.find((movie) => movie.id === toggledMovieId);
+    assert.ok(unlikedRecommendation);
+    assert.equal(unlikedRecommendation.likeCount, originalCounts.get(toggledMovieId) ?? 0);
+    assertOtherCountsUnchanged(afterUnlike);
   } finally {
     await db.delete(likesTable).where(inArray(likesTable.movieId, movieIds));
     await db.delete(moviesTable).where(inArray(moviesTable.id, movieIds));
