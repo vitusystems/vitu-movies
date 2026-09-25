@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { ChevronLeft, ChevronRight, Film, Languages } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight, Film, Languages, Search, X } from "lucide-react";
 import { useListMovies } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { MovieCard } from "@/components/movie-card";
@@ -12,8 +12,17 @@ const PAGE_SIZE = 15;
 export default function MovieCollectionPage({ kind }: { kind: CollectionKind }) {
   const isClearCopy = kind === "clear-copies";
   const [page, setPage] = useState(1);
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
   const { data, isLoading, isError, refetch } = useListMovies({
     isClearCopy,
+    search: search || undefined,
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
   });
@@ -38,6 +47,40 @@ export default function MovieCollectionPage({ kind }: { kind: CollectionKind }) 
             <h1 className="text-2xl font-bold tracking-tight md:text-3xl">{title}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{description}</p>
           </div>
+        </div>
+
+        <div className="relative mb-6 max-w-xl">
+          <Search
+            size={17}
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+          />
+          <input
+            type="search"
+            value={searchInput}
+            onChange={(event) => {
+              setSearchInput(event.target.value);
+              setPage(1);
+            }}
+            placeholder={`Search ${title.toLowerCase()} movies`}
+            aria-label={`Search ${title.toLowerCase()} movies`}
+            data-testid="input-movie-collection-search"
+            className="h-11 w-full rounded-lg border border-border/60 bg-card pl-10 pr-10 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              data-testid="button-clear-movie-search"
+              onClick={() => {
+                setSearchInput("");
+                setPage(1);
+              }}
+              className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         {isLoading ? (
@@ -94,7 +137,11 @@ export default function MovieCollectionPage({ kind }: { kind: CollectionKind }) 
         ) : (
           <div className="rounded-xl border border-border/50 bg-card/50 py-16 text-center">
             <CategoryIcon size={36} className="mx-auto mb-3 text-muted-foreground/50" aria-hidden="true" />
-            <p className="text-muted-foreground">No {title.toLowerCase()} movies yet.</p>
+            <p className="text-muted-foreground">
+              {search
+                ? `No ${title.toLowerCase()} movies match “${search}”.`
+                : `No ${title.toLowerCase()} movies yet.`}
+            </p>
           </div>
         )}
       </section>
