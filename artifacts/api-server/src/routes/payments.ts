@@ -416,7 +416,8 @@ router.get("/analytics", requireAdmin, async (req, res) => {
   }
 
   const successful = inArray(paymentRequestsTable.status, ["paid", "approved"]);
-  const bucket = sql<string>`to_char(date_trunc(${granularity}, ${paymentRequestsTable.createdAt}), 'YYYY-MM-DD')`;
+  const granularitySql = granularity === "month" ? sql.raw("'month'") : sql.raw("'day'");
+  const bucket = sql<string>`to_char(date_trunc(${granularitySql}, ${paymentRequestsTable.createdAt}), 'YYYY-MM-DD')`;
   const [summaryRows, trendRows, planRows] = await Promise.all([
     db.select({
       status: paymentRequestsTable.status,
