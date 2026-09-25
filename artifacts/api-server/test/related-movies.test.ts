@@ -241,6 +241,12 @@ test("related movies rank matches, break ties by title, cap at eight, and includ
       [],
       "a movie with no matching genre, cast, or VJ should return an empty related list",
     );
+    await db.delete(moviesTable).where(inArray(moviesTable.id, [noMatchId]));
+    const missingTargetResponse = await fetch(
+      `http://127.0.0.1:${address.port}/api/movies/${noMatchId}/related`,
+    );
+    assert.equal(missingTargetResponse.status, 404);
+    assert.deepEqual(await missingTargetResponse.json(), { error: "Movie not found" });
     assert.deepEqual(
       body.map((movie) => movie.likeCount),
       expectedOrder.map((movie) => movie.likeCount),
