@@ -20,21 +20,21 @@ export default function VjLoginScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
   const submit = async () => {
-    const u = username.trim().toLowerCase();
-    if (!u || !password) {
-      Alert.alert("Missing info", "Enter your VJ username/email and password.");
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !password) {
+      Alert.alert("Missing info", "Enter the email and password provided by your admin.");
       return;
     }
     setBusy(true);
     try {
       const data = await vjJson<{ token: string; subAdmin: { displayName: string } }>(
         "/api/sub-admins/login",
-        { method: "POST", body: JSON.stringify({ username: u, password }) },
+        { method: "POST", body: JSON.stringify({ email: normalizedEmail, password }) },
       );
       await setVjToken(data.token);
       router.replace("/vj");
@@ -62,17 +62,18 @@ export default function VjLoginScreen() {
           <View style={[styles.logo, { backgroundColor: colors.card, borderColor: colors.primary }]}>
             <Feather name="film" size={32} color={colors.primary} />
           </View>
-          <Text style={[styles.h1, { color: colors.foreground, marginTop: 16 }]}>VJ Portal</Text>
+          <Text style={[styles.h1, { color: colors.foreground, marginTop: 16 }]}>VJ Sign In</Text>
           <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 13, marginTop: 6 }}>
-            Sign in to upload movies and track earnings.
+            Use the email and password provided by your admin.
           </Text>
         </View>
 
         <View style={{ gap: 14 }}>
           <Field
-            label="Username or email"
-            value={username}
-            onChangeText={setUsername}
+            label="Email"
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
             colors={colors}

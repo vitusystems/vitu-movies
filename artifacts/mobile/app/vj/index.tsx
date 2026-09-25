@@ -71,14 +71,14 @@ export default function VjDashboard() {
 
   if (loading) {
     return (
-      <VjScaffold title="VJ Portal">
+      <VjScaffold title="VJ Dashboard">
         <View style={[styles.center]}><ActivityIndicator color={colors.primary} /></View>
       </VjScaffold>
     );
   }
 
   return (
-    <VjScaffold title="VJ Portal" rightLabel="Sign out" onRight={onLogout}>
+    <VjScaffold title="VJ Dashboard" rightLabel="Sign out" onRight={onLogout}>
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}

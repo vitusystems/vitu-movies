@@ -7,7 +7,6 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-const DISMISSED_KEY = "vitu_install_dismissed";
 const PUSH_DISMISSED_KEY = "vitu_push_dismissed";
 const LAST_SEEN_KEY = "vitu_last_seen_movies";
 
@@ -241,6 +240,7 @@ export function PushNotificationPrompt() {
 
 export function useInstallApp() {
   const [prompt, setPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [installationAvailable, setInstallationAvailable] = useState(false);
   const [isIos, setIsIos] = useState(false);
   const [isAndroid, setIsAndroid] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
@@ -248,25 +248,31 @@ export function useInstallApp() {
   const [iosInstructionsOpen, setIosInstructionsOpen] = useState(false);
 
   useEffect(() => {
-    const isStandalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      (window.navigator as any).standalone === true;
-    if (isStandalone) {
+    const checkInstalled = () => {
+      const isStandalone =
+        window.matchMedia("(display-mode: standalone)").matches ||
+        (window.navigator as any).standalone === true;
+      if (!isStandalone) return;
       setIsInstalled(true);
-      return;
-    }
+      setPrompt(null);
+    };
+    checkInstalled();
 
     const ua = navigator.userAgent;
     const ios = /iphone|ipad|ipod/i.test(ua) && !(window as any).MSStream;
     const android = /android/i.test(ua);
-    const mobile = ios || android || /mobi|tablet/i.test(ua);
+    const isMobileUserAgent = ios || android || /mobi|tablet/i.test(ua);
+    const viewportQuery = window.matchMedia("(max-width: 767px)");
+    const updateMobile = () => setIsMobile(isMobileUserAgent || viewportQuery.matches);
+    updateMobile();
+    viewportQuery.addEventListener?.("change", updateMobile);
     if (ios) setIsIos(true);
     if (android) setIsAndroid(true);
-    if (mobile) setIsMobile(true);
 
     const handler = (e: Event) => {
       e.preventDefault();
       setPrompt(e as BeforeInstallPromptEvent);
+      setInstallationAvailable(true);
     };
     window.addEventListener("beforeinstallprompt", handler);
 
@@ -277,23 +283,30 @@ export function useInstallApp() {
     window.addEventListener("appinstalled", installedHandler);
 
     const mq = window.matchMedia("(display-mode: standalone)");
-    const mqHandler = (e: MediaQueryListEvent) => {
-      if (e.matches) setIsInstalled(true);
-    };
+    const mqHandler = (e: MediaQueryListEvent) => { if (e.matches) installedHandler(); };
     mq.addEventListener?.("change", mqHandler);
+    window.addEventListener("pageshow", checkInstalled);
+    document.addEventListener("visibilitychange", checkInstalled);
 
     return () => {
       window.removeEventListener("beforeinstallprompt", handler);
       window.removeEventListener("appinstalled", installedHandler);
       mq.removeEventListener?.("change", mqHandler);
+      viewportQuery.removeEventListener?.("change", updateMobile);
+      window.removeEventListener("pageshow", checkInstalled);
+      document.removeEventListener("visibilitychange", checkInstalled);
     };
   }, []);
 
   const promptInstall = async () => {
     if (prompt) {
-      await prompt.prompt();
-      const { outcome } = await prompt.userChoice;
-      if (outcome === "accepted") setIsInstalled(true);
+      try {
+        await prompt.prompt();
+        const { outcome } = await prompt.userChoice;
+        if (outcome === "accepted") setIsInstalled(true);
+      } catch {
+        setIosInstructionsOpen(true);
+      }
       setPrompt(null);
       return;
     }
@@ -304,64 +317,97 @@ export function useInstallApp() {
   // Show the install button if not already installed AND either:
   //  - we have a native install prompt (modern Chrome/Edge desktop & Android), OR
   //  - the user is on a mobile device (so we can show manual instructions for iOS / older Android)
-  const canInstall = !isInstalled && (prompt !== null || isMobile);
+  const canInstall = !isInstalled && (prompt !== null || installationAvailable || isMobile);
 
   return { canInstall, isInstalled, isIos, isAndroid, isMobile, promptInstall, iosInstructionsOpen, setIosInstructionsOpen };
 }
 
-export function InstallAppButton() {
-  const { canInstall, isIos, isAndroid, promptInstall, iosInstructionsOpen, setIosInstructionsOpen } = useInstallApp();
-  if (!canInstall) return null;
+export function InstallBanner() {
+  const {
+    canInstall,
+    isInstalled,
+    isIos,
+    isAndroid,
+    promptInstall,
+    iosInstructionsOpen,
+    setIosInstructionsOpen,
+  } = useInstallApp();
+
+  if (!canInstall || isInstalled) return null;
 
   return (
     <>
-      <Button
-        size="sm"
-        onClick={promptInstall}
-        className="gap-2 shadow-[0_0_12px_rgba(74,222,128,0.2)]"
+      <div
+        role="region"
+        aria-label="Install Vitu Movies"
+        className="fixed inset-x-0 bottom-0 z-[60] border-t border-border/70 bg-background/95 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shadow-[0_-8px_30px_rgba(0,0,0,0.18)] backdrop-blur md:bottom-5 md:left-auto md:right-5 md:w-[min(28rem,calc(100vw-2.5rem))] md:rounded-2xl md:border md:px-4 md:pb-4"
+        data-testid="install-app-bottom-nav"
       >
-        <Download size={14} />
-        Install App
-      </Button>
+        <div className="mx-auto flex max-w-screen-sm items-center gap-3 md:max-w-none">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary/15">
+            <Download size={18} className="text-primary" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold">Install Vitu Movies</p>
+            <p className="truncate text-xs text-muted-foreground">
+              Add Vitu to your home screen for quick access.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            onClick={promptInstall}
+            className="shrink-0 gap-1.5"
+            data-testid="button-install-app"
+          >
+            <Download size={14} />
+            Install
+          </Button>
+        </div>
+      </div>
+
       {iosInstructionsOpen && (
         <div
-          className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-[100] flex items-end justify-center bg-black/70 p-4 backdrop-blur-sm sm:items-center"
           onClick={() => setIosInstructionsOpen(false)}
         >
           <div
-            className="bg-card border border-primary/30 rounded-2xl p-6 max-w-sm w-full shadow-[0_0_40px_rgba(74,222,128,0.2)]"
+            className="w-full max-w-sm rounded-2xl border border-primary/30 bg-card p-6 shadow-[0_0_40px_rgba(74,222,128,0.2)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between mb-4">
+            <div className="mb-4 flex items-start justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-primary/20 border border-primary/30 flex items-center justify-center">
-                  <span className="text-primary font-black text-lg">V</span>
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-primary/30 bg-primary/20">
+                  <span className="text-lg font-black text-primary">V</span>
                 </div>
                 <div>
                   <h3 className="font-semibold">Install Vitu Movies</h3>
                   <p className="text-xs text-muted-foreground">
-                    {isIos ? "iPhone / iPad" : isAndroid ? "Android" : "Mobile"}
+                    {isIos ? "iPhone / iPad" : isAndroid ? "Android" : "Your browser"}
                   </p>
                 </div>
               </div>
-              <button onClick={() => setIosInstructionsOpen(false)} className="text-muted-foreground hover:text-foreground">
+              <button
+                onClick={() => setIosInstructionsOpen(false)}
+                className="text-muted-foreground hover:text-foreground"
+                aria-label="Close install instructions"
+              >
                 <X size={18} />
               </button>
             </div>
             {isIos ? (
-              <ol className="text-sm text-muted-foreground space-y-3 list-decimal list-inside">
+              <ol className="list-inside list-decimal space-y-3 text-sm text-muted-foreground">
                 <li>Tap the <strong className="text-foreground">Share</strong> button at the bottom of Safari.</li>
-                <li>Scroll down and tap <strong className="text-foreground">"Add to Home Screen"</strong>.</li>
+                <li>Scroll down and tap <strong className="text-foreground">“Add to Home Screen”</strong>.</li>
                 <li>Tap <strong className="text-foreground">Add</strong> in the top right.</li>
               </ol>
             ) : (
-              <ol className="text-sm text-muted-foreground space-y-3 list-decimal list-inside">
-                <li>Open the browser menu (the <strong className="text-foreground">⋮</strong> three dots, top right).</li>
-                <li>Tap <strong className="text-foreground">"Install app"</strong> or <strong className="text-foreground">"Add to Home screen"</strong>.</li>
-                <li>Tap <strong className="text-foreground">Install</strong> to confirm.</li>
+              <ol className="list-inside list-decimal space-y-3 text-sm text-muted-foreground">
+                <li>Open your browser menu.</li>
+                <li>Choose <strong className="text-foreground">“Install app”</strong> or <strong className="text-foreground">“Add to Home screen”</strong>.</li>
+                <li>Confirm the installation.</li>
               </ol>
             )}
-            <Button onClick={() => setIosInstructionsOpen(false)} className="w-full mt-5">
+            <Button onClick={() => setIosInstructionsOpen(false)} className="mt-5 w-full">
               Got it
             </Button>
           </div>
@@ -369,8 +415,4 @@ export function InstallAppButton() {
       )}
     </>
   );
-}
-
-export function InstallBanner() {
-  return null;
 }

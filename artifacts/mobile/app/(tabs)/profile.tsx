@@ -66,15 +66,6 @@ export default function ProfileScreen() {
         >
           <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_600SemiBold", fontSize: 15 }}>Sign in</Text>
         </Pressable>
-        <Pressable
-          onPress={() => router.push("/vj/login")}
-          style={{ marginTop: 16 }}
-          hitSlop={6}
-        >
-          <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_500Medium", fontSize: 13 }}>
-            VJ portal →
-          </Text>
-        </Pressable>
       </ScrollView>
     );
   }
@@ -236,15 +227,6 @@ export default function ProfileScreen() {
             chevron
           />
         </Pressable>
-        {!isAccountRestricted && (
-          <>
-            <View style={[styles.divider, { backgroundColor: colors.border }]} />
-            <Pressable onPress={() => router.push("/vj/login")}>
-              <Row icon="film" title="VJ portal" subtitle="Sign in as a VJ" colors={colors} chevron />
-            </Pressable>
-            <View style={[styles.divider, { backgroundColor: colors.border }]} />
-          </>
-        )}
         <Pressable onPress={onSignOut}>
           <Row icon="log-out" iconColor={colors.destructive} title="Sign out" colors={colors} />
         </Pressable>
