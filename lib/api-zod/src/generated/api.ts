@@ -288,6 +288,38 @@ export const IncrementMovieViewResponse = zod.object({
 });
 
 /**
+ * @summary Start authenticated playback-time tracking for a movie or episode
+ */
+export const StartMovieWatchSessionParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const StartMovieWatchSessionBody = zod.object({
+  season: zod.number().min(1).optional(),
+  episode: zod.number().min(1).optional(),
+});
+
+/**
+ * @summary Record server-timed playback while a movie or episode is playing or paused
+ */
+export const UpdateMovieWatchSessionParams = zod.object({
+  id: zod.coerce.number(),
+  sessionId: zod.coerce.string(),
+});
+
+export const UpdateMovieWatchSessionBody = zod.object({
+  isPlaying: zod.boolean(),
+});
+
+export const updateMovieWatchSessionResponseAcceptedSecondsMin = 0;
+
+export const UpdateMovieWatchSessionResponse = zod.object({
+  acceptedSeconds: zod
+    .number()
+    .min(updateMovieWatchSessionResponseAcceptedSecondsMin),
+});
+
+/**
  * @summary Get movies related by genre, cast, or VJ
  */
 export const GetRelatedMoviesParams = zod.object({
@@ -1146,11 +1178,12 @@ export const ChangeVjPasswordResponse = zod.object({
 export const GetVjEarningsResponse = zod.object({
   movieCount: zod.number(),
   totalViews: zod.number(),
+  watchHours: zod.number(),
   grossUgx: zod.number(),
   paidUgx: zod.number(),
   pendingUgx: zod.number(),
   availableUgx: zod.number(),
-  ratePerViewUgx: zod.number(),
+  ratePer1000WatchHoursUgx: zod.number(),
 });
 
 /**
@@ -1172,6 +1205,7 @@ export const GetVjAnalyticsResponse = zod.object({
       id: zod.number(),
       title: zod.string(),
       views: zod.number(),
+      watchHours: zod.number(),
       earningsUgx: zod.number(),
     }),
   ),
@@ -1207,6 +1241,7 @@ export const GetAdminVjAnalyticsResponse = zod.object({
       id: zod.number(),
       title: zod.string(),
       views: zod.number(),
+      watchHours: zod.number(),
       earningsUgx: zod.number(),
     }),
   ),
@@ -1231,6 +1266,7 @@ export const ListVjMoviesResponseItem = zod.object({
   genre: zod.string(),
   year: zod.number(),
   viewCount: zod.number(),
+  watchHours: zod.number(),
   earningsUgx: zod.number(),
   createdAt: zod.string(),
 });
@@ -1306,11 +1342,12 @@ export const ListSubAdminsResponseItem = zod
       earnings: zod.object({
         movieCount: zod.number(),
         totalViews: zod.number(),
+        watchHours: zod.number(),
         grossUgx: zod.number(),
         paidUgx: zod.number(),
         pendingUgx: zod.number(),
         availableUgx: zod.number(),
-        ratePerViewUgx: zod.number(),
+        ratePer1000WatchHoursUgx: zod.number(),
       }),
     }),
   );

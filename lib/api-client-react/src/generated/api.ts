@@ -75,6 +75,10 @@ import type {
   VjLoginBody,
   VjLoginResponse,
   VjMovie,
+  WatchSessionStartBody,
+  WatchSessionStartResponse,
+  WatchSessionUpdateBody,
+  WatchSessionUpdateResponse,
   Withdrawal,
 } from "./api.schemas";
 
@@ -1089,6 +1093,192 @@ export const useIncrementMovieView = <
   TContext
 > => {
   return useMutation(getIncrementMovieViewMutationOptions(options));
+};
+
+/**
+ * @summary Start authenticated playback-time tracking for a movie or episode
+ */
+export const getStartMovieWatchSessionUrl = (id: number) => {
+  return `/api/movies/${id}/watch-sessions`;
+};
+
+export const startMovieWatchSession = async (
+  id: number,
+  watchSessionStartBody: WatchSessionStartBody,
+  options?: RequestInit,
+): Promise<WatchSessionStartResponse> => {
+  return customFetch<WatchSessionStartResponse>(
+    getStartMovieWatchSessionUrl(id),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(watchSessionStartBody),
+    },
+  );
+};
+
+export const getStartMovieWatchSessionMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof startMovieWatchSession>>,
+    TError,
+    { id: number; data: BodyType<WatchSessionStartBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof startMovieWatchSession>>,
+  TError,
+  { id: number; data: BodyType<WatchSessionStartBody> },
+  TContext
+> => {
+  const mutationKey = ["startMovieWatchSession"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof startMovieWatchSession>>,
+    { id: number; data: BodyType<WatchSessionStartBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return startMovieWatchSession(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type StartMovieWatchSessionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof startMovieWatchSession>>
+>;
+export type StartMovieWatchSessionMutationBody =
+  BodyType<WatchSessionStartBody>;
+export type StartMovieWatchSessionMutationError = ErrorType<void>;
+
+/**
+ * @summary Start authenticated playback-time tracking for a movie or episode
+ */
+export const useStartMovieWatchSession = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof startMovieWatchSession>>,
+    TError,
+    { id: number; data: BodyType<WatchSessionStartBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof startMovieWatchSession>>,
+  TError,
+  { id: number; data: BodyType<WatchSessionStartBody> },
+  TContext
+> => {
+  return useMutation(getStartMovieWatchSessionMutationOptions(options));
+};
+
+/**
+ * @summary Record server-timed playback while a movie or episode is playing or paused
+ */
+export const getUpdateMovieWatchSessionUrl = (
+  id: number,
+  sessionId: string,
+) => {
+  return `/api/movies/${id}/watch-sessions/${sessionId}`;
+};
+
+export const updateMovieWatchSession = async (
+  id: number,
+  sessionId: string,
+  watchSessionUpdateBody: WatchSessionUpdateBody,
+  options?: RequestInit,
+): Promise<WatchSessionUpdateResponse> => {
+  return customFetch<WatchSessionUpdateResponse>(
+    getUpdateMovieWatchSessionUrl(id, sessionId),
+    {
+      ...options,
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(watchSessionUpdateBody),
+    },
+  );
+};
+
+export const getUpdateMovieWatchSessionMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateMovieWatchSession>>,
+    TError,
+    { id: number; sessionId: string; data: BodyType<WatchSessionUpdateBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateMovieWatchSession>>,
+  TError,
+  { id: number; sessionId: string; data: BodyType<WatchSessionUpdateBody> },
+  TContext
+> => {
+  const mutationKey = ["updateMovieWatchSession"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateMovieWatchSession>>,
+    { id: number; sessionId: string; data: BodyType<WatchSessionUpdateBody> }
+  > = (props) => {
+    const { id, sessionId, data } = props ?? {};
+
+    return updateMovieWatchSession(id, sessionId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateMovieWatchSessionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateMovieWatchSession>>
+>;
+export type UpdateMovieWatchSessionMutationBody =
+  BodyType<WatchSessionUpdateBody>;
+export type UpdateMovieWatchSessionMutationError = ErrorType<void>;
+
+/**
+ * @summary Record server-timed playback while a movie or episode is playing or paused
+ */
+export const useUpdateMovieWatchSession = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateMovieWatchSession>>,
+    TError,
+    { id: number; sessionId: string; data: BodyType<WatchSessionUpdateBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateMovieWatchSession>>,
+  TError,
+  { id: number; sessionId: string; data: BodyType<WatchSessionUpdateBody> },
+  TContext
+> => {
+  return useMutation(getUpdateMovieWatchSessionMutationOptions(options));
 };
 
 /**

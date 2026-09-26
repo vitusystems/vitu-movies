@@ -1,12 +1,12 @@
 import { Router } from "express";
-import { db, withdrawalsTable, subAdminsTable, moviesTable } from "@workspace/db";
-import { eq, sql, desc } from "drizzle-orm";
+import { db, withdrawalsTable, subAdminsTable } from "@workspace/db";
+import { and, eq, gte, sql, desc } from "drizzle-orm";
 import { requireAdmin } from "../lib/admin-auth";
 import { requireSubAdmin, type SubAdminAuthedRequest } from "../lib/sub-admin-auth";
+import { getVjWatchStats } from "../lib/vj-earnings";
 
 const router = Router();
 
-const VIEW_RATE_UGX = 10;
 const MIN_WITHDRAW_UGX = 5000;
 
 function format(w: typeof withdrawalsTable.$inferSelect) {
@@ -44,19 +44,24 @@ router.post("/", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
   if (!mobileMoneyNumber) return res.status(400).json({ error: "Mobile money number required" });
 
   // Verify available balance
-  const [movieAgg] = await db
-    .select({ totalViews: sql<number>`coalesce(sum(${moviesTable.viewCount}), 0)` })
-    .from(moviesTable)
-    .where(eq(moviesTable.uploadedById, subAdminId));
+  const watchStats = await getVjWatchStats(subAdminId);
+  const [subAdmin] = await db
+    .select({ earningsCutoverAt: subAdminsTable.earningsCutoverAt })
+    .from(subAdminsTable)
+    .where(eq(subAdminsTable.id, subAdminId))
+    .limit(1);
   const [withdrawAgg] = await db
     .select({
       paid: sql<number>`coalesce(sum(case when ${withdrawalsTable.status} = 'paid' then ${withdrawalsTable.amountUgx} else 0 end), 0)`,
       pending: sql<number>`coalesce(sum(case when ${withdrawalsTable.status} in ('pending','approved') then ${withdrawalsTable.amountUgx} else 0 end), 0)`,
     })
     .from(withdrawalsTable)
-    .where(eq(withdrawalsTable.subAdminId, subAdminId));
+    .where(and(
+      eq(withdrawalsTable.subAdminId, subAdminId),
+      gte(withdrawalsTable.requestedAt, subAdmin?.earningsCutoverAt ?? new Date()),
+    ));
 
-  const gross = Number(movieAgg?.totalViews ?? 0) * VIEW_RATE_UGX;
+  const gross = watchStats.earningsUgx;
   const available = gross - Number(withdrawAgg?.paid ?? 0) - Number(withdrawAgg?.pending ?? 0);
   if (amountUgx > available) {
     return res.status(400).json({ error: `Insufficient balance. Available: UGX ${available.toLocaleString()}` });

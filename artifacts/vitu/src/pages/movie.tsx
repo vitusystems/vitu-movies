@@ -266,6 +266,9 @@ export default function MovieDetail() {
                 downloadable={subscription.canDownload}
                 downloadTitle={movie.title}
                 onDownload={logDownload}
+                watchMovieId={movie.id}
+                watchSeason={isSeries && activeUrl ? activeSeason : undefined}
+                watchEpisode={isSeries && activeUrl ? activeEpisode : undefined}
               />
             </div>
           )}

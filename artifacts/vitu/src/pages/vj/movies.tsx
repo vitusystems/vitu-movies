@@ -14,6 +14,7 @@ interface Row {
   genre: string;
   year: number;
   viewCount: number;
+  watchHours: number;
   earningsUgx: number;
   createdAt: string;
 }
@@ -30,7 +31,7 @@ export default function VjMovies() {
       <div className="space-y-5">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">My Movies</h1>
-          <p className="text-sm text-muted-foreground mt-1">Movies you have uploaded and the views/earnings they have generated.</p>
+          <p className="text-sm text-muted-foreground mt-1">Watch time and earnings for each movie or series.</p>
         </div>
         <div className="border border-border/50 rounded-xl bg-card overflow-hidden">
           <Table>
@@ -39,15 +40,16 @@ export default function VjMovies() {
                 <TableHead>Movie</TableHead>
                 <TableHead>Genre</TableHead>
                 <TableHead className="text-right">Views</TableHead>
+                <TableHead className="text-right">Watch hours</TableHead>
                 <TableHead className="text-right">Earnings (UGX)</TableHead>
                 <TableHead>Uploaded</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
-                <TableRow><TableCell colSpan={5} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
               ) : rows.length === 0 ? (
-                <TableRow><TableCell colSpan={5} className="text-center py-8 text-muted-foreground">No movies uploaded yet</TableCell></TableRow>
+                <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">No movies uploaded yet</TableCell></TableRow>
               ) : rows.map((m) => (
                 <TableRow key={m.id}>
                   <TableCell>
@@ -64,6 +66,7 @@ export default function VjMovies() {
                   </TableCell>
                   <TableCell>{m.genre}</TableCell>
                   <TableCell className="text-right tabular-nums"><span className="inline-flex items-center gap-1.5"><Eye size={14} className="text-muted-foreground" />{m.viewCount.toLocaleString()}</span></TableCell>
+                  <TableCell className="text-right tabular-nums">{m.watchHours.toLocaleString(undefined, { maximumFractionDigits: 2 })}</TableCell>
                   <TableCell className="text-right tabular-nums text-purple-400 font-medium">{m.earningsUgx.toLocaleString()}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">{new Date(m.createdAt).toLocaleDateString()}</TableCell>
                 </TableRow>

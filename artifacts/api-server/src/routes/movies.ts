@@ -1,7 +1,8 @@
 import { Router } from "express";
+import { randomUUID } from "node:crypto";
 import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
-import { moviesTable, downloadsTable, usersTable, likesTable, vjDailyViewsTable } from "@workspace/db";
+import { moviesTable, downloadsTable, usersTable, likesTable, vjDailyViewsTable, movieWatchSessionsTable, seasonsSchema } from "@workspace/db";
 import { eq, ilike, and, sql, or, desc, inArray, ne, count } from "drizzle-orm";
 import {
   ListMoviesQueryParams,
@@ -10,12 +11,15 @@ import {
   GetMovieParams,
   UpdateMovieParams,
   DeleteMovieParams,
+  StartMovieWatchSessionBody,
+  UpdateMovieWatchSessionBody,
 } from "@workspace/api-zod";
 import { sendPushToAll } from "../lib/push-helpers";
 import { canDownloadWithPlan, isSubscriptionActive } from "../lib/subscription-entitlements";
 import { requireAdmin } from "../lib/admin-auth";
 
 const router = Router();
+const MAX_WATCH_HEARTBEAT_SECONDS = 30;
 
 async function getLikeCounts(movieIds: number[]): Promise<Map<number, number>> {
   if (movieIds.length === 0) return new Map();
@@ -250,6 +254,117 @@ router.post("/:id/view", async (req, res) => {
 
   if (!updated) return res.status(404).json({ error: "Movie not found" });
   return res.json({ viewCount: updated.viewCount });
+});
+
+router.post("/:id/watch-sessions", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
+
+  const auth = getAuth(req);
+  if (!auth.userId) return res.status(401).json({ error: "Sign in to watch movies." });
+
+  const body = StartMovieWatchSessionBody.safeParse(req.body ?? {});
+  if (!body.success) return res.status(400).json({ error: body.error.message });
+
+  const [movie] = await db.select().from(moviesTable).where(eq(moviesTable.id, id)).limit(1);
+  if (!movie) return res.status(404).json({ error: "Movie not found" });
+
+  if (!movie.isFree) {
+    const [user] = await db.select().from(usersTable).where(eq(usersTable.clerkUserId, auth.userId)).limit(1);
+    if (!user || !isSubscriptionActive(user)) {
+      return res.status(403).json({ error: "An active subscription is required to watch.", code: "SUBSCRIPTION_REQUIRED" });
+    }
+  }
+
+  const hasSeason = body.data.season !== undefined;
+  const hasEpisode = body.data.episode !== undefined;
+  if (hasSeason !== hasEpisode) {
+    return res.status(400).json({ error: "Season and episode must be provided together." });
+  }
+
+  let mediaKey = "movie";
+  if (hasSeason && hasEpisode) {
+    if (!movie.isSeries) return res.status(400).json({ error: "Episodes can only be tracked for a series." });
+    const seasons = seasonsSchema.safeParse(movie.seasons);
+    const episodeExists = seasons.success && seasons.data.some((season) =>
+      season.season === body.data.season
+      && season.episodes.some((episode) => episode.ep === body.data.episode),
+    );
+    if (!episodeExists) return res.status(400).json({ error: "Episode not found in this series." });
+    mediaKey = `episode:${body.data.season}:${body.data.episode}`;
+  }
+
+  const now = new Date();
+  const sessionId = randomUUID();
+  const [session] = await db
+    .insert(movieWatchSessionsTable)
+    .values({
+      movieId: id,
+      mediaKey,
+      viewerClerkId: auth.userId,
+      sessionId,
+      isPlaying: true,
+      lastHeartbeatAt: now,
+    })
+    .onConflictDoUpdate({
+      target: [
+        movieWatchSessionsTable.movieId,
+        movieWatchSessionsTable.mediaKey,
+        movieWatchSessionsTable.viewerClerkId,
+      ],
+      set: {
+        sessionId,
+        isPlaying: true,
+        lastHeartbeatAt: now,
+      },
+    })
+    .returning({ sessionId: movieWatchSessionsTable.sessionId });
+
+  return res.status(201).json({ sessionId: session.sessionId });
+});
+
+router.patch("/:id/watch-sessions/:sessionId", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
+
+  const auth = getAuth(req);
+  if (!auth.userId) return res.status(401).json({ error: "Sign in to watch movies." });
+
+  const body = UpdateMovieWatchSessionBody.safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: body.error.message });
+
+  const now = new Date();
+  const acceptedSeconds = await db.transaction(async (tx) => {
+    const [session] = await tx
+      .select()
+      .from(movieWatchSessionsTable)
+      .where(and(
+        eq(movieWatchSessionsTable.movieId, id),
+        eq(movieWatchSessionsTable.sessionId, req.params.sessionId),
+        eq(movieWatchSessionsTable.viewerClerkId, auth.userId!),
+      ))
+      .for("update")
+      .limit(1);
+    if (!session) return null;
+
+    const elapsedSeconds = session.isPlaying
+      ? Math.max(0, Math.floor((now.getTime() - session.lastHeartbeatAt.getTime()) / 1000))
+      : 0;
+    const accepted = Math.min(elapsedSeconds, MAX_WATCH_HEARTBEAT_SECONDS);
+
+    await tx
+      .update(movieWatchSessionsTable)
+      .set({
+        watchedSeconds: sql`${movieWatchSessionsTable.watchedSeconds} + ${accepted}`,
+        isPlaying: body.data.isPlaying,
+        lastHeartbeatAt: now,
+      })
+      .where(eq(movieWatchSessionsTable.id, session.id));
+    return accepted;
+  });
+
+  if (acceptedSeconds === null) return res.status(404).json({ error: "Playback session not found." });
+  return res.json({ acceptedSeconds });
 });
 
 router.post("/:id/download", async (req, res) => {

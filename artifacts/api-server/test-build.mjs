@@ -19,6 +19,7 @@ await build({
     "payment-expiry.test": path.resolve(artifactDir, "test/payment-expiry.test.ts"),
     "payment-mode.test": path.resolve(artifactDir, "test/payment-mode.test.ts"),
     "moderation-access.test": path.resolve(artifactDir, "test/moderation-access.test.ts"),
+    "vj-earnings.test": path.resolve(artifactDir, "test/vj-earnings.test.ts"),
   },
   outdir: outputDir,
   platform: "node",

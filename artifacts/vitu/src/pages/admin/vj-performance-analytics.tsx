@@ -21,6 +21,7 @@ interface VjAccount {
   earnings: {
     movieCount: number;
     totalViews: number;
+    watchHours: number;
     grossUgx: number;
     availableUgx: number;
   };
@@ -80,7 +81,7 @@ export function VjPerformanceAnalytics({ vjs, accountsLoading }: VjPerformanceAn
         <div>
           <h2 className="text-xl font-semibold">VJ performance</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Select a VJ to review views, top movies, and upload activity.
+            Select a VJ to review views, watch hours, top movies, and upload activity.
           </p>
         </div>
         <div className="w-full space-y-1 sm:w-72">
@@ -113,14 +114,15 @@ export function VjPerformanceAnalytics({ vjs, accountsLoading }: VjPerformanceAn
       ) : analyticsLoading || !analytics || !selectedVj ? (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           <ChartCard title="Daily views · last 30 days"><div className="h-64 animate-pulse rounded-lg bg-muted/40" /></ChartCard>
-          <ChartCard title="Top movies by views"><div className="h-64 animate-pulse rounded-lg bg-muted/40" /></ChartCard>
+          <ChartCard title="Top movies by watch hours"><div className="h-64 animate-pulse rounded-lg bg-muted/40" /></ChartCard>
           <ChartCard title="Monthly uploads · last 12 months"><div className="h-56 animate-pulse rounded-lg bg-muted/40" /></ChartCard>
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
             <SummaryCard label="Movies uploaded" value={selectedVj.earnings.movieCount.toLocaleString()} />
             <SummaryCard label="Total views" value={selectedVj.earnings.totalViews.toLocaleString()} />
+            <SummaryCard label="Watch hours" value={selectedVj.earnings.watchHours.toLocaleString(undefined, { maximumFractionDigits: 2 })} />
             <SummaryCard label="Gross earnings" value={`UGX ${selectedVj.earnings.grossUgx.toLocaleString()}`} />
             <SummaryCard label="Available" value={`UGX ${selectedVj.earnings.availableUgx.toLocaleString()}`} />
           </div>
@@ -163,7 +165,7 @@ export function VjPerformanceAnalytics({ vjs, accountsLoading }: VjPerformanceAn
               </p>
             </ChartCard>
 
-            <ChartCard title="Top movies by views">
+            <ChartCard title="Top movies by watch hours">
               {analytics.topMovies.length ? (
                 <div className="h-64 w-full">
                   <ResponsiveContainer width="100%" height="100%">
@@ -171,8 +173,8 @@ export function VjPerformanceAnalytics({ vjs, accountsLoading }: VjPerformanceAn
                       <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="hsl(var(--border))" />
                       <XAxis
                         type="number"
-                        allowDecimals={false}
-                        tickFormatter={(value) => Number(value).toLocaleString()}
+                        allowDecimals
+                        tickFormatter={(value) => Number(value).toLocaleString(undefined, { maximumFractionDigits: 1 })}
                         tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
                         axisLine={false}
                         tickLine={false}
@@ -187,10 +189,10 @@ export function VjPerformanceAnalytics({ vjs, accountsLoading }: VjPerformanceAn
                         tickLine={false}
                       />
                       <Tooltip
-                        formatter={(value) => [Number(value ?? 0).toLocaleString(), "Views"]}
+                        formatter={(value) => [Number(value ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 }), "Watch hours"]}
                         contentStyle={{ background: "hsl(var(--card))", borderColor: "hsl(var(--border))", borderRadius: 10 }}
                       />
-                      <Bar dataKey="views" fill="hsl(var(--primary))" radius={[0, 5, 5, 0]} maxBarSize={20} />
+                      <Bar dataKey="watchHours" fill="hsl(var(--primary))" radius={[0, 5, 5, 0]} maxBarSize={20} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>

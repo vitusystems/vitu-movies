@@ -24,6 +24,7 @@ interface SubAdmin {
   earnings: {
     movieCount: number;
     totalViews: number;
+    watchHours: number;
     grossUgx: number;
     paidUgx: number;
     pendingUgx: number;
@@ -70,7 +71,7 @@ export default function AdminSubAdmins() {
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
             <h1 className="text-3xl font-bold tracking-tight">Sub-Admins &amp; VJs</h1>
-            <p className="text-sm text-muted-foreground mt-1">Manage VJ accounts. They earn UGX 10 per view on movies they upload.</p>
+            <p className="text-sm text-muted-foreground mt-1">Manage VJ accounts. Payouts are UGX 120,000 for each full 1,000 hours watched per movie or episode.</p>
           </div>
           <Dialog open={createOpen} onOpenChange={setCreateOpen}>
             <DialogTrigger asChild>
@@ -105,6 +106,7 @@ export default function AdminSubAdmins() {
                 <TableHead>Role</TableHead>
                 <TableHead className="text-right">Movies</TableHead>
                 <TableHead className="text-right">Views</TableHead>
+                <TableHead className="text-right">Watch hours</TableHead>
                 <TableHead className="text-right">Earnings (UGX)</TableHead>
                 <TableHead className="text-right">Available</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
@@ -112,9 +114,9 @@ export default function AdminSubAdmins() {
             </TableHeader>
             <TableBody>
               {loading ? (
-                <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
               ) : rows.length === 0 ? (
-                <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">No accounts yet</TableCell></TableRow>
+                <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">No accounts yet</TableCell></TableRow>
               ) : rows.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell>
@@ -135,6 +137,7 @@ export default function AdminSubAdmins() {
                   <TableCell className="text-right tabular-nums">
                     <span className="inline-flex items-center gap-1"><Eye size={12} />{r.earnings.totalViews.toLocaleString()}</span>
                   </TableCell>
+                  <TableCell className="text-right tabular-nums">{r.earnings.watchHours.toLocaleString(undefined, { maximumFractionDigits: 2 })}</TableCell>
                   <TableCell className="text-right tabular-nums">{r.earnings.grossUgx.toLocaleString()}</TableCell>
                   <TableCell className="text-right tabular-nums text-primary font-medium">{r.earnings.availableUgx.toLocaleString()}</TableCell>
                   <TableCell className="text-right">

@@ -20,11 +20,12 @@ import {
 interface Earnings {
   movieCount: number;
   totalViews: number;
+  watchHours: number;
   grossUgx: number;
   paidUgx: number;
   pendingUgx: number;
   availableUgx: number;
-  ratePerViewUgx: number;
+  ratePer1000WatchHoursUgx: number;
 }
 interface Me {
   displayName: string;
@@ -54,13 +55,14 @@ export default function VjDashboard() {
         <div>
             <h1 className="text-3xl font-bold tracking-tight">Welcome back, {me?.displayName ?? "VJ"}</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            You earn <span className="text-purple-400 font-medium">UGX {earnings?.ratePerViewUgx ?? 10}</span> per view on movies you upload.
+            You earn <span className="text-purple-400 font-medium">UGX {(earnings?.ratePer1000WatchHoursUgx ?? 120000).toLocaleString()}</span> for each full 1,000 hours watched on each movie or episode.
           </p>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
           <Stat icon={<Film />} label="Movies Uploaded" value={(earnings?.movieCount ?? 0).toString()} />
           <Stat icon={<Eye />} label="Total Views" value={(earnings?.totalViews ?? 0).toLocaleString()} />
+          <Stat icon={<Clock />} label="Watch Hours" value={(earnings?.watchHours ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} />
           <Stat icon={<Banknote />} label="Gross Earnings" value={`UGX ${(earnings?.grossUgx ?? 0).toLocaleString()}`} tone="text-foreground" />
           <Stat icon={<Wallet />} label="Available to Withdraw" value={`UGX ${(earnings?.availableUgx ?? 0).toLocaleString()}`} tone="text-purple-400" />
         </div>
@@ -76,11 +78,11 @@ export default function VjDashboard() {
           </div>
           <div className="border border-border/50 rounded-xl bg-card p-5 space-y-2">
             <div className="flex items-center justify-between">
-              <h3 className="font-semibold">Paid Out (lifetime)</h3>
+              <h3 className="font-semibold">Paid Out Since Reset</h3>
               <Banknote size={18} className="text-primary" />
             </div>
             <p className="text-2xl font-bold tabular-nums">UGX {(earnings?.paidUgx ?? 0).toLocaleString()}</p>
-            <p className="text-xs text-muted-foreground">Total mobile money payments received</p>
+            <p className="text-xs text-muted-foreground">Payments under the current watch-hour payout balance</p>
           </div>
         </div>
 
@@ -96,7 +98,7 @@ export default function VjDashboard() {
           ) : analyticsLoading ? (
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
               <ChartCard title="Daily views · last 30 days"><div className="h-64 animate-pulse rounded-lg bg-muted/40" /></ChartCard>
-              <ChartCard title="Top movies by views"><div className="h-64 animate-pulse rounded-lg bg-muted/40" /></ChartCard>
+              <ChartCard title="Top movies by watch hours"><div className="h-64 animate-pulse rounded-lg bg-muted/40" /></ChartCard>
             </div>
           ) : analytics ? (
             <>
@@ -138,7 +140,7 @@ export default function VjDashboard() {
                   </p>
                 </ChartCard>
 
-                <ChartCard title="Top movies by views">
+                <ChartCard title="Top movies by watch hours">
                   {analytics.topMovies.length ? (
                     <div className="h-64 w-full">
                       <ResponsiveContainer width="100%" height="100%">
@@ -146,8 +148,8 @@ export default function VjDashboard() {
                           <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="hsl(var(--border))" />
                           <XAxis
                             type="number"
-                            allowDecimals={false}
-                            tickFormatter={(value) => Number(value).toLocaleString()}
+                            allowDecimals
+                            tickFormatter={(value) => Number(value).toLocaleString(undefined, { maximumFractionDigits: 1 })}
                             tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
                             axisLine={false}
                             tickLine={false}
@@ -162,10 +164,10 @@ export default function VjDashboard() {
                             tickLine={false}
                           />
                           <Tooltip
-                            formatter={(value) => [Number(value ?? 0).toLocaleString(), "Views"]}
+                            formatter={(value) => [Number(value ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 }), "Watch hours"]}
                             contentStyle={{ background: "hsl(var(--card))", borderColor: "hsl(var(--border))", borderRadius: 10 }}
                           />
-                          <Bar dataKey="views" fill="hsl(var(--primary))" radius={[0, 5, 5, 0]} maxBarSize={20} />
+                          <Bar dataKey="watchHours" fill="hsl(var(--primary))" radius={[0, 5, 5, 0]} maxBarSize={20} />
                         </BarChart>
                       </ResponsiveContainer>
                     </div>

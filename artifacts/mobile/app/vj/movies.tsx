@@ -16,8 +16,6 @@ import { VjScaffold } from "@/components/VjScaffold";
 import { useColors } from "@/hooks/useColors";
 import { getVjToken, vjJson, type VjMovie } from "@/lib/vj-fetch";
 
-const fmtUgx = (n: number) => `UGX ${n.toLocaleString()}`;
-
 export default function VjMoviesScreen() {
   const colors = useColors();
   const router = useRouter();
@@ -91,15 +89,15 @@ export default function VjMoviesScreen() {
                 </Text>
                 <View style={{ flexDirection: "row", marginTop: 8, gap: 16 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                    <Feather name="eye" size={11} color={colors.mutedForeground} />
+                    <Feather name="clock" size={11} color={colors.mutedForeground} />
                     <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_500Medium", fontSize: 11 }}>
-                      {item.views.toLocaleString()}
+                      {item.watchHours.toLocaleString()} watch hours
                     </Text>
                   </View>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                     <Feather name="dollar-sign" size={11} color={colors.primary} />
                     <Text style={{ color: colors.primary, fontFamily: "Inter_700Bold", fontSize: 11 }}>
-                      {fmtUgx(item.earnings)}
+                      UGX {item.earningsUgx.toLocaleString()}
                     </Text>
                   </View>
                 </View>

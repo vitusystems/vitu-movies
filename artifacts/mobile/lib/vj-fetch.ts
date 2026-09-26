@@ -63,8 +63,9 @@ export interface VjMovie {
   genre: string;
   year: number;
   isFree: boolean;
-  views: number;
-  earnings: number;
+  viewCount: number;
+  watchHours: number;
+  earningsUgx: number;
   createdAt: string;
 }
 

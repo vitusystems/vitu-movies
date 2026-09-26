@@ -123,12 +123,12 @@ export default function VjDashboard() {
           </View>
 
           <View style={{ flexDirection: "row", gap: 10 }}>
-            <Stat label="Total views" value={(earnings?.totalViews ?? 0).toLocaleString()} colors={colors} />
+            <Stat label="Watch hours" value={(earnings?.watchHours ?? 0).toLocaleString()} colors={colors} />
             <Stat label="Movies" value={String(earnings?.movieCount ?? 0)} colors={colors} />
           </View>
           <View style={{ flexDirection: "row", gap: 10 }}>
             <Stat label="Gross earnings" value={fmtUgx(earnings?.grossUgx ?? 0)} colors={colors} />
-            <Stat label="Pending payout" value={fmtUgx(earnings?.pendingUgx ?? 0)} colors={colors} />
+            <Stat label="Rate / 1,000 hours" value={fmtUgx(earnings?.ratePer1000WatchHoursUgx ?? 120000)} colors={colors} />
           </View>
         </View>
 
@@ -143,7 +143,7 @@ export default function VjDashboard() {
         </View>
 
         <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 11, textAlign: "center", marginTop: 32, lineHeight: 16 }}>
-          You earn 10 UGX per qualified view. Minimum withdrawal: UGX 5,000.
+          VJ earnings are UGX 120,000 for every full 1,000 watch hours. Minimum withdrawal: UGX 5,000.
         </Text>
       </ScrollView>
     </VjScaffold>

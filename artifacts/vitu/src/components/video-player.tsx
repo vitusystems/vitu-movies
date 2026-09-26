@@ -1,7 +1,11 @@
 import { useState, useRef, useEffect, useCallback } from "react";
+import { useAuth } from "@clerk/react";
 import { Play, Pause, Volume2, VolumeX, Maximize, Minimize, SkipForward, SkipBack, Download, RotateCcw, RotateCw } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
+
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+const WATCH_HEARTBEAT_MS = 15_000;
 
 interface Episode { ep: number; title: string; url: string; }
 interface Season { season: number; episodes: Episode[]; }
@@ -17,14 +21,19 @@ interface VideoPlayerProps {
   downloadable?: boolean;
   downloadTitle?: string;
   onDownload?: () => void;
+  watchMovieId?: number;
+  watchSeason?: number;
+  watchEpisode?: number;
 }
 
 export function VideoPlayer({
   src, poster, onEnded, seasons, currentSeason, currentEpisode, onEpisodeChange,
-  downloadable, downloadTitle, onDownload,
+  downloadable, downloadTitle, onDownload, watchMovieId, watchSeason, watchEpisode,
 }: VideoPlayerProps) {
+  const { getToken, isSignedIn } = useAuth();
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const watchUpdateQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const [buffered, setBuffered] = useState(0);
@@ -36,6 +45,75 @@ export function VideoPlayer({
   const [showControls, setShowControls] = useState(true);
   const [isTouching, setIsTouching] = useState(false);
   const controlsTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const sendWatchState = useCallback((sessionId: string, playing: boolean) => {
+    const request = async () => {
+      const token = await getToken();
+      if (!token || !watchMovieId) return;
+      const response = await fetch(
+        `${basePath}/api/movies/${watchMovieId}/watch-sessions/${encodeURIComponent(sessionId)}`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ isPlaying: playing }),
+        },
+      );
+      if (!response.ok) throw new Error(`Watch session update failed (${response.status})`);
+    };
+    watchUpdateQueueRef.current = watchUpdateQueueRef.current
+      .catch(() => {})
+      .then(request);
+    return watchUpdateQueueRef.current;
+  }, [getToken, watchMovieId]);
+
+  useEffect(() => {
+    if (!watchMovieId || !isSignedIn || !isPlaying) return;
+
+    let disposed = false;
+    let sessionId: string | null = null;
+    let heartbeat: ReturnType<typeof setInterval> | undefined;
+
+    const startSession = async () => {
+      try {
+        const token = await getToken();
+        if (!token) return;
+        const response = await fetch(`${basePath}/api/movies/${watchMovieId}/watch-sessions`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(
+            watchSeason !== undefined && watchEpisode !== undefined
+              ? { season: watchSeason, episode: watchEpisode }
+              : {},
+          ),
+        });
+        if (!response.ok) return;
+        const result: { sessionId: string } = await response.json();
+        if (disposed) {
+          await sendWatchState(result.sessionId, false);
+          return;
+        }
+        sessionId = result.sessionId;
+        heartbeat = setInterval(() => {
+          if (sessionId) void sendWatchState(sessionId, true).catch(() => {});
+        }, WATCH_HEARTBEAT_MS);
+      } catch {
+        // Playback remains available if analytics tracking is temporarily unavailable.
+      }
+    };
+
+    void startSession();
+    return () => {
+      disposed = true;
+      if (heartbeat) clearInterval(heartbeat);
+      if (sessionId) void sendWatchState(sessionId, false).catch(() => {});
+    };
+  }, [getToken, isPlaying, isSignedIn, sendWatchState, watchEpisode, watchMovieId, watchSeason]);
 
   useEffect(() => {
     if (videoRef.current) {
@@ -54,9 +132,8 @@ export function VideoPlayer({
     if (isPlaying) {
       videoRef.current.pause();
     } else {
-      videoRef.current.play();
+      void videoRef.current.play().catch(() => setIsPlaying(false));
     }
-    setIsPlaying(!isPlaying);
   };
 
   const handleTimeUpdate = () => {
@@ -235,6 +312,8 @@ export function VideoPlayer({
         className="w-full h-full object-contain"
         onTimeUpdate={handleTimeUpdate}
         onLoadedMetadata={handleLoadedMetadata}
+        onPlay={() => setIsPlaying(true)}
+        onPause={() => setIsPlaying(false)}
         onEnded={handleEnded}
         onClick={togglePlay}
         onContextMenu={(e) => e.preventDefault()}

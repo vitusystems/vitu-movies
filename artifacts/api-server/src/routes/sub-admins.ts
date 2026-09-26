@@ -1,14 +1,14 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
-import { db, subAdminsTable, moviesTable, withdrawalsTable, usersTable, vjDailyViewsTable } from "@workspace/db";
+import { db, subAdminsTable, moviesTable, withdrawalsTable, usersTable, vjDailyViewsTable, movieWatchSessionsTable } from "@workspace/db";
 import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { requireAdmin } from "../lib/admin-auth";
 import { issueSubAdminToken, revokeSubAdminToken, requireSubAdmin, type SubAdminAuthedRequest } from "../lib/sub-admin-auth";
 import { GetVjAnalyticsResponse, VjCreateMovieBody } from "@workspace/api-zod";
+import { getVjWatchStats, VJ_PAYOUT_RATE_UGX } from "../lib/vj-earnings";
 
 const router = Router();
 
-const VIEW_RATE_UGX = 10; // 100 views = 1000 UGX
 const ANALYTICS_DAYS = 30;
 const UPLOAD_MONTHS = 12;
 
@@ -118,21 +118,40 @@ async function computeEarnings(subAdminId: number) {
     .from(moviesTable)
     .where(eq(moviesTable.uploadedById, subAdminId));
 
+  const watchStats = await getVjWatchStats(subAdminId);
+  const [subAdmin] = await db
+    .select({ earningsCutoverAt: subAdminsTable.earningsCutoverAt })
+    .from(subAdminsTable)
+    .where(eq(subAdminsTable.id, subAdminId))
+    .limit(1);
+
   const [withdrawAgg] = await db
     .select({
       paid: sql<number>`coalesce(sum(case when ${withdrawalsTable.status} = 'paid' then ${withdrawalsTable.amountUgx} else 0 end), 0)`,
       pending: sql<number>`coalesce(sum(case when ${withdrawalsTable.status} in ('pending','approved') then ${withdrawalsTable.amountUgx} else 0 end), 0)`,
     })
     .from(withdrawalsTable)
-    .where(eq(withdrawalsTable.subAdminId, subAdminId));
+    .where(and(
+      eq(withdrawalsTable.subAdminId, subAdminId),
+      gte(withdrawalsTable.requestedAt, subAdmin?.earningsCutoverAt ?? new Date()),
+    ));
 
   const totalViews = Number(movieAgg?.totalViews ?? 0);
   const movieCount = Number(movieAgg?.movieCount ?? 0);
-  const grossUgx = totalViews * VIEW_RATE_UGX;
+  const grossUgx = watchStats.earningsUgx;
   const paidUgx = Number(withdrawAgg?.paid ?? 0);
   const pendingUgx = Number(withdrawAgg?.pending ?? 0);
   const availableUgx = Math.max(0, grossUgx - paidUgx - pendingUgx);
-  return { movieCount, totalViews, grossUgx, paidUgx, pendingUgx, availableUgx, ratePerViewUgx: VIEW_RATE_UGX };
+  return {
+    movieCount,
+    totalViews,
+    watchHours: watchStats.watchHours,
+    grossUgx,
+    paidUgx,
+    pendingUgx,
+    availableUgx,
+    ratePer1000WatchHoursUgx: VJ_PAYOUT_RATE_UGX,
+  };
 }
 
 router.get("/me/earnings", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
@@ -163,15 +182,23 @@ async function getVjAnalytics(subAdminId: number) {
     return { date, views: viewsByDate.get(date) ?? 0 };
   });
 
+  const watchStats = await getVjWatchStats(subAdminId);
   const topMovieRows = await db
     .select({
       id: moviesTable.id,
       title: moviesTable.title,
       views: moviesTable.viewCount,
+      watchSeconds: sql<number>`coalesce(sum(${movieWatchSessionsTable.watchedSeconds}), 0)`,
     })
     .from(moviesTable)
+    .leftJoin(movieWatchSessionsTable, eq(movieWatchSessionsTable.movieId, moviesTable.id))
     .where(eq(moviesTable.uploadedById, subAdminId))
-    .orderBy(desc(moviesTable.viewCount), desc(moviesTable.createdAt))
+    .groupBy(moviesTable.id, moviesTable.title, moviesTable.viewCount, moviesTable.createdAt)
+    .orderBy(
+      desc(sql`coalesce(sum(${movieWatchSessionsTable.watchedSeconds}), 0)`),
+      desc(moviesTable.viewCount),
+      desc(moviesTable.createdAt),
+    )
     .limit(10);
 
   const currentMonth = kampalaDateString().slice(0, 7);
@@ -203,7 +230,8 @@ async function getVjAnalytics(subAdminId: number) {
       id: movie.id,
       title: movie.title,
       views: movie.views ?? 0,
-      earningsUgx: (movie.views ?? 0) * VIEW_RATE_UGX,
+      watchHours: watchStats.byMovieId.get(movie.id)?.watchHours ?? 0,
+      earningsUgx: watchStats.byMovieId.get(movie.id)?.earningsUgx ?? 0,
     })),
     uploadsByMonth,
   });
@@ -247,6 +275,7 @@ router.get("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res
     .from(moviesTable)
     .where(eq(moviesTable.uploadedById, req.subAdmin!.id))
     .orderBy(sql`${moviesTable.createdAt} desc`);
+  const watchStats = await getVjWatchStats(req.subAdmin!.id);
   return res.json(rows.map((m) => ({
     id: m.id,
     title: m.title,
@@ -255,7 +284,8 @@ router.get("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res
     genre: m.genre,
     year: m.year,
     viewCount: m.viewCount ?? 0,
-    earningsUgx: (m.viewCount ?? 0) * VIEW_RATE_UGX,
+    watchHours: watchStats.byMovieId.get(m.id)?.watchHours ?? 0,
+    earningsUgx: watchStats.byMovieId.get(m.id)?.earningsUgx ?? 0,
     createdAt: m.createdAt.toISOString(),
   })));
 });

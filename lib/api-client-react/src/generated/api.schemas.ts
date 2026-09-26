@@ -143,11 +143,12 @@ export interface SubAdmin {
 export interface VjEarnings {
   movieCount: number;
   totalViews: number;
+  watchHours: number;
   grossUgx: number;
   paidUgx: number;
   pendingUgx: number;
   availableUgx: number;
-  ratePerViewUgx: number;
+  ratePer1000WatchHoursUgx: number;
 }
 
 export type SubAdminWithEarnings = SubAdmin & {
@@ -182,6 +183,26 @@ export interface ChangePasswordBody {
   newPassword: string;
 }
 
+export interface WatchSessionStartBody {
+  /** @minimum 1 */
+  season?: number;
+  /** @minimum 1 */
+  episode?: number;
+}
+
+export interface WatchSessionStartResponse {
+  sessionId: string;
+}
+
+export interface WatchSessionUpdateBody {
+  isPlaying: boolean;
+}
+
+export interface WatchSessionUpdateResponse {
+  /** @minimum 0 */
+  acceptedSeconds: number;
+}
+
 export interface VjDailyViewsPoint {
   date: string;
   views: number;
@@ -191,6 +212,7 @@ export interface VjMoviePerformance {
   id: number;
   title: string;
   views: number;
+  watchHours: number;
   earningsUgx: number;
 }
 
@@ -214,6 +236,7 @@ export interface VjMovie {
   genre: string;
   year: number;
   viewCount: number;
+  watchHours: number;
   earningsUgx: number;
   createdAt: string;
 }

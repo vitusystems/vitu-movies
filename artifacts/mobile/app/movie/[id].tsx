@@ -28,6 +28,8 @@ import {
   useGetUserSubscription,
   useIncrementMovieView,
   useRecordMovieDownload,
+  useStartMovieWatchSession,
+  useUpdateMovieWatchSession,
 } from "@workspace/api-client-react";
 
 export default function MovieDetailsScreen() {
@@ -55,6 +57,7 @@ export default function MovieDetailsScreen() {
   const recordDownload = useRecordMovieDownload();
 
   const [playing, setPlaying] = useState(false);
+  const [episode, setEpisode] = useState<{ season: number; episode: number; url: string } | null>(null);
   const viewRecorded = useRef(false);
 
   const playableUri =
@@ -72,6 +75,10 @@ export default function MovieDetailsScreen() {
     if (!viewRecorded.current && id) {
       incView.mutate({ id });
       viewRecorded.current = true;
+    }
+    if (movie.data.isSeries && !episode) {
+      const first = movie.data.seasons?.[0]?.episodes?.[0];
+      if (first) setEpisode({ season: movie.data.seasons?.[0]?.season ?? 1, episode: first.ep, url: first.url });
     }
     setPlaying(true);
   };
@@ -152,8 +159,15 @@ export default function MovieDetailsScreen() {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 32 }} showsVerticalScrollIndicator={false}>
         <View style={styles.hero}>
-          {playing && playableUri ? (
-            <PlayerView url={playableUri} onClose={() => setPlaying(false)} />
+          {playing && (episode?.url || playableUri) ? (
+            <PlayerView
+              url={episode?.url || playableUri!}
+              movieId={id}
+              episode={episode ? { season: episode.season, episode: episode.episode } : undefined}
+              entitled={m.isFree || !!sub.data?.isSubscribed}
+              streamed={!episode && dlStatus.state !== "done"}
+              onClose={() => setPlaying(false)}
+            />
           ) : (
             <>
               <Image source={m.imageUrl} style={StyleSheet.absoluteFill} contentFit="cover" />
@@ -275,10 +289,20 @@ export default function MovieDetailsScreen() {
                     Season {s.season}
                   </Text>
                   {s.episodes.map((e) => (
-                    <View key={e.ep} style={[styles.episodeRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    <Pressable key={e.ep} onPress={() => {
+                      if (!m.isFree && !sub.data?.isSubscribed) {
+                        Alert.alert("Subscription required", "This series requires an active subscription.", [
+                          { text: "Cancel", style: "cancel" },
+                          { text: "Subscribe", onPress: () => router.push("/subscribe") },
+                        ]);
+                        return;
+                      }
+                      setEpisode({ season: s.season, episode: e.ep, url: e.url });
+                      setPlaying(true);
+                    }} style={[styles.episodeRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
                       <Text style={{ color: colors.primary, fontFamily: "Inter_700Bold", width: 26 }}>{e.ep}</Text>
                       <Text style={{ color: colors.foreground, fontFamily: "Inter_500Medium", flex: 1 }}>{e.title}</Text>
-                    </View>
+                    </Pressable>
                   ))}
                 </View>
               ))}
@@ -290,11 +314,85 @@ export default function MovieDetailsScreen() {
   );
 }
 
-function PlayerView({ url, onClose }: { url: string; onClose: () => void }) {
+function PlayerView({
+  url,
+  movieId,
+  episode,
+  entitled,
+  streamed,
+  onClose,
+}: {
+  url: string;
+  movieId: number;
+  episode?: { season: number; episode: number };
+  entitled: boolean;
+  streamed: boolean;
+  onClose: () => void;
+}) {
   const player = useVideoPlayer(url, (p) => { p.play(); });
+  const startSession = useStartMovieWatchSession();
+  const updateSession = useUpdateMovieWatchSession();
+  const sessionId = useRef<string | null>(null);
+  const heartbeat = useRef<ReturnType<typeof setInterval> | null>(null);
+  const playingRef = useRef(false);
+
+  const sendPlaying = React.useCallback(async (isPlaying: boolean) => {
+    if (!entitled || !streamed) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    if (isPlaying && !sessionId.current) {
+      try {
+        const started = await startSession.mutateAsync({
+          id: movieId,
+          data: episode ?? {},
+        });
+        sessionId.current = started.sessionId;
+        if (!playingRef.current) {
+          await updateSession.mutateAsync({
+            id: movieId,
+            sessionId: started.sessionId,
+            data: { isPlaying: false },
+          });
+          return;
+        }
+      } catch {
+        return;
+      }
+    }
+    if (sessionId.current) {
+      try {
+        await updateSession.mutateAsync({
+          id: movieId,
+          sessionId: sessionId.current,
+          data: { isPlaying },
+        });
+      } catch {
+        // A transient network failure should not interrupt playback.
+      }
+    }
+  }, [entitled, streamed, movieId, episode, startSession, updateSession]);
+
   useEffect(() => {
-    return () => { try { player.pause(); } catch { /* ignore */ } };
-  }, [player]);
+    const subscription = player.addListener("playingChange", ({ isPlaying }) => {
+      playingRef.current = isPlaying;
+      void sendPlaying(isPlaying);
+      if (heartbeat.current) clearInterval(heartbeat.current);
+      if (isPlaying) {
+        heartbeat.current = setInterval(() => void sendPlaying(true), 15000);
+      }
+    });
+    return () => {
+      subscription.remove();
+      if (heartbeat.current) clearInterval(heartbeat.current);
+      if (sessionId.current) {
+        void updateSession.mutateAsync({
+          id: movieId,
+          sessionId: sessionId.current,
+          data: { isPlaying: false },
+        }).catch(() => undefined);
+      }
+      try { player.pause(); } catch { /* ignore */ }
+    };
+  }, [player, sendPlaying, movieId, updateSession]);
   return (
     <View style={StyleSheet.absoluteFill}>
       <VideoView
