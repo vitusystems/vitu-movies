@@ -2288,6 +2288,7 @@ components:
         - imageUrl
         - animation
         - animationDurationMs
+        - contentAlignment
         - createdAt
         - updatedAt
 

@@ -596,6 +596,15 @@ export const AnnouncementAnimation = {
   glow: "glow",
 } as const;
 
+export type AnnouncementContentAlignment =
+  (typeof AnnouncementContentAlignment)[keyof typeof AnnouncementContentAlignment];
+
+export const AnnouncementContentAlignment = {
+  left: "left",
+  center: "center",
+  right: "right",
+} as const;
+
 export interface Announcement {
   id: number;
   heading?: string | null;
@@ -619,6 +628,7 @@ export interface Announcement {
   imageUrl: string | null;
   animation: AnnouncementAnimation;
   animationDurationMs: number;
+  contentAlignment: AnnouncementContentAlignment;
   createdAt: string;
   updatedAt: string;
 }
@@ -631,6 +641,15 @@ export const AnnouncementInputAnimation = {
   fade: "fade",
   slide: "slide",
   glow: "glow",
+} as const;
+
+export type AnnouncementInputContentAlignment =
+  (typeof AnnouncementInputContentAlignment)[keyof typeof AnnouncementInputContentAlignment];
+
+export const AnnouncementInputContentAlignment = {
+  left: "left",
+  center: "center",
+  right: "right",
 } as const;
 
 export interface AnnouncementInput {
@@ -659,6 +678,7 @@ export interface AnnouncementInput {
    * @maximum 2000
    */
   animationDurationMs?: number;
+  contentAlignment?: AnnouncementInputContentAlignment;
 }
 
 export type AnnouncementUpdateAnimation =
@@ -669,6 +689,15 @@ export const AnnouncementUpdateAnimation = {
   fade: "fade",
   slide: "slide",
   glow: "glow",
+} as const;
+
+export type AnnouncementUpdateContentAlignment =
+  (typeof AnnouncementUpdateContentAlignment)[keyof typeof AnnouncementUpdateContentAlignment];
+
+export const AnnouncementUpdateContentAlignment = {
+  left: "left",
+  center: "center",
+  right: "right",
 } as const;
 
 export interface AnnouncementUpdate {
@@ -701,6 +730,7 @@ export interface AnnouncementUpdate {
    * @maximum 2000
    */
   animationDurationMs?: number;
+  contentAlignment?: AnnouncementUpdateContentAlignment;
 }
 
 export type ListMyPaymentsParams = {

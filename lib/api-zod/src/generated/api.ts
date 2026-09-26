@@ -816,6 +816,7 @@ export const ListActiveAnnouncementsResponseItem = zod.object({
   imageUrl: zod.string().nullable(),
   animation: zod.enum(["none", "fade", "slide", "glow"]),
   animationDurationMs: zod.number(),
+  contentAlignment: zod.enum(["left", "center", "right"]),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
@@ -848,6 +849,7 @@ export const ListAllAnnouncementsResponseItem = zod.object({
   imageUrl: zod.string().nullable(),
   animation: zod.enum(["none", "fade", "slide", "glow"]),
   animationDurationMs: zod.number(),
+  contentAlignment: zod.enum(["left", "center", "right"]),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
@@ -886,6 +888,7 @@ export const CreateAnnouncementBody = zod.object({
     .min(createAnnouncementBodyAnimationDurationMsMin)
     .max(createAnnouncementBodyAnimationDurationMsMax)
     .optional(),
+  contentAlignment: zod.enum(["left", "center", "right"]).optional(),
 });
 
 /**
@@ -923,6 +926,7 @@ export const UpdateAnnouncementBody = zod.object({
     .min(updateAnnouncementBodyAnimationDurationMsMin)
     .max(updateAnnouncementBodyAnimationDurationMsMax)
     .optional(),
+  contentAlignment: zod.enum(["left", "center", "right"]).optional(),
 });
 
 export const UpdateAnnouncementResponse = zod.object({
@@ -947,6 +951,7 @@ export const UpdateAnnouncementResponse = zod.object({
   imageUrl: zod.string().nullable(),
   animation: zod.enum(["none", "fade", "slide", "glow"]),
   animationDurationMs: zod.number(),
+  contentAlignment: zod.enum(["left", "center", "right"]),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
@@ -992,6 +997,7 @@ export const PostToggleAnnouncementResponse = zod.object({
   imageUrl: zod.string().nullable(),
   animation: zod.enum(["none", "fade", "slide", "glow"]),
   animationDurationMs: zod.number(),
+  contentAlignment: zod.enum(["left", "center", "right"]),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
@@ -1025,6 +1031,7 @@ export const ToggleAnnouncementResponse = zod.object({
   imageUrl: zod.string().nullable(),
   animation: zod.enum(["none", "fade", "slide", "glow"]),
   animationDurationMs: zod.number(),
+  contentAlignment: zod.enum(["left", "center", "right"]),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
