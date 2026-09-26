@@ -376,7 +376,7 @@ export default function AdminUsers() {
             }
           }}
         >
-          <DialogContent className="max-w-md bg-card border-border/60">
+          <DialogContent className="w-[calc(100vw-1rem)] max-w-md max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain bg-card border-border/60 p-4 sm:p-6">
             {viewUser && (
               <>
                 <DialogHeader>
@@ -386,15 +386,15 @@ export default function AdminUsers() {
 
                 <div className="space-y-5">
                   {/* Avatar + Name */}
-                  <div className="flex items-center gap-4">
+                  <div className="flex min-w-0 items-center gap-4">
                     <Avatar className="h-16 w-16 border-2 border-primary/30 shadow-[0_0_15px_rgba(74,222,128,0.1)]">
                       <AvatarImage src={viewUser.avatarUrl ?? undefined} />
                       <AvatarFallback className="bg-primary/20 text-primary text-2xl font-bold">
                         {viewUser.name.charAt(0).toUpperCase()}
                       </AvatarFallback>
                     </Avatar>
-                    <div>
-                      <p className="text-lg font-semibold">{viewUser.name}</p>
+                    <div className="min-w-0">
+                      <p className="break-words text-lg font-semibold">{viewUser.name}</p>
                       <p className="text-sm text-muted-foreground">User #{viewUser.id}</p>
                     </div>
                   </div>
@@ -405,15 +405,15 @@ export default function AdminUsers() {
                   <div className="space-y-3">
                     <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Contact</p>
                     {viewUser.email && (
-                      <div className="flex items-center gap-3 text-sm">
+                      <div className="flex min-w-0 items-start gap-3 text-sm">
                         <Mail size={14} className="text-muted-foreground flex-shrink-0" />
-                        <span>{viewUser.email}</span>
+                        <span className="min-w-0 break-all">{viewUser.email}</span>
                       </div>
                     )}
                     {viewUser.phone && (
-                      <div className="flex items-center gap-3 text-sm">
+                      <div className="flex min-w-0 items-start gap-3 text-sm">
                         <Phone size={14} className="text-muted-foreground flex-shrink-0" />
-                        <span>{viewUser.phone}</span>
+                        <span className="min-w-0 break-words">{viewUser.phone}</span>
                       </div>
                     )}
                     {!viewUser.email && !viewUser.phone && (
@@ -427,7 +427,7 @@ export default function AdminUsers() {
                   <div className="space-y-3">
                     <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Subscription</p>
                     <div className="p-3 rounded-lg bg-background border border-border/50 space-y-2">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                         <span className="text-sm text-muted-foreground">Status</span>
                         {viewUser.isSubscribed ? (
                           <Badge className="bg-primary/20 text-primary border-none gap-1">
@@ -440,13 +440,13 @@ export default function AdminUsers() {
                         )}
                       </div>
                       {viewUser.subscriptionPlan && (
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                           <span className="text-sm text-muted-foreground">Plan</span>
                           <span className="text-sm font-medium capitalize">{viewUser.subscriptionPlan}</span>
                         </div>
                       )}
                       {viewUser.subscriptionExpiresAt && (
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                           <span className="text-sm text-muted-foreground">Expires</span>
                           <span className="text-sm">{new Date(viewUser.subscriptionExpiresAt).toLocaleDateString()}</span>
                         </div>
@@ -459,7 +459,7 @@ export default function AdminUsers() {
                   <div className="space-y-3">
                     <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Account moderation</p>
                     <div className="rounded-lg border border-border/50 bg-background p-3 space-y-2">
-                      <div className="flex items-center justify-between gap-3">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                         <span className="text-sm text-muted-foreground">Current status</span>
                         <Badge
                           variant="outline"
@@ -507,7 +507,7 @@ export default function AdminUsers() {
                           placeholder="Explain why this action was taken"
                           className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         />
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                           <Button
                             type="button"
                             variant="ghost"
@@ -562,15 +562,15 @@ export default function AdminUsers() {
                   <Separator className="border-border/40" />
 
                   {/* Dates */}
-                  <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                  <div className="flex min-w-0 items-start gap-3 text-sm text-muted-foreground">
                     <Calendar size={14} />
-                    <span>Joined {new Date(viewUser.createdAt).toLocaleDateString("en-UG", { year: "numeric", month: "long", day: "numeric" })}</span>
+                    <span className="min-w-0 break-words">Joined {new Date(viewUser.createdAt).toLocaleDateString("en-UG", { year: "numeric", month: "long", day: "numeric" })}</span>
                   </div>
 
                   {/* Quick actions */}
-                  <div className="flex gap-2 pt-1">
+                  <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row">
                     <Button
-                      className="flex-1"
+                      className="w-full sm:flex-1"
                       onClick={() => {
                         setViewUser(null);
                         handleGrantOpen(viewUser.id);
@@ -579,7 +579,7 @@ export default function AdminUsers() {
                       <Gift size={14} className="mr-2" />
                       Grant Subscription
                     </Button>
-                    <Button variant="ghost" onClick={() => setViewUser(null)}>
+                    <Button variant="ghost" className="w-full sm:w-auto" onClick={() => setViewUser(null)}>
                       Close
                     </Button>
                   </div>

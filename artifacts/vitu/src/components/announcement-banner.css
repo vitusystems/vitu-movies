@@ -1,0 +1,57 @@
+.vitu-announcement-motion {
+  animation-duration: var(--announcement-duration, 680ms);
+  animation-fill-mode: both;
+  animation-timing-function: cubic-bezier(.2, .8, .2, 1);
+  will-change: transform, opacity;
+}
+
+.vitu-announcement-motion[data-announcement-animation="fade"] {
+  animation-name: vitu-announcement-fade;
+}
+
+.vitu-announcement-motion[data-announcement-animation="slide"] {
+  animation-name: vitu-announcement-slide;
+}
+
+.vitu-announcement-motion[data-announcement-animation="glow"] {
+  animation-name: vitu-announcement-glow;
+  animation-iteration-count: 2;
+}
+
+.vitu-announcement-motion[data-announcement-animation="none"] {
+  animation: none;
+}
+
+.vitu-announcement-dismiss {
+  animation: vitu-announcement-dismiss 180ms ease-in both;
+  pointer-events: none;
+}
+
+@keyframes vitu-announcement-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes vitu-announcement-slide {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes vitu-announcement-glow {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .78; }
+}
+
+@keyframes vitu-announcement-dismiss {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vitu-announcement-motion,
+  .vitu-announcement-dismiss {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

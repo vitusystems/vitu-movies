@@ -1,6 +1,13 @@
-import { pgTable, serial, text, boolean, timestamp } from "drizzle-orm/pg-core";
+import { pgEnum, pgTable, serial, text, boolean, timestamp, integer } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
+
+export const announcementAnimationEnum = pgEnum("announcement_animation", [
+  "none",
+  "fade",
+  "slide",
+  "glow",
+]);
 
 export const announcementsTable = pgTable("announcements", {
   id: serial("id").primaryKey(),
@@ -21,6 +28,9 @@ export const announcementsTable = pgTable("announcements", {
   isActive: boolean("is_active").notNull().default(false),
   startAt: timestamp("start_at"),
   endAt: timestamp("end_at"),
+  imageUrl: text("image_url"),
+  animation: announcementAnimationEnum("animation").notNull().default("none"),
+  animationDurationMs: integer("animation_duration_ms").notNull().default(650),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

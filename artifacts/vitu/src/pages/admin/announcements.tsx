@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { AdminLayout } from "@/components/admin-layout";
+import { MediaUploader } from "@/components/video-uploader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Edit, Trash2, ToggleLeft, ToggleRight, Eye, EyeOff, Clock, Bell, Send } from "lucide-react";
+import { Plus, Edit, Trash2, Eye, EyeOff, Clock, Bell, Send, Image as ImageIcon, Link2, Sparkles, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useListAllAnnouncements,
@@ -19,6 +20,9 @@ import {
   useDeleteAnnouncement,
   useToggleAnnouncement,
 } from "@workspace/api-client-react";
+import "@/components/announcement-banner.css";
+
+type AnnouncementAnimation = "none" | "fade" | "slide" | "glow";
 
 interface AnnouncementForm {
   heading: string;
@@ -35,6 +39,9 @@ interface AnnouncementForm {
   buttonLink: string;
   buttonColor: string;
   buttonTextColor: string;
+  imageUrl: string;
+  animation: AnnouncementAnimation;
+  animationDurationMs: number;
   isActive: boolean;
   startAt: string;
   endAt: string;
@@ -50,6 +57,12 @@ const WEIGHTS = [
   { label: "Bold", value: "700" },
   { label: "Extrabold", value: "800" },
   { label: "Black", value: "900" },
+];
+const ANIMATIONS: { value: AnnouncementAnimation; label: string; detail: string }[] = [
+  { value: "none", label: "Still", detail: "No movement" },
+  { value: "fade", label: "Fade", detail: "Soft reveal" },
+  { value: "slide", label: "Slide", detail: "Drops into place" },
+  { value: "glow", label: "Glow", detail: "Subtle pulse" },
 ];
 
 const defaultForm = (): AnnouncementForm => ({
@@ -67,57 +80,68 @@ const defaultForm = (): AnnouncementForm => ({
   buttonLink: "",
   buttonColor: "#4ade80",
   buttonTextColor: "#0d1f11",
+  imageUrl: "",
+  animation: "fade",
+  animationDurationMs: 680,
   isActive: false,
   startAt: "",
   endAt: "",
 });
 
+function motionStyle(duration: number) {
+  return { "--announcement-duration": `${duration}ms` } as CSSProperties;
+}
+
 function AnnouncementPreview({ form }: { form: AnnouncementForm }) {
   return (
-    <div
-      style={{ backgroundColor: form.bannerColor }}
-      className="w-full rounded-lg px-4 py-3 flex items-start gap-3 min-h-[56px]"
-    >
-      <div className="flex-1 flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
-        {form.heading && (
-          <span
-            style={{
-              color: form.headingColor,
-              fontSize: `${form.headingSize}px`,
-              fontFamily: form.fontFamily,
-              fontWeight: form.headingWeight,
-            }}
-            className="shrink-0"
-          >
-            {form.heading}
+    <div className="rounded-xl border border-border/60 bg-background/40 p-2 sm:p-3">
+      <div
+        data-announcement-animation={form.animation}
+        style={{ backgroundColor: form.bannerColor, ...motionStyle(form.animationDurationMs) }}
+        className="vitu-announcement-motion relative w-full overflow-hidden rounded-lg px-3 py-3 sm:px-4"
+      >
+        <div className="flex items-center gap-3 sm:gap-4">
+          {form.imageUrl && (
+            <div className="h-14 w-20 shrink-0 overflow-hidden rounded-md border border-white/10 bg-black/10 sm:h-16 sm:w-28">
+               <img src={form.imageUrl} alt={form.heading || form.body || "Announcement image"} className="h-full w-full object-cover" data-testid="img-announcement-preview" />
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+              {form.heading && (
+                <span
+                  style={{ color: form.headingColor, fontSize: `${form.headingSize}px`, fontFamily: form.fontFamily, fontWeight: form.headingWeight }}
+                  className="shrink-0 leading-tight"
+                  data-testid="text-preview-heading"
+                >
+                  {form.heading}
+                </span>
+              )}
+              {form.body && (
+                <span
+                  style={{ color: form.textColor, fontSize: `${form.fontSize}px`, fontFamily: form.fontFamily, fontWeight: form.fontWeight }}
+                  className="min-w-0 leading-relaxed"
+                  data-testid="text-preview-body"
+                >
+                  {form.body}
+                </span>
+              )}
+              {form.buttonText && (
+                <span
+                  style={{ backgroundColor: form.buttonColor, color: form.buttonTextColor, fontFamily: form.fontFamily }}
+                  className="inline-flex w-fit shrink-0 items-center rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap"
+                  data-testid="text-preview-button"
+                >
+                  {form.buttonText}
+                </span>
+              )}
+            </div>
+          </div>
+          <span style={{ color: form.textColor }} className="shrink-0 p-1 opacity-60" aria-hidden="true">
+            <X size={15} />
           </span>
-        )}
-        {form.body && (
-          <span
-            style={{
-              color: form.textColor,
-              fontSize: `${form.fontSize}px`,
-              fontFamily: form.fontFamily,
-              fontWeight: form.fontWeight,
-            }}
-          >
-            {form.body}
-          </span>
-        )}
-        {form.buttonText && (
-          <span
-            style={{
-              backgroundColor: form.buttonColor,
-              color: form.buttonTextColor,
-              fontFamily: form.fontFamily,
-            }}
-            className="inline-flex items-center shrink-0 px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap"
-          >
-            {form.buttonText}
-          </span>
-        )}
+        </div>
       </div>
-      <span style={{ color: form.textColor }} className="text-sm opacity-60 shrink-0">✕</span>
     </div>
   );
 }
@@ -126,23 +150,16 @@ function ColorField({ label, id, value, onChange }: { label: string; id: string;
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id} className="text-xs">{label}</Label>
-      <div className="flex gap-2 items-center">
-        <input
-          type="color"
-          id={id}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="w-10 h-9 rounded border border-border bg-background cursor-pointer p-0.5"
-        />
-        <Input
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="flex-1 bg-background font-mono text-sm h-9"
-          placeholder="#000000"
-        />
+      <div className="flex items-center gap-2">
+        <input type="color" id={id} value={value} onChange={(e) => onChange(e.target.value)} className="h-9 w-10 cursor-pointer rounded border border-border bg-background p-0.5" />
+        <Input value={value} onChange={(e) => onChange(e.target.value)} className="h-9 flex-1 bg-background font-mono text-sm" placeholder="#000000" data-testid={`input-${id}`} />
       </div>
     </div>
   );
+}
+
+function SectionHeading({ children }: { children: ReactNode }) {
+  return <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">{children}</h3>;
 }
 
 export default function AdminAnnouncements() {
@@ -151,17 +168,18 @@ export default function AdminAnnouncements() {
   const [isOpen, setIsOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<AnnouncementForm>(defaultForm());
-
-  const { data: announcements = [], isLoading } = useListAllAnnouncements();
+  const { data: announcements = [], isLoading, isError, refetch } = useListAllAnnouncements();
   const createMutation = useCreateAnnouncement();
   const updateMutation = useUpdateAnnouncement();
   const deleteMutation = useDeleteAnnouncement();
   const toggleMutation = useToggleAnnouncement();
+  const [pushTitle, setPushTitle] = useState("");
+  const [pushBody, setPushBody] = useState("");
+  const [pushUrl, setPushUrl] = useState("");
+  const [isSendingPush, setIsSendingPush] = useState(false);
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["/api/announcements"] });
-
-  const setField = <K extends keyof AnnouncementForm>(k: K, v: AnnouncementForm[K]) =>
-    setForm((f) => ({ ...f, [k]: v }));
+  const setField = <K extends keyof AnnouncementForm>(key: K, value: AnnouncementForm[K]) => setForm((current) => ({ ...current, [key]: value }));
 
   const openCreate = () => {
     setEditingId(null);
@@ -174,19 +192,22 @@ export default function AdminAnnouncements() {
     setForm({
       heading: a.heading ?? "",
       body: a.body ?? "",
-      bannerColor: a.bannerColor,
-      textColor: a.textColor,
-      headingColor: a.headingColor,
-      fontSize: a.fontSize,
-      headingSize: a.headingSize,
-      fontFamily: a.fontFamily,
-      fontWeight: a.fontWeight,
-      headingWeight: a.headingWeight,
+      bannerColor: a.bannerColor ?? "#1e3a24",
+      textColor: a.textColor ?? "#e8f5e2",
+      headingColor: a.headingColor ?? "#4ade80",
+      fontSize: a.fontSize ?? "14",
+      headingSize: a.headingSize ?? "18",
+      fontFamily: a.fontFamily ?? "Inter",
+      fontWeight: a.fontWeight ?? "400",
+      headingWeight: a.headingWeight ?? "700",
       buttonText: a.buttonText ?? "",
       buttonLink: a.buttonLink ?? "",
-      buttonColor: a.buttonColor,
-      buttonTextColor: a.buttonTextColor,
-      isActive: a.isActive,
+      buttonColor: a.buttonColor ?? "#4ade80",
+      buttonTextColor: a.buttonTextColor ?? "#0d1f11",
+      imageUrl: a.imageUrl ?? "",
+      animation: a.animation ?? "none",
+       animationDurationMs: Math.min(2000, Math.max(200, Math.round(Number(a.animationDurationMs ?? 680)))),
+      isActive: Boolean(a.isActive),
       startAt: a.startAt ? a.startAt.slice(0, 16) : "",
       endAt: a.endAt ? a.endAt.slice(0, 16) : "",
     });
@@ -213,6 +234,9 @@ export default function AdminAnnouncements() {
       buttonLink: form.buttonLink.trim() || undefined,
       buttonColor: form.buttonColor,
       buttonTextColor: form.buttonTextColor,
+      imageUrl: form.imageUrl.trim() || null,
+      animation: form.animation,
+       animationDurationMs: Math.min(2000, Math.max(200, Math.round(form.animationDurationMs))),
       isActive: form.isActive,
       startAt: form.startAt || undefined,
       endAt: form.endAt || undefined,
@@ -252,37 +276,18 @@ export default function AdminAnnouncements() {
     }
   };
 
-  const isSaving = createMutation.isPending || updateMutation.isPending;
-
-  const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
-
-  const [pushTitle, setPushTitle] = useState("");
-  const [pushBody, setPushBody] = useState("");
-  const [pushUrl, setPushUrl] = useState("");
-  const [isSendingPush, setIsSendingPush] = useState(false);
-
-  function getAdminToken() {
-    return localStorage.getItem("vitu_admin_token");
-  }
-
   const handleSendPush = async () => {
     if (!pushTitle.trim()) {
       toast({ title: "Title is required", variant: "destructive" });
       return;
     }
     setIsSendingPush(true);
+    const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
     try {
       const res = await fetch(`${basePath}/api/push/send`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-admin-token": getAdminToken() ?? "",
-        },
-        body: JSON.stringify({
-          title: pushTitle.trim(),
-          body: pushBody.trim(),
-          url: pushUrl.trim() || "/",
-        }),
+        headers: { "Content-Type": "application/json", "x-admin-token": localStorage.getItem("vitu_admin_token") ?? "" },
+        body: JSON.stringify({ title: pushTitle.trim(), body: pushBody.trim(), url: pushUrl.trim() || "/" }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
@@ -297,331 +302,144 @@ export default function AdminAnnouncements() {
     }
   };
 
+  const isSaving = createMutation.isPending || updateMutation.isPending;
+
   return (
     <AdminLayout>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
+      <div className="space-y-6 pb-8">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
+            <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-[0.18em] text-primary">
+              <Sparkles size={13} /> Audience messaging
+            </div>
             <h1 className="text-3xl font-bold tracking-tight">Announcements</h1>
-            <p className="text-muted-foreground mt-1">Post banners that appear at the top of the site</p>
+            <p className="mt-1 max-w-xl text-muted-foreground">Publish a banner that feels at home above every Vitu screening room.</p>
           </div>
-          <Button onClick={openCreate} className="gap-2">
+          <Button onClick={openCreate} className="w-full gap-2 sm:w-auto" data-testid="button-new-announcement">
             <Plus size={16} /> New Announcement
           </Button>
         </div>
 
-        {/* Push Notification Panel */}
-        <Card className="border-border/50 bg-card/50">
+        <Card className="overflow-hidden border-border/50 bg-card/60">
           <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Bell size={16} className="text-primary" />
-              Push Notification
-            </CardTitle>
-            <p className="text-xs text-muted-foreground">Send an instant notification to all subscribed devices</p>
+            <CardTitle className="flex items-center gap-2 text-base"><Bell size={16} className="text-primary" /> Push Notification</CardTitle>
+            <p className="text-xs text-muted-foreground">Send an instant notification to all subscribed devices.</p>
           </CardHeader>
           <Separator className="border-border/40" />
-          <CardContent className="pt-4 space-y-3">
-            <div className="grid sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs">Title *</Label>
-                <Input
-                  placeholder="e.g. New Movie Alert!"
-                  value={pushTitle}
-                  onChange={(e) => setPushTitle(e.target.value)}
-                  className="h-9 text-sm"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">Link (optional)</Label>
-                <Input
-                  placeholder="/movie/123"
-                  value={pushUrl}
-                  onChange={(e) => setPushUrl(e.target.value)}
-                  className="h-9 text-sm"
-                />
-              </div>
+          <CardContent className="space-y-3 pt-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5"><Label className="text-xs">Title *</Label><Input placeholder="New release on Vitu" value={pushTitle} onChange={(e) => setPushTitle(e.target.value)} className="h-9 text-sm" data-testid="input-push-title" /></div>
+              <div className="space-y-1.5"><Label className="text-xs">Link (optional)</Label><Input placeholder="/movie/123" value={pushUrl} onChange={(e) => setPushUrl(e.target.value)} className="h-9 text-sm" data-testid="input-push-url" /></div>
             </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs">Message (optional)</Label>
-              <Textarea
-                placeholder="Watch the latest Ugandan blockbuster now on Vitu!"
-                value={pushBody}
-                onChange={(e) => setPushBody(e.target.value)}
-                className="resize-none text-sm"
-                rows={2}
-              />
-            </div>
-            <div className="flex justify-end">
-              <Button
-                onClick={handleSendPush}
-                disabled={isSendingPush || !pushTitle.trim()}
-                className="gap-2"
-              >
-                {isSendingPush ? (
-                  "Sending..."
-                ) : (
-                  <>
-                    <Send size={14} /> Send Notification
-                  </>
-                )}
-              </Button>
-            </div>
+            <div className="space-y-1.5"><Label className="text-xs">Message (optional)</Label><Textarea placeholder="A new story from African cinema is ready to watch." value={pushBody} onChange={(e) => setPushBody(e.target.value)} className="resize-none text-sm" rows={2} data-testid="input-push-body" /></div>
+            <div className="flex justify-end"><Button onClick={handleSendPush} disabled={isSendingPush || !pushTitle.trim()} className="w-full gap-2 sm:w-auto" data-testid="button-send-push">{isSendingPush ? "Sending..." : <><Send size={14} /> Send Notification</>}</Button></div>
           </CardContent>
         </Card>
 
         {isLoading ? (
-          <div className="space-y-3">
-            {[1, 2].map((i) => <div key={i} className="h-20 rounded-xl bg-muted animate-pulse" />)}
-          </div>
+          <div className="space-y-3" aria-label="Loading announcements"><div className="h-48 animate-pulse rounded-xl bg-muted/60" /><div className="h-32 animate-pulse rounded-xl bg-muted/40" /></div>
+        ) : isError ? (
+          <Card className="border-dashed border-destructive/40"><CardContent className="flex flex-col items-center gap-3 py-14 text-center"><p className="font-semibold">Announcements could not be loaded</p><p className="text-sm text-muted-foreground">Try again to reconnect to the publishing workspace.</p><Button variant="outline" onClick={() => refetch()} data-testid="button-retry-announcements">Try Again</Button></CardContent></Card>
         ) : announcements.length === 0 ? (
-          <Card className="border-dashed border-border/50">
-            <CardContent className="flex flex-col items-center justify-center py-16 gap-4">
-              <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center">
-                <Eye size={28} className="text-primary" />
-              </div>
-              <div className="text-center">
-                <p className="font-semibold text-lg">No announcements yet</p>
-                <p className="text-sm text-muted-foreground">Create your first banner to inform your users</p>
-              </div>
-              <Button onClick={openCreate} className="gap-2"><Plus size={16} /> Create First</Button>
-            </CardContent>
-          </Card>
+          <Card className="border-dashed border-border/50"><CardContent className="flex flex-col items-center justify-center gap-4 py-16 text-center"><div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10"><Eye size={28} className="text-primary" /></div><div><p className="text-lg font-semibold">Your announcement shelf is empty</p><p className="mt-1 text-sm text-muted-foreground">Create a banner to give viewers the next thing to watch.</p></div><Button onClick={openCreate} className="gap-2" data-testid="button-create-first-announcement"><Plus size={16} /> Create First</Button></CardContent></Card>
         ) : (
           <div className="space-y-4">
-            {(announcements as any[]).map((a) => (
-              <Card key={a.id} className="border-border/50 overflow-hidden">
-                <CardContent className="p-4 space-y-3">
-                  {/* Preview */}
-                  <div
-                    style={{ backgroundColor: a.bannerColor }}
-                    className="w-full rounded-lg px-4 py-3 flex items-start gap-3"
-                  >
-                    <div className="flex-1 flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
-                      {a.heading && (
-                        <span
-                          style={{ color: a.headingColor, fontSize: `${a.headingSize}px`, fontFamily: a.fontFamily, fontWeight: a.headingWeight }}
-                          className="shrink-0"
-                        >
-                          {a.heading}
-                        </span>
-                      )}
-                      {a.body && (
-                        <span
-                          style={{ color: a.textColor, fontSize: `${a.fontSize}px`, fontFamily: a.fontFamily, fontWeight: a.fontWeight }}
-                        >
-                          {a.body}
-                        </span>
-                      )}
-                      {a.buttonText && (
-                        <span
-                          style={{ backgroundColor: a.buttonColor, color: a.buttonTextColor, fontFamily: a.fontFamily }}
-                          className="inline-flex items-center shrink-0 px-3 py-1 rounded-md text-xs font-semibold"
-                        >
-                          {a.buttonText}
-                        </span>
-                      )}
+            {(announcements as any[]).map((a) => {
+              const animation = a.animation ?? "none";
+              return (
+                <Card key={a.id} className="overflow-hidden border-border/50 transition-colors hover:border-primary/30" data-testid={`card-announcement-${a.id}`}>
+                  <CardContent className="space-y-4 p-3 sm:p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Badge className={a.isActive ? "border-primary/30 bg-primary/15 text-primary" : "border-border/50 bg-muted text-muted-foreground"} data-testid={`status-announcement-${a.id}`}>{a.isActive ? "Active" : "Inactive"}</Badge>
+                        {a.imageUrl && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><ImageIcon size={12} /> Image</span>}
+                        {animation !== "none" && <span className="hidden items-center gap-1 text-xs text-muted-foreground sm:inline-flex"><Sparkles size={12} /> {animation}</span>}
+                      </div>
+                      <span className="text-xs tabular-nums text-muted-foreground">#{a.id}</span>
                     </div>
-                  </div>
-
-                  {/* Meta + Actions */}
-                  <div className="flex items-center justify-between gap-3 flex-wrap">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <Badge
-                        className={a.isActive
-                          ? "bg-primary/20 text-primary border-primary/30"
-                          : "bg-muted text-muted-foreground border-border/50"}
-                      >
-                        {a.isActive ? "Active" : "Inactive"}
-                      </Badge>
-                      {(a.startAt || a.endAt) && (
-                        <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                          <Clock size={12} />
-                          {a.startAt ? new Date(a.startAt).toLocaleDateString() : "—"}
-                          {" → "}
-                          {a.endAt ? new Date(a.endAt).toLocaleDateString() : "∞"}
-                        </span>
-                      )}
+                    <div
+                      data-announcement-animation={animation}
+                      style={{ backgroundColor: a.bannerColor, ...motionStyle(Math.min(2000, Math.max(200, Number(a.animationDurationMs ?? 680)))) }}
+                      className="vitu-announcement-motion relative w-full overflow-hidden rounded-lg px-3 py-3 sm:px-4"
+                    >
+                      <div className="flex items-center gap-3 sm:gap-4">
+                         {a.imageUrl && <div className="h-14 w-20 shrink-0 overflow-hidden rounded-md border border-white/10 bg-black/10 sm:h-16 sm:w-28"><img src={a.imageUrl} alt={a.heading || a.body || "Announcement image"} className="h-full w-full object-cover" data-testid={`img-announcement-card-${a.id}`} /></div>}
+                        <div className="min-w-0 flex-1"><div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+                          {a.heading && <span style={{ color: a.headingColor, fontSize: `${a.headingSize}px`, fontFamily: a.fontFamily, fontWeight: a.headingWeight }} className="shrink-0 leading-tight">{a.heading}</span>}
+                          {a.body && <span style={{ color: a.textColor, fontSize: `${a.fontSize}px`, fontFamily: a.fontFamily, fontWeight: a.fontWeight }} className="min-w-0 leading-relaxed">{a.body}</span>}
+                          {a.buttonText && <span style={{ backgroundColor: a.buttonColor, color: a.buttonTextColor, fontFamily: a.fontFamily }} className="inline-flex w-fit shrink-0 items-center rounded-md px-3 py-1.5 text-xs font-semibold">{a.buttonText}</span>}
+                        </div></div>
+                        <X size={15} className="shrink-0 opacity-50" style={{ color: a.textColor }} aria-hidden="true" />
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handleToggle(a.id)}
-                        className={`gap-1.5 h-8 ${a.isActive ? "text-amber-500 border-amber-500/30 hover:bg-amber-500/10" : "text-primary border-primary/30 hover:bg-primary/10"}`}
-                      >
-                        {a.isActive ? <EyeOff size={13} /> : <Eye size={13} />}
-                        {a.isActive ? "Deactivate" : "Activate"}
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => openEdit(a)} className="h-8 gap-1.5">
-                        <Edit size={13} /> Edit
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handleDelete(a.id)}
-                        className="h-8 gap-1.5 text-destructive border-destructive/30 hover:bg-destructive/10"
-                      >
-                        <Trash2 size={13} /> Delete
-                      </Button>
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        {(a.startAt || a.endAt) && <span className="flex items-center gap-1"><Clock size={12} /> {a.startAt ? new Date(a.startAt).toLocaleDateString() : "Now"} <span aria-hidden="true">→</span> {a.endAt ? new Date(a.endAt).toLocaleDateString() : "Open ended"}</span>}
+                        {a.animationDurationMs && animation !== "none" && <span className="rounded-full bg-muted px-2 py-1">{a.animationDurationMs} ms</span>}
+                      </div>
+                      <div className="flex flex-wrap gap-2 sm:justify-end">
+                        <Button size="sm" variant="outline" onClick={() => handleToggle(a.id)} className={`h-8 gap-1.5 ${a.isActive ? "border-amber-500/30 text-amber-500 hover:bg-amber-500/10" : "border-primary/30 text-primary hover:bg-primary/10"}`} data-testid={`button-toggle-announcement-${a.id}`}>{a.isActive ? <EyeOff size={13} /> : <Eye size={13} />}{a.isActive ? "Deactivate" : "Activate"}</Button>
+                        <Button size="sm" variant="outline" onClick={() => openEdit(a)} className="h-8 gap-1.5" data-testid={`button-edit-announcement-${a.id}`}><Edit size={13} /> Edit</Button>
+                        <Button size="sm" variant="outline" onClick={() => handleDelete(a.id)} className="h-8 gap-1.5 border-destructive/30 text-destructive hover:bg-destructive/10" data-testid={`button-delete-announcement-${a.id}`}><Trash2 size={13} /> Delete</Button>
+                      </div>
                     </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
         )}
       </div>
 
-      {/* Create / Edit Dialog */}
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto bg-card border-border/60">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-bold">
-              {editingId ? "Edit Announcement" : "New Announcement"}
-            </DialogTitle>
-          </DialogHeader>
+        <DialogContent className="max-h-[92dvh] w-[calc(100%-1rem)] max-w-3xl overflow-y-auto border-border/60 bg-card p-4 sm:w-full sm:p-6">
+          <DialogHeader><DialogTitle className="text-xl font-bold">{editingId ? "Edit Announcement" : "New Announcement"}</DialogTitle><p className="text-sm text-muted-foreground">Compose the exact banner your audience will see across Vitu.</p></DialogHeader>
+          <div className="space-y-7 py-2">
+            <div className="space-y-2"><Label className="text-xs uppercase tracking-wider text-muted-foreground">Live Preview</Label><AnnouncementPreview form={form} /></div>
 
-          <div className="space-y-6 py-2">
-            {/* Live Preview */}
-            <div className="space-y-2">
-              <Label className="text-xs text-muted-foreground uppercase tracking-wider">Live Preview</Label>
-              <AnnouncementPreview form={form} />
-            </div>
-
-            {/* Content */}
             <div className="space-y-4">
-              <h3 className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">Content</h3>
-              <div className="space-y-2">
-                <Label htmlFor="heading">Heading <span className="text-muted-foreground text-xs">(optional)</span></Label>
-                <Input
-                  id="heading"
-                  value={form.heading}
-                  onChange={(e) => setField("heading", e.target.value)}
-                  placeholder="🚨 Breaking news..."
-                  className="bg-background"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="body">Body Text</Label>
-                <Textarea
-                  id="body"
-                  value={form.body}
-                  onChange={(e) => setField("body", e.target.value)}
-                  placeholder="Your announcement message here..."
-                  className="bg-background resize-none"
-                  rows={2}
-                />
+              <SectionHeading><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Content</SectionHeading>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2 sm:col-span-2"><Label htmlFor="heading">Heading <span className="text-xs text-muted-foreground">(optional)</span></Label><Input id="heading" value={form.heading} onChange={(e) => setField("heading", e.target.value)} placeholder="A note from Vitu" className="bg-background" data-testid="input-announcement-heading" /></div>
+                <div className="space-y-2 sm:col-span-2"><Label htmlFor="body">Body Text</Label><Textarea id="body" value={form.body} onChange={(e) => setField("body", e.target.value)} placeholder="Your announcement message here..." className="resize-none bg-background" rows={2} data-testid="input-announcement-body" /></div>
               </div>
             </div>
 
-            {/* Typography */}
             <div className="space-y-4">
-              <h3 className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">Typography</h3>
-              <div className="space-y-2">
-                <Label htmlFor="fontFamily" className="text-xs">Font Family</Label>
-                <select
-                  id="fontFamily"
-                  value={form.fontFamily}
-                  onChange={(e) => setField("fontFamily", e.target.value)}
-                  className="w-full h-9 rounded-md border border-border bg-background px-3 text-sm"
-                >
-                  {FONTS.map((f) => <option key={f} value={f} style={{ fontFamily: f }}>{f}</option>)}
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Heading Size (px)</Label>
-                  <Input type="number" min={10} max={64} value={form.headingSize} onChange={(e) => setField("headingSize", e.target.value)} className="bg-background" />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Heading Weight</Label>
-                  <select
-                    value={form.headingWeight}
-                    onChange={(e) => setField("headingWeight", e.target.value)}
-                    className="w-full h-9 rounded-md border border-border bg-background px-3 text-sm"
-                  >
-                    {WEIGHTS.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Body Size (px)</Label>
-                  <Input type="number" min={10} max={48} value={form.fontSize} onChange={(e) => setField("fontSize", e.target.value)} className="bg-background" />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Body Weight</Label>
-                  <select
-                    value={form.fontWeight}
-                    onChange={(e) => setField("fontWeight", e.target.value)}
-                    className="w-full h-9 rounded-md border border-border bg-background px-3 text-sm"
-                  >
-                    {WEIGHTS.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
-                  </select>
-                </div>
+              <SectionHeading><ImageIcon size={14} className="text-primary" /> Image</SectionHeading>
+              <div className="grid gap-4 sm:grid-cols-[1fr_1.2fr]">
+                <div className="space-y-2"><Label className="text-xs">Upload image</Label><MediaUploader kind="image" authMode="admin" onUploaded={(url) => setField("imageUrl", url)} label="Upload banner image" /><p className="text-xs text-muted-foreground">Landscape artwork works best. Images are cropped to fit.</p></div>
+                <div className="space-y-2"><Label htmlFor="imageUrl" className="text-xs">Direct image URL <span className="text-muted-foreground">(optional)</span></Label><div className="flex gap-2"><Input id="imageUrl" value={form.imageUrl} onChange={(e) => setField("imageUrl", e.target.value)} placeholder="https://..." className="bg-background" data-testid="input-announcement-image-url" />{form.imageUrl && <Button type="button" variant="outline" size="icon" onClick={() => setField("imageUrl", "")} aria-label="Remove image" data-testid="button-remove-announcement-image"><X size={15} /></Button>}</div><div className="flex items-center gap-2 text-xs text-muted-foreground"><Link2 size={12} /> Paste a public image URL or upload one.</div></div>
               </div>
             </div>
 
-            {/* Colors */}
             <div className="space-y-4">
-              <h3 className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">Colors</h3>
-              <div className="grid grid-cols-2 gap-4">
-                <ColorField label="Banner Background" id="bannerColor" value={form.bannerColor} onChange={(v) => setField("bannerColor", v)} />
-                <ColorField label="Heading Color" id="headingColor" value={form.headingColor} onChange={(v) => setField("headingColor", v)} />
-                <ColorField label="Body Text Color" id="textColor" value={form.textColor} onChange={(v) => setField("textColor", v)} />
+              <SectionHeading><Sparkles size={14} className="text-primary" /> Motion</SectionHeading>
+              <div className="grid gap-3 sm:grid-cols-4">
+                         {ANIMATIONS.map((item) => <button key={item.value} type="button" aria-pressed={form.animation === item.value} onClick={() => setField("animation", item.value)} className={`rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${form.animation === item.value ? "border-primary bg-primary/10" : "border-border/60 bg-background hover:border-primary/40"}`} data-testid={`button-animation-${item.value}`}><span className="block text-sm font-medium">{item.label}</span><span className="mt-1 block text-xs text-muted-foreground">{item.detail}</span></button>)}
               </div>
+               <div className="flex flex-col gap-2 rounded-lg border border-border/60 bg-background/50 p-3 sm:flex-row sm:items-center sm:justify-between"><div><Label htmlFor="animationDurationMs" className="text-sm">Animation duration</Label><p className="text-xs text-muted-foreground">Between 200 and 2000 milliseconds.</p></div><div className="flex items-center gap-2"><Input id="animationDurationMs" type="number" min={200} max={2000} step={40} value={form.animationDurationMs} onChange={(e) => setField("animationDurationMs", Math.min(2000, Math.max(200, Math.round(Number(e.target.value) || 200))))} className="h-9 w-28 bg-background text-right tabular-nums" data-testid="input-animation-duration" /><span className="text-xs text-muted-foreground">ms</span></div></div>
             </div>
 
-            {/* Button */}
             <div className="space-y-4">
-              <h3 className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">Button <span className="font-normal text-muted-foreground">(optional)</span></h3>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="buttonText" className="text-xs">Button Label</Label>
-                  <Input id="buttonText" value={form.buttonText} onChange={(e) => setField("buttonText", e.target.value)} placeholder="Learn More" className="bg-background" />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="buttonLink" className="text-xs">Button URL</Label>
-                  <Input id="buttonLink" value={form.buttonLink} onChange={(e) => setField("buttonLink", e.target.value)} placeholder="https://..." className="bg-background" />
-                </div>
-                <ColorField label="Button Background" id="buttonColor" value={form.buttonColor} onChange={(v) => setField("buttonColor", v)} />
-                <ColorField label="Button Text Color" id="buttonTextColor" value={form.buttonTextColor} onChange={(v) => setField("buttonTextColor", v)} />
+              <SectionHeading><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Typography</SectionHeading>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2 sm:col-span-2"><Label htmlFor="fontFamily" className="text-xs">Font Family</Label><select id="fontFamily" value={form.fontFamily} onChange={(e) => setField("fontFamily", e.target.value)} className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm">{FONTS.map((f) => <option key={f} value={f} style={{ fontFamily: f }}>{f}</option>)}</select></div>
+                <div className="space-y-1.5"><Label className="text-xs">Heading Size (px)</Label><Input type="number" min={10} max={64} value={form.headingSize} onChange={(e) => setField("headingSize", e.target.value)} className="bg-background" /></div>
+                <div className="space-y-1.5"><Label className="text-xs">Heading Weight</Label><select value={form.headingWeight} onChange={(e) => setField("headingWeight", e.target.value)} className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm">{WEIGHTS.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}</select></div>
+                <div className="space-y-1.5"><Label className="text-xs">Body Size (px)</Label><Input type="number" min={10} max={48} value={form.fontSize} onChange={(e) => setField("fontSize", e.target.value)} className="bg-background" /></div>
+                <div className="space-y-1.5"><Label className="text-xs">Body Weight</Label><select value={form.fontWeight} onChange={(e) => setField("fontWeight", e.target.value)} className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm">{WEIGHTS.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}</select></div>
               </div>
             </div>
 
-            {/* Scheduling */}
-            <div className="space-y-4">
-              <h3 className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">Scheduling <span className="font-normal text-muted-foreground">(optional)</span></h3>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="startAt" className="text-xs">Show From</Label>
-                  <Input id="startAt" type="datetime-local" value={form.startAt} onChange={(e) => setField("startAt", e.target.value)} className="bg-background" />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="endAt" className="text-xs">Hide After</Label>
-                  <Input id="endAt" type="datetime-local" value={form.endAt} onChange={(e) => setField("endAt", e.target.value)} className="bg-background" />
-                </div>
-              </div>
-            </div>
+            <div className="space-y-4"><SectionHeading><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Colors</SectionHeading><div className="grid gap-4 sm:grid-cols-2"><ColorField label="Banner Background" id="bannerColor" value={form.bannerColor} onChange={(v) => setField("bannerColor", v)} /><ColorField label="Heading Color" id="headingColor" value={form.headingColor} onChange={(v) => setField("headingColor", v)} /><ColorField label="Body Text Color" id="textColor" value={form.textColor} onChange={(v) => setField("textColor", v)} /></div></div>
 
-            {/* Active Toggle */}
-            <div className="flex items-center justify-between py-3 px-4 rounded-xl bg-background border border-border/50">
-              <div>
-                <p className="font-medium text-sm">Active</p>
-                <p className="text-xs text-muted-foreground">Immediately show this banner to all visitors</p>
-              </div>
-              <Switch
-                checked={form.isActive}
-                onCheckedChange={(v) => setField("isActive", v)}
-                className="data-[state=checked]:bg-primary"
-              />
-            </div>
+            <div className="space-y-4"><SectionHeading><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Button <span className="font-normal normal-case tracking-normal text-muted-foreground">(optional)</span></SectionHeading><div className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="buttonText" className="text-xs">Button Label</Label><Input id="buttonText" value={form.buttonText} onChange={(e) => setField("buttonText", e.target.value)} placeholder="Learn More" className="bg-background" /></div><div className="space-y-2"><Label htmlFor="buttonLink" className="text-xs">Button URL</Label><Input id="buttonLink" value={form.buttonLink} onChange={(e) => setField("buttonLink", e.target.value)} placeholder="https://..." className="bg-background" /></div><ColorField label="Button Background" id="buttonColor" value={form.buttonColor} onChange={(v) => setField("buttonColor", v)} /><ColorField label="Button Text Color" id="buttonTextColor" value={form.buttonTextColor} onChange={(v) => setField("buttonTextColor", v)} /></div></div>
 
-            {/* Actions */}
-            <div className="flex justify-end gap-3 pt-2">
-              <Button variant="outline" onClick={() => setIsOpen(false)}>Cancel</Button>
-              <Button onClick={handleSave} disabled={isSaving} className="min-w-[120px]">
-                {isSaving ? "Saving..." : editingId ? "Save Changes" : "Create Banner"}
-              </Button>
-            </div>
+            <div className="space-y-4"><SectionHeading><Clock size={14} className="text-primary" /> Scheduling <span className="font-normal normal-case tracking-normal text-muted-foreground">(optional)</span></SectionHeading><div className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="startAt" className="text-xs">Show From</Label><Input id="startAt" type="datetime-local" value={form.startAt} onChange={(e) => setField("startAt", e.target.value)} className="bg-background" /></div><div className="space-y-2"><Label htmlFor="endAt" className="text-xs">Hide After</Label><Input id="endAt" type="datetime-local" value={form.endAt} onChange={(e) => setField("endAt", e.target.value)} className="bg-background" /></div></div></div>
+
+            <div className="flex flex-col gap-3 rounded-xl border border-border/50 bg-background px-4 py-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-medium">Active</p><p className="text-xs text-muted-foreground">Immediately show this banner to all visitors.</p></div><Switch checked={form.isActive} onCheckedChange={(value) => setField("isActive", value)} className="data-[state=checked]:bg-primary" data-testid="switch-announcement-active" /></div>
+            <div className="flex flex-col-reverse gap-3 pt-1 sm:flex-row sm:justify-end"><Button variant="outline" onClick={() => setIsOpen(false)} data-testid="button-cancel-announcement">Cancel</Button><Button onClick={handleSave} disabled={isSaving} className="min-w-[140px]" data-testid="button-save-announcement">{isSaving ? "Saving..." : editingId ? "Save Changes" : "Create Banner"}</Button></div>
           </div>
         </DialogContent>
       </Dialog>

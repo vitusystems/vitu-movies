@@ -3,6 +3,13 @@ import { db } from "@workspace/db";
 import { announcementsTable } from "@workspace/db";
 import { eq, and, lte, gte, or, isNull } from "drizzle-orm";
 import { logger } from "../lib/logger";
+import { requireAdmin } from "../lib/admin-auth";
+import {
+  CreateAnnouncementBody,
+  UpdateAnnouncementBody,
+  ListActiveAnnouncementsResponse,
+  ListAllAnnouncementsResponse,
+} from "@workspace/api-zod";
 
 const router = Router();
 
@@ -26,6 +33,9 @@ function serializeAnnouncement(a: typeof announcementsTable.$inferSelect) {
     isActive: a.isActive,
     startAt: a.startAt ? a.startAt.toISOString() : null,
     endAt: a.endAt ? a.endAt.toISOString() : null,
+    imageUrl: a.imageUrl ?? null,
+    animation: a.animation,
+    animationDurationMs: a.animationDurationMs,
     createdAt: a.createdAt.toISOString(),
     updatedAt: a.updatedAt.toISOString(),
   };
@@ -44,34 +54,37 @@ router.get("/active", async (_req, res) => {
           or(isNull(announcementsTable.endAt), gte(announcementsTable.endAt, now))
         )
       );
-    return res.json(rows.map(serializeAnnouncement));
+    return res.json(ListActiveAnnouncementsResponse.parse(rows.map(serializeAnnouncement)));
   } catch (err) {
     logger.error({ err }, "Failed to fetch active announcements");
     return res.status(500).json({ error: "Failed to fetch announcements" });
   }
 });
 
-router.get("/", async (_req, res) => {
+router.get("/", requireAdmin, async (_req, res) => {
   try {
     const rows = await db
       .select()
       .from(announcementsTable)
       .orderBy(announcementsTable.createdAt);
-    return res.json(rows.map(serializeAnnouncement));
+    return res.json(ListAllAnnouncementsResponse.parse(rows.map(serializeAnnouncement)));
   } catch (err) {
     logger.error({ err }, "Failed to fetch announcements");
     return res.status(500).json({ error: "Failed to fetch announcements" });
   }
 });
 
-router.post("/", async (req, res) => {
+router.post("/", requireAdmin, async (req, res) => {
   try {
+    const parsed = CreateAnnouncementBody.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
     const {
       heading, body, bannerColor, textColor, headingColor,
       fontSize, headingSize, fontFamily, fontWeight, headingWeight,
       buttonText, buttonLink, buttonColor, buttonTextColor,
       isActive, startAt, endAt,
-    } = req.body;
+      imageUrl, animation, animationDurationMs,
+    } = parsed.data;
 
     if (!body && !heading) return res.status(400).json({ error: "body or heading is required" });
 
@@ -93,6 +106,9 @@ router.post("/", async (req, res) => {
       isActive: isActive ?? false,
       startAt: startAt ? new Date(startAt) : null,
       endAt: endAt ? new Date(endAt) : null,
+      imageUrl: imageUrl ?? null,
+      animation,
+      animationDurationMs,
     }).returning();
 
     return res.status(201).json(serializeAnnouncement(row));
@@ -102,17 +118,19 @@ router.post("/", async (req, res) => {
   }
 });
 
-router.put("/:id", async (req, res) => {
+router.put("/:id", requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
 
   try {
+    const parsed = UpdateAnnouncementBody.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
     const {
       heading, body, bannerColor, textColor, headingColor,
       fontSize, headingSize, fontFamily, fontWeight, headingWeight,
       buttonText, buttonLink, buttonColor, buttonTextColor,
-      isActive, startAt, endAt,
-    } = req.body;
+      isActive, startAt, endAt, imageUrl, animation, animationDurationMs,
+    } = parsed.data;
 
     const [row] = await db
       .update(announcementsTable)
@@ -134,6 +152,9 @@ router.put("/:id", async (req, res) => {
         isActive: isActive !== undefined ? isActive : undefined,
         startAt: startAt !== undefined ? (startAt ? new Date(startAt) : null) : undefined,
         endAt: endAt !== undefined ? (endAt ? new Date(endAt) : null) : undefined,
+        imageUrl: imageUrl !== undefined ? imageUrl : undefined,
+        animation: animation !== undefined ? animation : undefined,
+        animationDurationMs: animationDurationMs !== undefined ? animationDurationMs : undefined,
         updatedAt: new Date(),
       })
       .where(eq(announcementsTable.id, id))
@@ -147,7 +168,7 @@ router.put("/:id", async (req, res) => {
   }
 });
 
-router.patch("/:id/toggle", async (req, res) => {
+async function toggleAnnouncement(req: any, res: any) {
   const id = Number(req.params.id);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
 
@@ -169,9 +190,12 @@ router.patch("/:id/toggle", async (req, res) => {
     logger.error({ err }, "Failed to toggle announcement" );
     return res.status(500).json({ error: "Failed to toggle announcement" });
   }
-});
+}
 
-router.delete("/:id", async (req, res) => {
+router.post("/:id/toggle", requireAdmin, toggleAnnouncement);
+router.patch("/:id/toggle", requireAdmin, toggleAnnouncement);
+
+router.delete("/:id", requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
 

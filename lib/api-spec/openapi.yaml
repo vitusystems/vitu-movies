@@ -804,7 +804,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/AnnouncementBody"
+              $ref: "#/components/schemas/AnnouncementInput"
       responses:
         "201":
           description: Created announcement
@@ -829,7 +829,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/AnnouncementBody"
+              $ref: "#/components/schemas/AnnouncementUpdate"
       responses:
         "200":
           description: Updated announcement
@@ -856,6 +856,23 @@ paths:
                 $ref: "#/components/schemas/SuccessResponse"
 
   /announcements/{id}/toggle:
+    post:
+      operationId: postToggleAnnouncement
+      tags: [announcements]
+      summary: Toggle announcement active state (admin)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated announcement
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Announcement"
     patch:
       operationId: toggleAnnouncement
       tags: [announcements]
@@ -2240,6 +2257,13 @@ components:
         endAt:
           type: string
           nullable: true
+        imageUrl:
+          type: ["string", "null"]
+        animation:
+          type: string
+          enum: [none, fade, slide, glow]
+        animationDurationMs:
+          type: integer
         createdAt:
           type: string
         updatedAt:
@@ -2258,10 +2282,13 @@ components:
         - buttonColor
         - buttonTextColor
         - isActive
+        - imageUrl
+        - animation
+        - animationDurationMs
         - createdAt
         - updatedAt
 
-    AnnouncementBody:
+    AnnouncementInput:
       type: object
       properties:
         heading:
@@ -2298,3 +2325,59 @@ components:
           type: string
         endAt:
           type: string
+        imageUrl:
+          type: ["string", "null"]
+        animation:
+          type: string
+          enum: [none, fade, slide, glow]
+        animationDurationMs:
+          type: integer
+          minimum: 200
+          maximum: 2000
+
+    AnnouncementUpdate:
+      type: object
+      properties:
+        heading:
+          type: string
+        body:
+          type: string
+        bannerColor:
+          type: string
+        textColor:
+          type: string
+        headingColor:
+          type: string
+        fontSize:
+          type: string
+        headingSize:
+          type: string
+        fontFamily:
+          type: string
+        fontWeight:
+          type: string
+        headingWeight:
+          type: string
+        buttonText:
+          type: ["string", "null"]
+        buttonLink:
+          type: ["string", "null"]
+        buttonColor:
+          type: string
+        buttonTextColor:
+          type: string
+        isActive:
+          type: boolean
+        startAt:
+          type: ["string", "null"]
+        endAt:
+          type: ["string", "null"]
+        imageUrl:
+          type: ["string", "null"]
+        animation:
+          type: string
+          enum: [none, fade, slide, glow]
+        animationDurationMs:
+          type: integer
+          minimum: 200
+          maximum: 2000

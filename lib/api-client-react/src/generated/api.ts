@@ -24,7 +24,8 @@ import type {
   AdminWithdrawal,
   AnalyticsResponse,
   Announcement,
-  AnnouncementBody,
+  AnnouncementInput,
+  AnnouncementUpdate,
   ChangePasswordBody,
   CreateMarzPayCheckout201,
   CreateMovieBody,
@@ -3211,14 +3212,14 @@ export const getCreateAnnouncementUrl = () => {
 };
 
 export const createAnnouncement = async (
-  announcementBody: AnnouncementBody,
+  announcementInput: AnnouncementInput,
   options?: RequestInit,
 ): Promise<Announcement> => {
   return customFetch<Announcement>(getCreateAnnouncementUrl(), {
     ...options,
     method: "POST",
     headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(announcementBody),
+    body: JSON.stringify(announcementInput),
   });
 };
 
@@ -3229,14 +3230,14 @@ export const getCreateAnnouncementMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof createAnnouncement>>,
     TError,
-    { data: BodyType<AnnouncementBody> },
+    { data: BodyType<AnnouncementInput> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof createAnnouncement>>,
   TError,
-  { data: BodyType<AnnouncementBody> },
+  { data: BodyType<AnnouncementInput> },
   TContext
 > => {
   const mutationKey = ["createAnnouncement"];
@@ -3250,7 +3251,7 @@ export const getCreateAnnouncementMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof createAnnouncement>>,
-    { data: BodyType<AnnouncementBody> }
+    { data: BodyType<AnnouncementInput> }
   > = (props) => {
     const { data } = props ?? {};
 
@@ -3263,7 +3264,7 @@ export const getCreateAnnouncementMutationOptions = <
 export type CreateAnnouncementMutationResult = NonNullable<
   Awaited<ReturnType<typeof createAnnouncement>>
 >;
-export type CreateAnnouncementMutationBody = BodyType<AnnouncementBody>;
+export type CreateAnnouncementMutationBody = BodyType<AnnouncementInput>;
 export type CreateAnnouncementMutationError = ErrorType<unknown>;
 
 /**
@@ -3276,14 +3277,14 @@ export const useCreateAnnouncement = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof createAnnouncement>>,
     TError,
-    { data: BodyType<AnnouncementBody> },
+    { data: BodyType<AnnouncementInput> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof createAnnouncement>>,
   TError,
-  { data: BodyType<AnnouncementBody> },
+  { data: BodyType<AnnouncementInput> },
   TContext
 > => {
   return useMutation(getCreateAnnouncementMutationOptions(options));
@@ -3298,14 +3299,14 @@ export const getUpdateAnnouncementUrl = (id: number) => {
 
 export const updateAnnouncement = async (
   id: number,
-  announcementBody: AnnouncementBody,
+  announcementUpdate: AnnouncementUpdate,
   options?: RequestInit,
 ): Promise<Announcement> => {
   return customFetch<Announcement>(getUpdateAnnouncementUrl(id), {
     ...options,
     method: "PUT",
     headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(announcementBody),
+    body: JSON.stringify(announcementUpdate),
   });
 };
 
@@ -3316,14 +3317,14 @@ export const getUpdateAnnouncementMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof updateAnnouncement>>,
     TError,
-    { id: number; data: BodyType<AnnouncementBody> },
+    { id: number; data: BodyType<AnnouncementUpdate> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof updateAnnouncement>>,
   TError,
-  { id: number; data: BodyType<AnnouncementBody> },
+  { id: number; data: BodyType<AnnouncementUpdate> },
   TContext
 > => {
   const mutationKey = ["updateAnnouncement"];
@@ -3337,7 +3338,7 @@ export const getUpdateAnnouncementMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof updateAnnouncement>>,
-    { id: number; data: BodyType<AnnouncementBody> }
+    { id: number; data: BodyType<AnnouncementUpdate> }
   > = (props) => {
     const { id, data } = props ?? {};
 
@@ -3350,7 +3351,7 @@ export const getUpdateAnnouncementMutationOptions = <
 export type UpdateAnnouncementMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateAnnouncement>>
 >;
-export type UpdateAnnouncementMutationBody = BodyType<AnnouncementBody>;
+export type UpdateAnnouncementMutationBody = BodyType<AnnouncementUpdate>;
 export type UpdateAnnouncementMutationError = ErrorType<unknown>;
 
 /**
@@ -3363,14 +3364,14 @@ export const useUpdateAnnouncement = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof updateAnnouncement>>,
     TError,
-    { id: number; data: BodyType<AnnouncementBody> },
+    { id: number; data: BodyType<AnnouncementUpdate> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof updateAnnouncement>>,
   TError,
-  { id: number; data: BodyType<AnnouncementBody> },
+  { id: number; data: BodyType<AnnouncementUpdate> },
   TContext
 > => {
   return useMutation(getUpdateAnnouncementMutationOptions(options));
@@ -3458,6 +3459,90 @@ export const useDeleteAnnouncement = <
   TContext
 > => {
   return useMutation(getDeleteAnnouncementMutationOptions(options));
+};
+
+/**
+ * @summary Toggle announcement active state (admin)
+ */
+export const getPostToggleAnnouncementUrl = (id: number) => {
+  return `/api/announcements/${id}/toggle`;
+};
+
+export const postToggleAnnouncement = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Announcement> => {
+  return customFetch<Announcement>(getPostToggleAnnouncementUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getPostToggleAnnouncementMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof postToggleAnnouncement>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof postToggleAnnouncement>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["postToggleAnnouncement"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof postToggleAnnouncement>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return postToggleAnnouncement(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PostToggleAnnouncementMutationResult = NonNullable<
+  Awaited<ReturnType<typeof postToggleAnnouncement>>
+>;
+
+export type PostToggleAnnouncementMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Toggle announcement active state (admin)
+ */
+export const usePostToggleAnnouncement = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof postToggleAnnouncement>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof postToggleAnnouncement>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getPostToggleAnnouncementMutationOptions(options));
 };
 
 /**

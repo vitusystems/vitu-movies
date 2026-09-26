@@ -813,6 +813,9 @@ export const ListActiveAnnouncementsResponseItem = zod.object({
   isActive: zod.boolean(),
   startAt: zod.string().nullish(),
   endAt: zod.string().nullish(),
+  imageUrl: zod.string().nullable(),
+  animation: zod.enum(["none", "fade", "slide", "glow"]),
+  animationDurationMs: zod.number(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
@@ -842,6 +845,9 @@ export const ListAllAnnouncementsResponseItem = zod.object({
   isActive: zod.boolean(),
   startAt: zod.string().nullish(),
   endAt: zod.string().nullish(),
+  imageUrl: zod.string().nullable(),
+  animation: zod.enum(["none", "fade", "slide", "glow"]),
+  animationDurationMs: zod.number(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
@@ -852,6 +858,9 @@ export const ListAllAnnouncementsResponse = zod.array(
 /**
  * @summary Create an announcement (admin)
  */
+export const createAnnouncementBodyAnimationDurationMsMin = 200;
+export const createAnnouncementBodyAnimationDurationMsMax = 2000;
+
 export const CreateAnnouncementBody = zod.object({
   heading: zod.string().optional(),
   body: zod.string().optional(),
@@ -870,6 +879,13 @@ export const CreateAnnouncementBody = zod.object({
   isActive: zod.boolean().optional(),
   startAt: zod.string().optional(),
   endAt: zod.string().optional(),
+  imageUrl: zod.string().nullish(),
+  animation: zod.enum(["none", "fade", "slide", "glow"]).optional(),
+  animationDurationMs: zod
+    .number()
+    .min(createAnnouncementBodyAnimationDurationMsMin)
+    .max(createAnnouncementBodyAnimationDurationMsMax)
+    .optional(),
 });
 
 /**
@@ -878,6 +894,9 @@ export const CreateAnnouncementBody = zod.object({
 export const UpdateAnnouncementParams = zod.object({
   id: zod.coerce.number(),
 });
+
+export const updateAnnouncementBodyAnimationDurationMsMin = 200;
+export const updateAnnouncementBodyAnimationDurationMsMax = 2000;
 
 export const UpdateAnnouncementBody = zod.object({
   heading: zod.string().optional(),
@@ -890,13 +909,20 @@ export const UpdateAnnouncementBody = zod.object({
   fontFamily: zod.string().optional(),
   fontWeight: zod.string().optional(),
   headingWeight: zod.string().optional(),
-  buttonText: zod.string().optional(),
-  buttonLink: zod.string().optional(),
+  buttonText: zod.string().nullish(),
+  buttonLink: zod.string().nullish(),
   buttonColor: zod.string().optional(),
   buttonTextColor: zod.string().optional(),
   isActive: zod.boolean().optional(),
-  startAt: zod.string().optional(),
-  endAt: zod.string().optional(),
+  startAt: zod.string().nullish(),
+  endAt: zod.string().nullish(),
+  imageUrl: zod.string().nullish(),
+  animation: zod.enum(["none", "fade", "slide", "glow"]).optional(),
+  animationDurationMs: zod
+    .number()
+    .min(updateAnnouncementBodyAnimationDurationMsMin)
+    .max(updateAnnouncementBodyAnimationDurationMsMax)
+    .optional(),
 });
 
 export const UpdateAnnouncementResponse = zod.object({
@@ -918,6 +944,9 @@ export const UpdateAnnouncementResponse = zod.object({
   isActive: zod.boolean(),
   startAt: zod.string().nullish(),
   endAt: zod.string().nullish(),
+  imageUrl: zod.string().nullable(),
+  animation: zod.enum(["none", "fade", "slide", "glow"]),
+  animationDurationMs: zod.number(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
@@ -932,6 +961,39 @@ export const DeleteAnnouncementParams = zod.object({
 export const DeleteAnnouncementResponse = zod.object({
   success: zod.boolean(),
   message: zod.string(),
+});
+
+/**
+ * @summary Toggle announcement active state (admin)
+ */
+export const PostToggleAnnouncementParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const PostToggleAnnouncementResponse = zod.object({
+  id: zod.number(),
+  heading: zod.string().nullish(),
+  body: zod.string(),
+  bannerColor: zod.string(),
+  textColor: zod.string(),
+  headingColor: zod.string(),
+  fontSize: zod.string(),
+  headingSize: zod.string(),
+  fontFamily: zod.string(),
+  fontWeight: zod.string(),
+  headingWeight: zod.string(),
+  buttonText: zod.string().nullish(),
+  buttonLink: zod.string().nullish(),
+  buttonColor: zod.string(),
+  buttonTextColor: zod.string(),
+  isActive: zod.boolean(),
+  startAt: zod.string().nullish(),
+  endAt: zod.string().nullish(),
+  imageUrl: zod.string().nullable(),
+  animation: zod.enum(["none", "fade", "slide", "glow"]),
+  animationDurationMs: zod.number(),
+  createdAt: zod.string(),
+  updatedAt: zod.string(),
 });
 
 /**
@@ -960,6 +1022,9 @@ export const ToggleAnnouncementResponse = zod.object({
   isActive: zod.boolean(),
   startAt: zod.string().nullish(),
   endAt: zod.string().nullish(),
+  imageUrl: zod.string().nullable(),
+  animation: zod.enum(["none", "fade", "slide", "glow"]),
+  animationDurationMs: zod.number(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });

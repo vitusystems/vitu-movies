@@ -586,6 +586,16 @@ export interface ErrorResponse {
   error: string;
 }
 
+export type AnnouncementAnimation =
+  (typeof AnnouncementAnimation)[keyof typeof AnnouncementAnimation];
+
+export const AnnouncementAnimation = {
+  none: "none",
+  fade: "fade",
+  slide: "slide",
+  glow: "glow",
+} as const;
+
 export interface Announcement {
   id: number;
   heading?: string | null;
@@ -605,11 +615,25 @@ export interface Announcement {
   isActive: boolean;
   startAt?: string | null;
   endAt?: string | null;
+  /** @nullable */
+  imageUrl: string | null;
+  animation: AnnouncementAnimation;
+  animationDurationMs: number;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface AnnouncementBody {
+export type AnnouncementInputAnimation =
+  (typeof AnnouncementInputAnimation)[keyof typeof AnnouncementInputAnimation];
+
+export const AnnouncementInputAnimation = {
+  none: "none",
+  fade: "fade",
+  slide: "slide",
+  glow: "glow",
+} as const;
+
+export interface AnnouncementInput {
   heading?: string;
   body?: string;
   bannerColor?: string;
@@ -627,6 +651,56 @@ export interface AnnouncementBody {
   isActive?: boolean;
   startAt?: string;
   endAt?: string;
+  /** @nullable */
+  imageUrl?: string | null;
+  animation?: AnnouncementInputAnimation;
+  /**
+   * @minimum 200
+   * @maximum 2000
+   */
+  animationDurationMs?: number;
+}
+
+export type AnnouncementUpdateAnimation =
+  (typeof AnnouncementUpdateAnimation)[keyof typeof AnnouncementUpdateAnimation];
+
+export const AnnouncementUpdateAnimation = {
+  none: "none",
+  fade: "fade",
+  slide: "slide",
+  glow: "glow",
+} as const;
+
+export interface AnnouncementUpdate {
+  heading?: string;
+  body?: string;
+  bannerColor?: string;
+  textColor?: string;
+  headingColor?: string;
+  fontSize?: string;
+  headingSize?: string;
+  fontFamily?: string;
+  fontWeight?: string;
+  headingWeight?: string;
+  /** @nullable */
+  buttonText?: string | null;
+  /** @nullable */
+  buttonLink?: string | null;
+  buttonColor?: string;
+  buttonTextColor?: string;
+  isActive?: boolean;
+  /** @nullable */
+  startAt?: string | null;
+  /** @nullable */
+  endAt?: string | null;
+  /** @nullable */
+  imageUrl?: string | null;
+  animation?: AnnouncementUpdateAnimation;
+  /**
+   * @minimum 200
+   * @maximum 2000
+   */
+  animationDurationMs?: number;
 }
 
 export type ListMyPaymentsParams = {
