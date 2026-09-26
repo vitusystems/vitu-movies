@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { Switch, Route, Router as WouterRouter, useLocation, Link } from "wouter";
+import { useEffect, useRef, useState } from "react";
+import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -36,6 +36,7 @@ import VjMovies from "@/pages/vj/movies";
 import VjUpload from "@/pages/vj/upload";
 import VjWithdrawals from "@/pages/vj/withdrawals";
 import LegalPage from "@/pages/legal";
+import UnifiedSignInForm from "@/pages/unified-sign-in";
 
 const queryClient = new QueryClient();
 
@@ -99,31 +100,35 @@ const clerkAppearance = {
 };
 
 function SignInPage() {
+  const [location] = useLocation();
+  const [showClerkSignIn, setShowClerkSignIn] = useState(false);
+  const isClerkSubroute = location !== "/sign-in" && location.startsWith("/sign-in/");
+
+  if (!showClerkSignIn && !isClerkSubroute) {
+    return <UnifiedSignInForm onMoreOptions={() => setShowClerkSignIn(true)} />;
+  }
+
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-4 py-12">
+      {showClerkSignIn && !isClerkSubroute && (
+        <button
+          type="button"
+          onClick={() => setShowClerkSignIn(false)}
+          className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+        >
+          Back to email and password sign-in
+        </button>
+      )}
       <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} />
-      <VjPortalLink />
     </div>
   );
 }
 
 function SignUpPage() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-4 py-12">
+    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
       <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
-      <VjPortalLink />
     </div>
-  );
-}
-
-function VjPortalLink() {
-  return (
-    <p className="text-center text-sm text-muted-foreground">
-      Have a VJ account?{" "}
-      <Link href="/vj" className="font-medium text-primary underline-offset-4 hover:underline">
-        Sign in to the VJ Portal
-      </Link>
-    </p>
   );
 }
 

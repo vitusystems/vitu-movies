@@ -148,7 +148,7 @@ export default function AdminSubAdmins() {
         </div>
 
         <div className="text-sm text-muted-foreground p-4 rounded-lg bg-muted/30 border border-border/30">
-          <p className="flex items-center gap-2"><KeyRound size={14} className="text-primary" /> VJs sign in at <code className="text-primary">/vj</code> with the username &amp; password you set here.</p>
+          <p className="flex items-center gap-2"><KeyRound size={14} className="text-primary" /> VJs use the regular Vitu sign-in with the email or username and password set here. Successful sign-in opens the VJ dashboard.</p>
         </div>
       </div>
     </AdminLayout>
@@ -176,7 +176,7 @@ function SubAdminForm({ initial, onSaved }: { initial?: SubAdmin; onSaved: () =>
         body.username = username || email; // default username to email if blank
         body.password = password;
         await adminJson("/api/sub-admins", { method: "POST", body: JSON.stringify(body) });
-        toast({ title: "Account created", description: `${displayName} can now sign in at /vj using ${email}` });
+        toast({ title: "Account created", description: `${displayName} can use the regular Vitu sign-in with ${email}. Their account opens the VJ dashboard.` });
       } else {
         if (password) body.password = password;
         await adminJson(`/api/sub-admins/${initial.id}`, { method: "PUT", body: JSON.stringify(body) });

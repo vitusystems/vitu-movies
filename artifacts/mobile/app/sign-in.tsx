@@ -17,6 +17,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
+import { setVjToken, vjFetch } from "@/lib/vj-fetch";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -34,8 +35,9 @@ export default function SignInScreen() {
   const [code, setCode] = useState("");
   const [verificationSent, setVerificationSent] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const isBusy = signInFetchStatus === "fetching" || signUpFetchStatus === "fetching";
+  const isBusy = isSubmitting || signInFetchStatus === "fetching" || signUpFetchStatus === "fetching";
 
   const finish = useCallback(() => {
     router.replace("/(tabs)/profile");
@@ -54,9 +56,41 @@ export default function SignInScreen() {
   }
 
   const onSubmit = async () => {
+    if (isBusy) return;
     setErrorMessage(null);
+    setIsSubmitting(true);
     try {
       if (mode === "sign-in") {
+        const vjResponse = await vjFetch("/api/sub-admins/login", {
+          method: "POST",
+          body: JSON.stringify({
+            username: emailAddress.trim().toLowerCase(),
+            password,
+          }),
+        });
+        const vjPayload = await vjResponse.json().catch(() => null) as
+          | { token?: unknown; error?: unknown }
+          | null;
+
+        if (vjResponse.ok) {
+          if (typeof vjPayload?.token !== "string" || !vjPayload.token) {
+            setErrorMessage("The VJ sign-in response was incomplete. Please try again.");
+            return;
+          }
+          await setVjToken(vjPayload.token);
+          router.replace("/vj");
+          return;
+        }
+
+        if (vjResponse.status !== 401) {
+          setErrorMessage(
+            typeof vjPayload?.error === "string"
+              ? vjPayload.error
+              : "The sign-in service is temporarily unavailable. Please try again.",
+          );
+          return;
+        }
+
         const result = await signIn.password({ emailAddress: emailAddress.trim(), password });
         if (result.error) {
           setErrorMessage(result.error.message ?? "Could not sign in.");
@@ -82,6 +116,8 @@ export default function SignInScreen() {
       setVerificationSent(true);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Authentication failed. Please try again.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -177,19 +213,19 @@ export default function SignInScreen() {
           <>
             <View style={{ marginTop: 32, gap: 16 }}>
               <Field
-                label="Email address"
+                label={mode === "sign-in" ? "Email or username" : "Email address"}
                 value={emailAddress}
                 onChangeText={setEmailAddress}
-                placeholder="you@example.com"
+                placeholder={mode === "sign-in" ? "you@example.com or username" : "you@example.com"}
                 autoCapitalize="none"
-                keyboardType="email-address"
+                keyboardType={mode === "sign-in" ? "default" : "email-address"}
                 colors={colors}
               />
               <Field
                 label="Password"
                 value={password}
                 onChangeText={setPassword}
-                placeholder="At least 8 characters"
+                placeholder={mode === "sign-up" ? "At least 8 characters" : "Enter your password"}
                 secureTextEntry
                 colors={colors}
               />
