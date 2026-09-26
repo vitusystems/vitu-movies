@@ -36,6 +36,7 @@ function serializeAnnouncement(a: typeof announcementsTable.$inferSelect) {
     imageUrl: a.imageUrl ?? null,
     animation: a.animation,
     animationDurationMs: a.animationDurationMs,
+    contentAlignment: a.contentAlignment ?? "left",
     createdAt: a.createdAt.toISOString(),
     updatedAt: a.updatedAt.toISOString(),
   };
@@ -83,7 +84,7 @@ router.post("/", requireAdmin, async (req, res) => {
       fontSize, headingSize, fontFamily, fontWeight, headingWeight,
       buttonText, buttonLink, buttonColor, buttonTextColor,
       isActive, startAt, endAt,
-      imageUrl, animation, animationDurationMs,
+      imageUrl, animation, animationDurationMs, contentAlignment,
     } = parsed.data;
 
     if (!body && !heading) return res.status(400).json({ error: "body or heading is required" });
@@ -109,6 +110,7 @@ router.post("/", requireAdmin, async (req, res) => {
       imageUrl: imageUrl ?? null,
       animation,
       animationDurationMs,
+      contentAlignment: contentAlignment ?? "left",
     }).returning();
 
     return res.status(201).json(serializeAnnouncement(row));
@@ -129,7 +131,7 @@ router.put("/:id", requireAdmin, async (req, res) => {
       heading, body, bannerColor, textColor, headingColor,
       fontSize, headingSize, fontFamily, fontWeight, headingWeight,
       buttonText, buttonLink, buttonColor, buttonTextColor,
-      isActive, startAt, endAt, imageUrl, animation, animationDurationMs,
+      isActive, startAt, endAt, imageUrl, animation, animationDurationMs, contentAlignment,
     } = parsed.data;
 
     const [row] = await db
@@ -155,6 +157,7 @@ router.put("/:id", requireAdmin, async (req, res) => {
         imageUrl: imageUrl !== undefined ? imageUrl : undefined,
         animation: animation !== undefined ? animation : undefined,
         animationDurationMs: animationDurationMs !== undefined ? animationDurationMs : undefined,
+        contentAlignment: contentAlignment !== undefined ? contentAlignment : undefined,
         updatedAt: new Date(),
       })
       .where(eq(announcementsTable.id, id))

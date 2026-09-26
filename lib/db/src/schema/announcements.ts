@@ -31,6 +31,7 @@ export const announcementsTable = pgTable("announcements", {
   imageUrl: text("image_url"),
   animation: announcementAnimationEnum("animation").notNull().default("none"),
   animationDurationMs: integer("animation_duration_ms").notNull().default(650),
+  contentAlignment: text("content_alignment").notNull().default("left"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

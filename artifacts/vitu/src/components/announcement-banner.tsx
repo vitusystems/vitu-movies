@@ -21,6 +21,7 @@ interface Announcement {
   imageUrl?: string | null;
   animation?: "none" | "fade" | "slide" | "glow";
   animationDurationMs?: number;
+  contentAlignment?: "left" | "center" | "right";
 }
 
 const DISMISSED_KEY = "vitu_dismissed_announcements";
@@ -41,6 +42,13 @@ function addDismissed(id: number) {
 
 function motionStyle(duration?: number) {
   return { "--announcement-duration": `${Math.min(2000, Math.max(200, duration ?? 680))}ms` } as CSSProperties;
+}
+
+function contentAlignmentStyle(alignment: NonNullable<Announcement["contentAlignment"]>): CSSProperties {
+  return {
+    textAlign: alignment,
+    alignItems: alignment === "left" ? "flex-start" : alignment === "center" ? "center" : "flex-end",
+  };
 }
 
 export function AnnouncementBanner() {
@@ -73,6 +81,7 @@ export function AnnouncementBanner() {
     <div className="w-full flex flex-col" data-testid="announcement-stack">
       {visible.map((a) => {
         const animation = a.animation ?? "none";
+        const contentAlignment = a.contentAlignment ?? "left";
         return (
           <div
             key={a.id}
@@ -81,7 +90,7 @@ export function AnnouncementBanner() {
             style={{ backgroundColor: a.bannerColor, ...motionStyle(a.animationDurationMs) }}
             className={`vitu-announcement-motion relative w-full overflow-hidden px-3 py-3 sm:px-5 ${exiting.includes(a.id) ? "vitu-announcement-dismiss" : ""}`}
           >
-            <div className="mx-auto flex max-w-[1440px] items-center gap-3 sm:gap-4">
+            <div className="mx-auto flex max-w-[1440px] items-start gap-3 sm:gap-4">
               {a.imageUrl && (
                 <div className="h-14 w-20 shrink-0 overflow-hidden rounded-md border border-white/10 bg-black/10 sm:h-16 sm:w-28">
                   <img
@@ -93,7 +102,7 @@ export function AnnouncementBanner() {
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+                <div className="flex min-w-0 flex-col gap-1.5" style={contentAlignmentStyle(contentAlignment)}>
                   {a.heading && (
                     <span
                       style={{
@@ -102,7 +111,7 @@ export function AnnouncementBanner() {
                         fontFamily: a.fontFamily,
                         fontWeight: a.headingWeight,
                       }}
-                      className="shrink-0 leading-tight"
+                      className="block w-full leading-tight"
                       data-testid={`text-announcement-heading-${a.id}`}
                     >
                       {a.heading}
@@ -116,7 +125,7 @@ export function AnnouncementBanner() {
                         fontFamily: a.fontFamily,
                         fontWeight: a.fontWeight,
                       }}
-                      className="min-w-0 leading-relaxed"
+                      className="block w-full min-w-0 leading-relaxed"
                       data-testid={`text-announcement-body-${a.id}`}
                     >
                       {a.body}

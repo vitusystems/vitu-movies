@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Edit, Trash2, Eye, EyeOff, Clock, Bell, Send, Image as ImageIcon, Link2, Sparkles, X } from "lucide-react";
+import { Plus, Edit, Trash2, Eye, EyeOff, Clock, Bell, Send, Image as ImageIcon, Link2, Sparkles, X, AlignLeft, AlignCenter, AlignRight } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useListAllAnnouncements,
@@ -23,10 +23,12 @@ import {
 import "@/components/announcement-banner.css";
 
 type AnnouncementAnimation = "none" | "fade" | "slide" | "glow";
+type AnnouncementContentAlignment = "left" | "center" | "right";
 
 interface AnnouncementForm {
   heading: string;
   body: string;
+  contentAlignment: AnnouncementContentAlignment;
   bannerColor: string;
   textColor: string;
   headingColor: string;
@@ -64,10 +66,27 @@ const ANIMATIONS: { value: AnnouncementAnimation; label: string; detail: string 
   { value: "slide", label: "Slide", detail: "Drops into place" },
   { value: "glow", label: "Glow", detail: "Subtle pulse" },
 ];
+const CONTENT_ALIGNMENTS: {
+  value: AnnouncementContentAlignment;
+  label: string;
+  icon: typeof AlignLeft;
+}[] = [
+  { value: "left", label: "Left", icon: AlignLeft },
+  { value: "center", label: "Center", icon: AlignCenter },
+  { value: "right", label: "Right", icon: AlignRight },
+];
+
+function contentAlignmentStyle(alignment: AnnouncementContentAlignment): CSSProperties {
+  return {
+    textAlign: alignment,
+    alignItems: alignment === "left" ? "flex-start" : alignment === "center" ? "center" : "flex-end",
+  };
+}
 
 const defaultForm = (): AnnouncementForm => ({
   heading: "",
   body: "",
+  contentAlignment: "left",
   bannerColor: "#1e3a24",
   textColor: "#e8f5e2",
   headingColor: "#4ade80",
@@ -107,11 +126,11 @@ function AnnouncementPreview({ form }: { form: AnnouncementForm }) {
             </div>
           )}
           <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+            <div className="flex min-w-0 flex-col gap-1.5" style={contentAlignmentStyle(form.contentAlignment)}>
               {form.heading && (
                 <span
                   style={{ color: form.headingColor, fontSize: `${form.headingSize}px`, fontFamily: form.fontFamily, fontWeight: form.headingWeight }}
-                  className="shrink-0 leading-tight"
+                  className="block w-full leading-tight"
                   data-testid="text-preview-heading"
                 >
                   {form.heading}
@@ -120,7 +139,7 @@ function AnnouncementPreview({ form }: { form: AnnouncementForm }) {
               {form.body && (
                 <span
                   style={{ color: form.textColor, fontSize: `${form.fontSize}px`, fontFamily: form.fontFamily, fontWeight: form.fontWeight }}
-                  className="min-w-0 leading-relaxed"
+                  className="block w-full min-w-0 leading-relaxed"
                   data-testid="text-preview-body"
                 >
                   {form.body}
@@ -192,6 +211,7 @@ export default function AdminAnnouncements() {
     setForm({
       heading: a.heading ?? "",
       body: a.body ?? "",
+      contentAlignment: a.contentAlignment ?? "left",
       bannerColor: a.bannerColor ?? "#1e3a24",
       textColor: a.textColor ?? "#e8f5e2",
       headingColor: a.headingColor ?? "#4ade80",
@@ -222,6 +242,7 @@ export default function AdminAnnouncements() {
     const payload = {
       heading: form.heading.trim() || undefined,
       body: form.body.trim(),
+      contentAlignment: form.contentAlignment,
       bannerColor: form.bannerColor,
       textColor: form.textColor,
       headingColor: form.headingColor,
@@ -362,11 +383,11 @@ export default function AdminAnnouncements() {
                       style={{ backgroundColor: a.bannerColor, ...motionStyle(Math.min(2000, Math.max(200, Number(a.animationDurationMs ?? 680)))) }}
                       className="vitu-announcement-motion relative w-full overflow-hidden rounded-lg px-3 py-3 sm:px-4"
                     >
-                      <div className="flex items-center gap-3 sm:gap-4">
+                      <div className="flex items-start gap-3 sm:gap-4">
                          {a.imageUrl && <div className="h-14 w-20 shrink-0 overflow-hidden rounded-md border border-white/10 bg-black/10 sm:h-16 sm:w-28"><img src={a.imageUrl} alt={a.heading || a.body || "Announcement image"} className="h-full w-full object-cover" data-testid={`img-announcement-card-${a.id}`} /></div>}
-                        <div className="min-w-0 flex-1"><div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-                          {a.heading && <span style={{ color: a.headingColor, fontSize: `${a.headingSize}px`, fontFamily: a.fontFamily, fontWeight: a.headingWeight }} className="shrink-0 leading-tight">{a.heading}</span>}
-                          {a.body && <span style={{ color: a.textColor, fontSize: `${a.fontSize}px`, fontFamily: a.fontFamily, fontWeight: a.fontWeight }} className="min-w-0 leading-relaxed">{a.body}</span>}
+                        <div className="min-w-0 flex-1"><div className="flex min-w-0 flex-col gap-1.5" style={contentAlignmentStyle(a.contentAlignment ?? "left")}>
+                          {a.heading && <span style={{ color: a.headingColor, fontSize: `${a.headingSize}px`, fontFamily: a.fontFamily, fontWeight: a.headingWeight }} className="block w-full leading-tight">{a.heading}</span>}
+                          {a.body && <span style={{ color: a.textColor, fontSize: `${a.fontSize}px`, fontFamily: a.fontFamily, fontWeight: a.fontWeight }} className="block w-full min-w-0 leading-relaxed">{a.body}</span>}
                           {a.buttonText && <span style={{ backgroundColor: a.buttonColor, color: a.buttonTextColor, fontFamily: a.fontFamily }} className="inline-flex w-fit shrink-0 items-center rounded-md px-3 py-1.5 text-xs font-semibold">{a.buttonText}</span>}
                         </div></div>
                         <X size={15} className="shrink-0 opacity-50" style={{ color: a.textColor }} aria-hidden="true" />
@@ -402,6 +423,24 @@ export default function AdminAnnouncements() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2 sm:col-span-2"><Label htmlFor="heading">Heading <span className="text-xs text-muted-foreground">(optional)</span></Label><Input id="heading" value={form.heading} onChange={(e) => setField("heading", e.target.value)} placeholder="A note from Vitu" className="bg-background" data-testid="input-announcement-heading" /></div>
                 <div className="space-y-2 sm:col-span-2"><Label htmlFor="body">Body Text</Label><Textarea id="body" value={form.body} onChange={(e) => setField("body", e.target.value)} placeholder="Your announcement message here..." className="resize-none bg-background" rows={2} data-testid="input-announcement-body" /></div>
+                <div className="space-y-2 sm:col-span-2">
+                  <Label>Content alignment</Label>
+                  <div role="group" aria-label="Announcement content alignment" className="grid grid-cols-3 gap-2">
+                    {CONTENT_ALIGNMENTS.map(({ value, label, icon: Icon }) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={form.contentAlignment === value}
+                        onClick={() => setField("contentAlignment", value)}
+                        className={`inline-flex h-10 items-center justify-center gap-2 rounded-md border text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${form.contentAlignment === value ? "border-primary bg-primary/10 text-primary" : "border-border/60 bg-background hover:border-primary/40"}`}
+                        data-testid={`button-alignment-${value}`}
+                      >
+                        <Icon size={15} aria-hidden="true" />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
 

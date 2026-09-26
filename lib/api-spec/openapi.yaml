@@ -2264,6 +2264,9 @@ components:
           enum: [none, fade, slide, glow]
         animationDurationMs:
           type: integer
+        contentAlignment:
+          type: string
+          enum: [left, center, right]
         createdAt:
           type: string
         updatedAt:
@@ -2334,6 +2337,9 @@ components:
           type: integer
           minimum: 200
           maximum: 2000
+        contentAlignment:
+          type: string
+          enum: [left, center, right]
 
     AnnouncementUpdate:
       type: object
@@ -2381,3 +2387,6 @@ components:
           type: integer
           minimum: 200
           maximum: 2000
+        contentAlignment:
+          type: string
+          enum: [left, center, right]
