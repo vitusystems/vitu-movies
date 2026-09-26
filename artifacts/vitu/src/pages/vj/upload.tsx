@@ -16,7 +16,7 @@ export default function VjUpload() {
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
     title: "", description: "", genre: "", year: new Date().getFullYear(),
-    rating: "PG", duration: "120 min", actors: "", vj: "",
+    rating: "PG", duration: "120 min", actors: "",
     imageUrl: "", videoUrl: "", isFree: false,
   });
 
@@ -26,10 +26,6 @@ export default function VjUpload() {
     if (!form.videoUrl) { toast({ title: "Please upload a video", variant: "destructive" }); return; }
     setBusy(true);
     try {
-      // VJs post via /api/movies which requires admin token; use a VJ-specific create proxy:
-      // We'll route VJs through admin movies endpoint by attaching VJ token AND letting server attribute uploadedById.
-      // Simpler: re-use /api/movies but server doesn't know VJ. We need a VJ-create endpoint; for now use admin endpoint via VJ — won't work.
-      // Add /api/sub-admins/me/movies POST to create.
       await vjJson("/api/sub-admins/me/movies", {
         method: "POST",
         body: JSON.stringify(form),
@@ -66,11 +62,9 @@ export default function VjUpload() {
             <div className="space-y-1"><Label>Duration</Label>
               <Input required value={form.duration} onChange={(e) => setForm({ ...form, duration: e.target.value })} /></div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3">
             <div className="space-y-1"><Label>Actors</Label>
               <Input value={form.actors} onChange={(e) => setForm({ ...form, actors: e.target.value })} /></div>
-            <div className="space-y-1"><Label>VJ</Label>
-              <Input value={form.vj} onChange={(e) => setForm({ ...form, vj: e.target.value })} /></div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">

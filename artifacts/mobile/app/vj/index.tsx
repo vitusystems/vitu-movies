@@ -13,8 +13,9 @@ import {
 } from "react-native";
 
 import { VjScaffold } from "@/components/VjScaffold";
+import { VjAnalyticsCharts } from "@/components/VjAnalyticsCharts";
 import { useColors } from "@/hooks/useColors";
-import { getVjToken, setVjToken, vjJson, type SubAdminProfile, type VjEarnings } from "@/lib/vj-fetch";
+import { getVjToken, setVjToken, vjJson, type SubAdminProfile, type VjAnalytics, type VjEarnings } from "@/lib/vj-fetch";
 
 const fmtUgx = (n: number) => `UGX ${n.toLocaleString()}`;
 
@@ -25,18 +26,21 @@ export default function VjDashboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [profile, setProfile] = useState<SubAdminProfile | null>(null);
   const [earnings, setEarnings] = useState<VjEarnings | null>(null);
+  const [analytics, setAnalytics] = useState<VjAnalytics | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       const tok = await getVjToken();
       if (!tok) { router.replace("/vj/login"); return; }
-      const [me, e] = await Promise.all([
+      const [me, e, a] = await Promise.all([
         vjJson<SubAdminProfile>("/api/sub-admins/me"),
         vjJson<VjEarnings>("/api/sub-admins/me/earnings"),
+        vjJson<VjAnalytics>("/api/sub-admins/me/analytics"),
       ]);
       setProfile(me);
       setEarnings(e);
+      setAnalytics(a);
       setError(null);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Could not load";
@@ -123,10 +127,12 @@ export default function VjDashboard() {
             <Stat label="Movies" value={String(earnings?.movieCount ?? 0)} colors={colors} />
           </View>
           <View style={{ flexDirection: "row", gap: 10 }}>
-            <Stat label="Eligible earnings" value={fmtUgx(earnings?.eligibleUgx ?? 0)} colors={colors} />
+            <Stat label="Gross earnings" value={fmtUgx(earnings?.grossUgx ?? 0)} colors={colors} />
             <Stat label="Pending payout" value={fmtUgx(earnings?.pendingUgx ?? 0)} colors={colors} />
           </View>
         </View>
+
+        {analytics ? <VjAnalyticsCharts analytics={analytics} /> : null}
 
         {/* Actions */}
         <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>QUICK ACTIONS</Text>

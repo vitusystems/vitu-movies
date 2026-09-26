@@ -58,7 +58,6 @@ export default function VjUploadScreen() {
   const [duration, setDuration] = useState("120 min");
   const [rating, setRating] = useState("PG");
   const [actors, setActors] = useState("");
-  const [vj, setVj] = useState("");
   const [isFree, setIsFree] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -135,7 +134,6 @@ export default function VjUploadScreen() {
           duration: duration.trim() || "120 min",
           rating: rating.trim() || "PG",
           actors: actors.trim(),
-          vj: vj.trim(),
           imageUrl: poster.publicUrl,
           videoUrl: video.publicUrl,
           isFree,
@@ -192,7 +190,6 @@ export default function VjUploadScreen() {
             </View>
           </View>
           <Field label="Cast" value={actors} onChangeText={setActors} colors={colors} />
-          <Field label="VJ" value={vj} onChangeText={setVj} colors={colors} />
 
           <View style={[styles.switchRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={{ flex: 1 }}>

@@ -74,19 +74,36 @@ export interface Season {
 }
 
 export interface CreateVjMovieBody {
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
   title: string;
+  /**
+   * @minLength 1
+   * @maxLength 5000
+   */
   description: string;
   imageUrl: string;
   videoUrl: string;
+  /**
+   * @minLength 1
+   * @maxLength 80
+   */
   genre: string;
+  /**
+   * @minimum 1888
+   * @maximum 2100
+   */
   year?: number;
+  /** @maxLength 12 */
   rating?: string;
+  /** @maxLength 32 */
   duration?: string;
   isFree?: boolean;
   isSeries?: boolean;
   seasons?: Season[] | null;
   actors?: string | null;
-  vj?: string | null;
 }
 
 export type PresignUploadBodyKind =
@@ -161,6 +178,30 @@ export interface UpdateVjMeBody {
 export interface ChangePasswordBody {
   currentPassword: string;
   newPassword: string;
+}
+
+export interface VjDailyViewsPoint {
+  date: string;
+  views: number;
+}
+
+export interface VjMoviePerformance {
+  id: number;
+  title: string;
+  views: number;
+  earningsUgx: number;
+}
+
+export interface VjMonthlyUploadsPoint {
+  /** @pattern ^\d{4}-\d{2}$ */
+  month: string;
+  movies: number;
+}
+
+export interface VjAnalytics {
+  dailyViews: VjDailyViewsPoint[];
+  topMovies: VjMoviePerformance[];
+  uploadsByMonth: VjMonthlyUploadsPoint[];
 }
 
 export interface VjMovie {

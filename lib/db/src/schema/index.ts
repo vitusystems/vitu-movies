@@ -13,3 +13,4 @@ export * from "./device_sessions";
 export * from "./sub_admins";
 export * from "./withdrawals";
 export * from "./two_factor_codes";
+export * from "./vj_daily_views";

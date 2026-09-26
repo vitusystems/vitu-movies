@@ -44,7 +44,7 @@ function lookup(provided: string | undefined): SessionInfo | null {
 }
 
 export interface SubAdminAuthedRequest extends Request {
-  subAdmin?: { id: number; role: string };
+  subAdmin?: { id: number; role: string; displayName: string };
 }
 
 export async function requireSubAdmin(req: SubAdminAuthedRequest, res: Response, next: NextFunction) {
@@ -57,6 +57,6 @@ export async function requireSubAdmin(req: SubAdminAuthedRequest, res: Response,
     revokeSubAdminToken(header ?? undefined);
     return res.status(401).json({ error: "Account disabled" });
   }
-  req.subAdmin = { id: row.id, role: row.role };
+  req.subAdmin = { id: row.id, role: row.role, displayName: row.displayName };
   return next();
 }

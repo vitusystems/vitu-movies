@@ -11,7 +11,7 @@ import { setVjToken } from "@/lib/vj-fetch";
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 export default function VjLogin() {
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [, setLocation] = useLocation();
@@ -24,7 +24,7 @@ export default function VjLogin() {
       const res = await fetch(`${basePath}/api/sub-admins/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+        body: JSON.stringify({ username: identifier.trim().toLowerCase(), password }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Login failed");
@@ -56,8 +56,8 @@ export default function VjLogin() {
         <form onSubmit={submit}>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required />
+              <Label htmlFor="identifier">Email or username</Label>
+              <Input id="identifier" type="text" value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="you@example.com or username" autoComplete="username" required />
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">Password</Label>

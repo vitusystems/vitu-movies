@@ -993,6 +993,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/VjEarnings"
 
+  /sub-admins/me/analytics:
+    get:
+      operationId: getVjAnalytics
+      tags: [sub-admins]
+      summary: Get current VJ's movie performance analytics
+      responses:
+        "200":
+          description: VJ performance analytics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VjAnalytics"
+
   /sub-admins/me/movies:
     get:
       operationId: listVjMovies
@@ -1321,20 +1334,32 @@ components:
       properties:
         title:
           type: string
+          minLength: 1
+          maxLength: 200
         description:
           type: string
+          minLength: 1
+          maxLength: 5000
         imageUrl:
           type: string
+          format: uri
         videoUrl:
           type: string
+          format: uri
         genre:
           type: string
+          minLength: 1
+          maxLength: 80
         year:
           type: integer
+          minimum: 1888
+          maximum: 2100
         rating:
           type: string
+          maxLength: 12
         duration:
           type: string
+          maxLength: 32
         isFree:
           type: boolean
         isSeries:
@@ -1345,9 +1370,6 @@ components:
           items:
             $ref: "#/components/schemas/Season"
         actors:
-          type: string
-          nullable: true
-        vj:
           type: string
           nullable: true
       required: [title, description, imageUrl, videoUrl, genre]
@@ -1477,6 +1499,55 @@ components:
         ratePerViewUgx:
           type: integer
       required: [movieCount, totalViews, grossUgx, paidUgx, pendingUgx, availableUgx, ratePerViewUgx]
+
+    VjAnalytics:
+      type: object
+      properties:
+        dailyViews:
+          type: array
+          items:
+            $ref: "#/components/schemas/VjDailyViewsPoint"
+        topMovies:
+          type: array
+          items:
+            $ref: "#/components/schemas/VjMoviePerformance"
+        uploadsByMonth:
+          type: array
+          items:
+            $ref: "#/components/schemas/VjMonthlyUploadsPoint"
+      required: [dailyViews, topMovies, uploadsByMonth]
+
+    VjDailyViewsPoint:
+      type: object
+      properties:
+        date:
+          type: string
+        views:
+          type: integer
+      required: [date, views]
+
+    VjMoviePerformance:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        views:
+          type: integer
+        earningsUgx:
+          type: integer
+      required: [id, title, views, earningsUgx]
+
+    VjMonthlyUploadsPoint:
+      type: object
+      properties:
+        month:
+          type: string
+          pattern: "^\\d{4}-\\d{2}$"
+        movies:
+          type: integer
+      required: [month, movies]
 
     VjMovie:
       type: object

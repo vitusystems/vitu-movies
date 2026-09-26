@@ -20,10 +20,10 @@ export function VjLayout({ children }: { children: ReactNode }) {
 
   const handleLogout = async () => {
     const token = getVjToken();
-    clearVjToken();
     if (token) {
       try { await vjFetch("/api/sub-admins/logout", { method: "POST" }); } catch {}
     }
+    clearVjToken();
     setLocation("/vj");
   };
 

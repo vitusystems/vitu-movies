@@ -1,13 +1,33 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
-import { db, subAdminsTable, moviesTable, withdrawalsTable, usersTable } from "@workspace/db";
-import { eq, sql } from "drizzle-orm";
+import { db, subAdminsTable, moviesTable, withdrawalsTable, usersTable, vjDailyViewsTable } from "@workspace/db";
+import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { requireAdmin } from "../lib/admin-auth";
 import { issueSubAdminToken, revokeSubAdminToken, requireSubAdmin, type SubAdminAuthedRequest } from "../lib/sub-admin-auth";
+import { GetVjAnalyticsResponse, VjCreateMovieBody } from "@workspace/api-zod";
 
 const router = Router();
 
 const VIEW_RATE_UGX = 10; // 100 views = 1000 UGX
+const ANALYTICS_DAYS = 30;
+const UPLOAD_MONTHS = 12;
+
+function kampalaDateString(date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en", {
+    timeZone: "Africa/Kampala",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function shiftCalendarDate(date: string, days: number): string {
+  const value = new Date(`${date}T00:00:00.000Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
 
 function publicSubAdmin(s: typeof subAdminsTable.$inferSelect) {
   return {
@@ -120,12 +140,84 @@ router.get("/me/earnings", requireSubAdmin, async (req: SubAdminAuthedRequest, r
   return res.json(data);
 });
 
+router.get("/me/analytics", requireSubAdmin, async (req: SubAdminAuthedRequest, res): Promise<void> => {
+  const subAdminId = req.subAdmin!.id;
+  const today = kampalaDateString();
+  const firstDay = shiftCalendarDate(today, -(ANALYTICS_DAYS - 1));
+  const dailyRows = await db
+    .select({
+      date: vjDailyViewsTable.viewDate,
+      views: sql<number>`coalesce(sum(${vjDailyViewsTable.viewCount}), 0)`,
+    })
+    .from(vjDailyViewsTable)
+    .where(and(
+      eq(vjDailyViewsTable.subAdminId, subAdminId),
+      gte(vjDailyViewsTable.viewDate, firstDay),
+      lte(vjDailyViewsTable.viewDate, today),
+    ))
+    .groupBy(vjDailyViewsTable.viewDate)
+    .orderBy(vjDailyViewsTable.viewDate);
+
+  const viewsByDate = new Map(dailyRows.map((row) => [row.date, Number(row.views)]));
+  const dailyViews = Array.from({ length: ANALYTICS_DAYS }, (_, index) => {
+    const date = shiftCalendarDate(firstDay, index);
+    return { date, views: viewsByDate.get(date) ?? 0 };
+  });
+
+  const topMovieRows = await db
+    .select({
+      id: moviesTable.id,
+      title: moviesTable.title,
+      views: moviesTable.viewCount,
+    })
+    .from(moviesTable)
+    .where(eq(moviesTable.uploadedById, subAdminId))
+    .orderBy(desc(moviesTable.viewCount), desc(moviesTable.createdAt))
+    .limit(10);
+
+  const currentMonth = kampalaDateString().slice(0, 7);
+  const [year, month] = currentMonth.split("-").map(Number);
+  const monthKeys = Array.from({ length: UPLOAD_MONTHS }, (_, index) => {
+    const value = new Date(Date.UTC(year, month - 1 - (UPLOAD_MONTHS - 1 - index), 1));
+    return value.toISOString().slice(0, 7);
+  });
+  const firstMonthStart = new Date(`${monthKeys[0]}-01T00:00:00+03:00`);
+  const monthBucket = sql`date_trunc('month', ${moviesTable.createdAt})`;
+  const monthRows = await db
+    .select({
+      month: sql<string>`to_char(${monthBucket}, 'YYYY-MM')`,
+      movies: sql<number>`count(*)`,
+    })
+    .from(moviesTable)
+    .where(and(eq(moviesTable.uploadedById, subAdminId), gte(moviesTable.createdAt, firstMonthStart)))
+    .groupBy(monthBucket)
+    .orderBy(monthBucket);
+  const uploadsByMonthMap = new Map(monthRows.map((row) => [row.month, Number(row.movies)]));
+  const uploadsByMonth = monthKeys.map((month) => ({
+    month,
+    movies: uploadsByMonthMap.get(month) ?? 0,
+  }));
+
+  const analytics = GetVjAnalyticsResponse.parse({
+    dailyViews,
+    topMovies: topMovieRows.map((movie) => ({
+      id: movie.id,
+      title: movie.title,
+      views: movie.views ?? 0,
+      earningsUgx: (movie.views ?? 0) * VIEW_RATE_UGX,
+    })),
+    uploadsByMonth,
+  });
+  res.json(analytics);
+});
+
 router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
-  const b = req.body ?? {};
-  const required = ["title", "description", "imageUrl", "videoUrl", "genre"];
-  for (const k of required) {
-    if (!b[k] || typeof b[k] !== "string") return res.status(400).json({ error: `${k} is required` });
+  const body = VjCreateMovieBody.safeParse(req.body);
+  if (!body.success) {
+    res.status(400).json({ error: body.error.message });
+    return;
   }
+  const b = body.data;
   const [row] = await db.insert(moviesTable).values({
     title: b.title,
     description: b.description,
@@ -140,7 +232,7 @@ router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, re
     isSeries: !!b.isSeries,
     seasons: Array.isArray(b.seasons) ? b.seasons : null,
     actors: b.actors || null,
-    vj: b.vj || null,
+    vj: req.subAdmin!.displayName,
     uploadedById: req.subAdmin!.id,
   }).returning();
   return res.status(201).json({ id: row.id });

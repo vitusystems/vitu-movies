@@ -1082,6 +1082,38 @@ export const GetVjEarningsResponse = zod.object({
 });
 
 /**
+ * @summary Get current VJ's movie performance analytics
+ */
+export const getVjAnalyticsResponseUploadsByMonthItemMonthRegExp = new RegExp(
+  "^\\d{4}-\\d{2}$",
+);
+
+export const GetVjAnalyticsResponse = zod.object({
+  dailyViews: zod.array(
+    zod.object({
+      date: zod.string(),
+      views: zod.number(),
+    }),
+  ),
+  topMovies: zod.array(
+    zod.object({
+      id: zod.number(),
+      title: zod.string(),
+      views: zod.number(),
+      earningsUgx: zod.number(),
+    }),
+  ),
+  uploadsByMonth: zod.array(
+    zod.object({
+      month: zod
+        .string()
+        .regex(getVjAnalyticsResponseUploadsByMonthItemMonthRegExp),
+      movies: zod.number(),
+    }),
+  ),
+});
+
+/**
  * @summary List movies uploaded by the current VJ
  */
 export const ListVjMoviesResponseItem = zod.object({
@@ -1100,15 +1132,32 @@ export const ListVjMoviesResponse = zod.array(ListVjMoviesResponseItem);
 /**
  * @summary Create a movie as the current VJ
  */
+export const vjCreateMovieBodyTitleMax = 200;
+
+export const vjCreateMovieBodyDescriptionMax = 5000;
+
+export const vjCreateMovieBodyGenreMax = 80;
+
+export const vjCreateMovieBodyYearMin = 1888;
+export const vjCreateMovieBodyYearMax = 2100;
+
+export const vjCreateMovieBodyRatingMax = 12;
+
+export const vjCreateMovieBodyDurationMax = 32;
+
 export const VjCreateMovieBody = zod.object({
-  title: zod.string(),
-  description: zod.string(),
-  imageUrl: zod.string(),
-  videoUrl: zod.string(),
-  genre: zod.string(),
-  year: zod.number().optional(),
-  rating: zod.string().optional(),
-  duration: zod.string().optional(),
+  title: zod.string().min(1).max(vjCreateMovieBodyTitleMax),
+  description: zod.string().min(1).max(vjCreateMovieBodyDescriptionMax),
+  imageUrl: zod.string().url(),
+  videoUrl: zod.string().url(),
+  genre: zod.string().min(1).max(vjCreateMovieBodyGenreMax),
+  year: zod
+    .number()
+    .min(vjCreateMovieBodyYearMin)
+    .max(vjCreateMovieBodyYearMax)
+    .optional(),
+  rating: zod.string().max(vjCreateMovieBodyRatingMax).optional(),
+  duration: zod.string().max(vjCreateMovieBodyDurationMax).optional(),
   isFree: zod.boolean().optional(),
   isSeries: zod.boolean().optional(),
   seasons: zod
@@ -1126,7 +1175,6 @@ export const VjCreateMovieBody = zod.object({
     )
     .nullish(),
   actors: zod.string().nullish(),
-  vj: zod.string().nullish(),
 });
 
 /**

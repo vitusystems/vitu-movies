@@ -69,6 +69,7 @@ import type {
   UpdateWithdrawalStatusBody,
   User,
   UserModerationInput,
+  VjAnalytics,
   VjEarnings,
   VjLoginBody,
   VjLoginResponse,
@@ -4100,6 +4101,81 @@ export function useGetVjEarnings<
   request?: SecondParameter<typeof customFetch>;
 }): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetVjEarningsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get current VJ's movie performance analytics
+ */
+export const getGetVjAnalyticsUrl = () => {
+  return `/api/sub-admins/me/analytics`;
+};
+
+export const getVjAnalytics = async (
+  options?: RequestInit,
+): Promise<VjAnalytics> => {
+  return customFetch<VjAnalytics>(getGetVjAnalyticsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetVjAnalyticsQueryKey = () => {
+  return [`/api/sub-admins/me/analytics`] as const;
+};
+
+export const getGetVjAnalyticsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getVjAnalytics>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getVjAnalytics>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetVjAnalyticsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getVjAnalytics>>> = ({
+    signal,
+  }) => getVjAnalytics({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getVjAnalytics>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetVjAnalyticsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getVjAnalytics>>
+>;
+export type GetVjAnalyticsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get current VJ's movie performance analytics
+ */
+
+export function useGetVjAnalytics<
+  TData = Awaited<ReturnType<typeof getVjAnalytics>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getVjAnalytics>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetVjAnalyticsQueryOptions(options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

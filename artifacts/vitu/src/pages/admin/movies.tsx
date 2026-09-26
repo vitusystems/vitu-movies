@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useListMovies, useCreateMovie, useUpdateMovie, useDeleteMovie, useGetMovieDownloads, getGetMovieDownloadsQueryKey } from "@workspace/api-client-react";
+import { useListMovies, useGetMovieDownloads, getGetMovieDownloadsQueryKey } from "@workspace/api-client-react";
 import { AdminLayout } from "@/components/admin-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,6 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { MediaUploader } from "@/components/video-uploader";
 import { useQueryClient } from "@tanstack/react-query";
+import { adminJson } from "@/lib/vj-fetch";
 
 interface Episode { ep: number; title: string; url: string; }
 interface Season { season: number; episodes: Episode[]; }
@@ -26,6 +27,7 @@ export default function AdminMovies() {
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [page, setPage] = useState(1);
+  const [isSaving, setIsSaving] = useState(false);
   const PAGE_SIZE = 15;
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -47,9 +49,6 @@ export default function AdminMovies() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   useEffect(() => { setPage(1); }, [search]);
-  const createMutation = useCreateMovie();
-  const updateMutation = useUpdateMovie();
-  const deleteMutation = useDeleteMovie();
 
   const defaultMovieForm = {
     title: "", description: "", imageUrl: "", videoUrl: "",
@@ -107,19 +106,22 @@ export default function AdminMovies() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    setIsSaving(true);
     try {
       const payload: any = {
         ...formData,
         vj: formData.isClearCopy ? null : (formData.vj.trim() || null),
       };
       if (!formData.isSeries) { payload.seasons = null; }
-      await createMutation.mutateAsync({ data: payload });
+      await adminJson("/api/movies", { method: "POST", body: JSON.stringify(payload) });
       setIsCreateOpen(false);
       setFormData(defaultMovieForm);
       toast({ title: "Movie created successfully" });
       queryClient.invalidateQueries({ queryKey: ["/api/movies"] });
     } catch {
       toast({ title: "Failed to create movie", variant: "destructive" });
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -143,26 +145,29 @@ export default function AdminMovies() {
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingId) return;
+    setIsSaving(true);
     try {
       const payload: any = {
         ...formData,
         vj: formData.isClearCopy ? null : (formData.vj.trim() || null),
       };
       if (!formData.isSeries) { payload.seasons = null; }
-      await updateMutation.mutateAsync({ id: editingId, data: payload });
+      await adminJson(`/api/movies/${editingId}`, { method: "PUT", body: JSON.stringify(payload) });
       setIsEditOpen(false);
       setEditingId(null);
       toast({ title: "Movie updated successfully" });
       queryClient.invalidateQueries({ queryKey: ["/api/movies"] });
     } catch {
       toast({ title: "Failed to update movie", variant: "destructive" });
+    } finally {
+      setIsSaving(false);
     }
   };
 
   const handleDelete = async (id: number) => {
     if (confirm("Are you sure you want to delete this movie?")) {
       try {
-        await deleteMutation.mutateAsync({ id });
+        await adminJson(`/api/movies/${id}`, { method: "DELETE" });
         toast({ title: "Movie deleted successfully" });
         queryClient.invalidateQueries({ queryKey: ["/api/movies"] });
       } catch {
@@ -396,7 +401,7 @@ export default function AdminMovies() {
                 <DialogHeader>
                   <DialogTitle>{formData.isSeries ? "Add New Series" : "Add New Movie"}</DialogTitle>
                 </DialogHeader>
-                {renderForm(handleCreate, formData.isSeries ? "Add Series" : "Add Movie", createMutation.isPending)}
+                {renderForm(handleCreate, formData.isSeries ? "Add Series" : "Add Movie", isSaving)}
               </DialogContent>
             </Dialog>
           </div>
@@ -405,7 +410,7 @@ export default function AdminMovies() {
         <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader><DialogTitle>Edit Movie / Series</DialogTitle></DialogHeader>
-            {renderForm(handleUpdate, "Save Changes", updateMutation.isPending)}
+            {renderForm(handleUpdate, "Save Changes", isSaving)}
           </DialogContent>
         </Dialog>
 

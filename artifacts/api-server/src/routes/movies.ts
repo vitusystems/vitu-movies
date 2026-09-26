@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
-import { moviesTable, downloadsTable, usersTable, likesTable } from "@workspace/db";
+import { moviesTable, downloadsTable, usersTable, likesTable, vjDailyViewsTable } from "@workspace/db";
 import { eq, ilike, and, sql, or, desc, inArray, ne, count } from "drizzle-orm";
 import {
   ListMoviesQueryParams,
@@ -13,6 +13,7 @@ import {
 } from "@workspace/api-zod";
 import { sendPushToAll } from "../lib/push-helpers";
 import { canDownloadWithPlan, isSubscriptionActive } from "../lib/subscription-entitlements";
+import { requireAdmin } from "../lib/admin-auth";
 
 const router = Router();
 
@@ -211,11 +212,41 @@ router.post("/:id/view", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isFinite(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
 
-  const [updated] = await db
-    .update(moviesTable)
-    .set({ viewCount: sql`${moviesTable.viewCount} + 1` })
-    .where(eq(moviesTable.id, id))
-    .returning({ viewCount: moviesTable.viewCount });
+  const dateParts = new Intl.DateTimeFormat("en", {
+    timeZone: "Africa/Kampala",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const today = `${dateParts.find((part) => part.type === "year")?.value}-${dateParts.find((part) => part.type === "month")?.value}-${dateParts.find((part) => part.type === "day")?.value}`;
+  const updated = await db.transaction(async (tx) => {
+    const [movie] = await tx
+      .update(moviesTable)
+      .set({ viewCount: sql`${moviesTable.viewCount} + 1` })
+      .where(eq(moviesTable.id, id))
+      .returning({ viewCount: moviesTable.viewCount, uploadedById: moviesTable.uploadedById });
+    if (!movie) return null;
+
+    if (movie.uploadedById != null) {
+      await tx
+        .insert(vjDailyViewsTable)
+        .values({
+          movieId: id,
+          subAdminId: movie.uploadedById,
+          viewDate: today,
+          viewCount: 1,
+        })
+        .onConflictDoUpdate({
+          target: [
+            vjDailyViewsTable.movieId,
+            vjDailyViewsTable.subAdminId,
+            vjDailyViewsTable.viewDate,
+          ],
+          set: { viewCount: sql`${vjDailyViewsTable.viewCount} + 1` },
+        });
+    }
+    return movie;
+  });
 
   if (!updated) return res.status(404).json({ error: "Movie not found" });
   return res.json({ viewCount: updated.viewCount });
@@ -245,7 +276,7 @@ router.post("/:id/download", async (req, res) => {
   return res.json({ success: true, message: "ok" });
 });
 
-router.post("/", async (req, res) => {
+router.post("/", requireAdmin, async (req, res) => {
   const body = CreateMovieBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Invalid body" });
 
@@ -281,7 +312,7 @@ router.post("/", async (req, res) => {
   return res.status(201).json(formatMovie(movie));
 });
 
-router.put("/:id", async (req, res) => {
+router.put("/:id", requireAdmin, async (req, res) => {
   const params = UpdateMovieParams.safeParse({ id: Number(req.params.id) });
   if (!params.success) return res.status(400).json({ error: "Invalid id" });
 
@@ -297,7 +328,7 @@ router.put("/:id", async (req, res) => {
   return res.json(formatMovie(movie, likeCounts.get(movie.id) ?? 0));
 });
 
-router.delete("/:id", async (req, res) => {
+router.delete("/:id", requireAdmin, async (req, res) => {
   const params = DeleteMovieParams.safeParse({ id: Number(req.params.id) });
   if (!params.success) return res.status(400).json({ error: "Invalid id" });
 

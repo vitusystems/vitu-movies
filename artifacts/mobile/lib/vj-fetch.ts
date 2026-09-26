@@ -1,4 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import type { VjAnalytics as ApiVjAnalytics, VjEarnings as ApiVjEarnings } from "@workspace/api-client-react";
+
+export type VjAnalytics = ApiVjAnalytics;
+export type VjEarnings = ApiVjEarnings;
 
 const VJ_TOKEN_KEY = "vitu.vj.token";
 const baseUrl = process.env.EXPO_PUBLIC_DOMAIN
@@ -50,15 +54,6 @@ export interface SubAdminProfile {
   email: string | null;
   phone: string | null;
   isActive: boolean;
-}
-
-export interface VjEarnings {
-  totalViews: number;
-  eligibleUgx: number;
-  paidUgx: number;
-  pendingUgx: number;
-  availableUgx: number;
-  movieCount: number;
 }
 
 export interface VjMovie {
