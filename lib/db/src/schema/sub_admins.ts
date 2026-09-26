@@ -10,6 +10,7 @@ export const subAdminsTable = pgTable("sub_admins", {
   role: text("role").notNull().default("vj"),
   isActive: boolean("is_active").notNull().default(true),
   mobileMoneyNumber: text("mobile_money_number"),
+  earningsCutoverAt: timestamp("earnings_cutover_at").notNull().defaultNow(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

@@ -309,6 +309,75 @@ paths:
                     type: integer
                 required: [viewCount]
 
+  /movies/{id}/watch-sessions:
+    post:
+      operationId: startMovieWatchSession
+      tags: [movies]
+      summary: Start authenticated playback-time tracking for a movie or episode
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WatchSessionStartBody"
+      responses:
+        "201":
+          description: Playback session started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WatchSessionStartResponse"
+        "400":
+          description: Invalid movie or episode
+        "401":
+          description: Authentication required
+        "403":
+          description: The viewer is not entitled to watch this movie
+        "404":
+          description: Movie not found
+
+  /movies/{id}/watch-sessions/{sessionId}:
+    patch:
+      operationId: updateMovieWatchSession
+      tags: [movies]
+      summary: Record server-timed playback while a movie or episode is playing or paused
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: sessionId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WatchSessionUpdateBody"
+      responses:
+        "200":
+          description: Playback interval recorded using server time
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WatchSessionUpdateResponse"
+        "400":
+          description: Invalid playback state
+        "401":
+          description: Authentication required
+        "404":
+          description: Playback session not found
+
   /movies/{id}/related:
     get:
       operationId: getRelatedMovies
@@ -1528,6 +1597,8 @@ components:
           type: integer
         totalViews:
           type: integer
+        watchHours:
+          type: number
         grossUgx:
           type: integer
         paidUgx:
@@ -1536,9 +1607,42 @@ components:
           type: integer
         availableUgx:
           type: integer
-        ratePerViewUgx:
+        ratePer1000WatchHoursUgx:
           type: integer
-      required: [movieCount, totalViews, grossUgx, paidUgx, pendingUgx, availableUgx, ratePerViewUgx]
+      required: [movieCount, totalViews, watchHours, grossUgx, paidUgx, pendingUgx, availableUgx, ratePer1000WatchHoursUgx]
+
+    WatchSessionStartBody:
+      type: object
+      properties:
+        season:
+          type: integer
+          minimum: 1
+        episode:
+          type: integer
+          minimum: 1
+      additionalProperties: false
+
+    WatchSessionStartResponse:
+      type: object
+      properties:
+        sessionId:
+          type: string
+      required: [sessionId]
+
+    WatchSessionUpdateBody:
+      type: object
+      properties:
+        isPlaying:
+          type: boolean
+      required: [isPlaying]
+
+    WatchSessionUpdateResponse:
+      type: object
+      properties:
+        acceptedSeconds:
+          type: integer
+          minimum: 0
+      required: [acceptedSeconds]
 
     VjAnalytics:
       type: object
@@ -1575,9 +1679,11 @@ components:
           type: string
         views:
           type: integer
+        watchHours:
+          type: number
         earningsUgx:
           type: integer
-      required: [id, title, views, earningsUgx]
+      required: [id, title, views, watchHours, earningsUgx]
 
     VjMonthlyUploadsPoint:
       type: object
@@ -1606,11 +1712,13 @@ components:
           type: integer
         viewCount:
           type: integer
+        watchHours:
+          type: number
         earningsUgx:
           type: integer
         createdAt:
           type: string
-      required: [id, title, imageUrl, isSeries, genre, year, viewCount, earningsUgx, createdAt]
+      required: [id, title, imageUrl, isSeries, genre, year, viewCount, watchHours, earningsUgx, createdAt]
 
     CreateSubAdminBody:
       type: object
