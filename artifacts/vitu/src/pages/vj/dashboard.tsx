@@ -52,7 +52,7 @@ export default function VjDashboard() {
     <VjLayout>
       <div className="space-y-6">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Welcome back, {me?.displayName ?? "VJ"} 👋</h1>
+            <h1 className="text-3xl font-bold tracking-tight">Welcome back, {me?.displayName ?? "VJ"}</h1>
           <p className="text-sm text-muted-foreground mt-1">
             You earn <span className="text-purple-400 font-medium">UGX {earnings?.ratePerViewUgx ?? 10}</span> per view on movies you upload.
           </p>

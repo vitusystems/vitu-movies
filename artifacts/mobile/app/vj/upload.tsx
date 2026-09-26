@@ -41,6 +41,8 @@ interface UploadState {
   progress: number;
   publicUrl: string | null;
 }
+interface Episode { ep: number; title: string; url: string; }
+interface Season { season: number; episodes: Episode[]; }
 
 const initial: UploadState = { picked: null, uploading: false, progress: 0, publicUrl: null };
 
@@ -58,8 +60,19 @@ export default function VjUploadScreen() {
   const [duration, setDuration] = useState("120 min");
   const [rating, setRating] = useState("PG");
   const [actors, setActors] = useState("");
+  const [posterUrl, setPosterUrl] = useState("");
+  const [videoUrl, setVideoUrl] = useState("");
   const [isFree, setIsFree] = useState(false);
+  const [isFeatured, setIsFeatured] = useState(false);
+  const [isSeries, setIsSeries] = useState(false);
+  const [isClearCopy, setIsClearCopy] = useState(false);
+  const [seasons, setSeasons] = useState<Season[]>([]);
+  const [uploadingEpisodeKey, setUploadingEpisodeKey] = useState<string | null>(null);
+  const [episodeUploadProgress, setEpisodeUploadProgress] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+
+  const defaultEpisode = (ep: number): Episode => ({ ep, title: "", url: "" });
+  const defaultSeason = (season: number): Season => ({ season, episodes: [defaultEpisode(1)] });
 
   const pickAndUpload = async (kind: "image" | "video") => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -109,17 +122,85 @@ export default function VjUploadScreen() {
         throw new Error(`Upload failed (${res?.status ?? "?"})`);
       }
       setter({ picked: { uri, name: fname, mime }, uploading: false, progress: 1, publicUrl: presign.publicUrl });
+      if (kind === "image") setPosterUrl(presign.publicUrl);
+      else setVideoUrl(presign.publicUrl);
     } catch (err) {
       setter(initial);
       Alert.alert(`${kind === "image" ? "Poster" : "Video"} upload failed`, err instanceof Error ? err.message : "Unknown error");
     }
   };
 
+  const pickEpisodeAndUpload = async (seasonNumber: number, ep: number) => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert("Permission required", "Please grant access to your media library.");
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], quality: 0.9 });
+    if (result.canceled || result.assets.length === 0) return;
+    const asset = result.assets[0]!;
+    const uri = asset.uri;
+    const filename = asset.fileName ?? `episode-${seasonNumber}-${ep}.mp4`;
+    const contentType = asset.mimeType ?? "video/mp4";
+    const episodeKey = `${seasonNumber}:${ep}`;
+
+    setUploadingEpisodeKey(episodeKey);
+    setEpisodeUploadProgress(0);
+    try {
+      const token = await getVjToken();
+      if (!token) {
+        router.replace("/vj/login");
+        return;
+      }
+      const presign = await vjJson<PresignResponse>("/api/uploads/presign", {
+        method: "POST",
+        body: JSON.stringify({ filename, contentType, kind: "video" }),
+      });
+      const upload = FileSystem.createUploadTask(
+        presign.uploadUrl,
+        uri,
+        {
+          httpMethod: "PUT",
+          uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+          headers: { "Content-Type": contentType },
+        },
+        (progress) => {
+          setEpisodeUploadProgress(progress.totalBytesExpectedToSend > 0
+            ? progress.totalBytesSent / progress.totalBytesExpectedToSend
+            : 0);
+        },
+      );
+      const response = await upload.uploadAsync();
+      if (!response || response.status < 200 || response.status >= 300) {
+        throw new Error(`Upload failed (${response?.status ?? "?"})`);
+      }
+      setSeasons((current) => current.map((season) => season.season === seasonNumber
+        ? {
+          ...season,
+          episodes: season.episodes.map((episode) => episode.ep === ep
+            ? { ...episode, url: presign.publicUrl }
+            : episode),
+        }
+        : season));
+    } catch (err) {
+      Alert.alert("Episode upload failed", err instanceof Error ? err.message : "Unknown error");
+    } finally {
+      setUploadingEpisodeKey(null);
+      setEpisodeUploadProgress(0);
+    }
+  };
+
   const submit = async () => {
-    if (!poster.publicUrl) { Alert.alert("Missing poster", "Please upload a poster image first."); return; }
-    if (!video.publicUrl) { Alert.alert("Missing video", "Please upload a video file first."); return; }
+    const finalPosterUrl = posterUrl || poster.publicUrl;
+    const finalVideoUrl = videoUrl || video.publicUrl;
+    if (!finalPosterUrl) { Alert.alert("Missing poster", "Enter or upload a poster image first."); return; }
+    if (!finalVideoUrl) { Alert.alert("Missing video", "Enter or upload a video file first."); return; }
     if (!title.trim() || !genre.trim() || !description.trim()) {
       Alert.alert("Missing info", "Title, genre, and description are required.");
+      return;
+    }
+    if (isSeries && seasons.some((season) => season.episodes.some((episode) => !episode.title.trim() || !episode.url.trim()))) {
+      Alert.alert("Incomplete series", "Enter a title and video URL for every episode.");
       return;
     }
     setSubmitting(true);
@@ -134,9 +215,13 @@ export default function VjUploadScreen() {
           duration: duration.trim() || "120 min",
           rating: rating.trim() || "PG",
           actors: actors.trim(),
-          imageUrl: poster.publicUrl,
-          videoUrl: video.publicUrl,
+          imageUrl: finalPosterUrl,
+          videoUrl: finalVideoUrl,
           isFree,
+          isFeatured,
+          isSeries,
+          isClearCopy,
+          seasons: isSeries ? seasons : null,
         }),
       });
       Alert.alert("Published!", "Your movie is now live.");
@@ -165,7 +250,7 @@ export default function VjUploadScreen() {
             colors={colors}
           />
           <UploaderTile
-            label="Video"
+            label={isSeries ? "Trailer / preview" : isClearCopy ? "Clear-copy video" : "Video"}
             kind="video"
             state={video}
             onPick={() => pickAndUpload("video")}
@@ -175,6 +260,15 @@ export default function VjUploadScreen() {
 
         {/* Form */}
         <View style={{ marginTop: 24, gap: 14 }}>
+          <Field label="Poster image URL (or use picker)" value={posterUrl} onChangeText={setPosterUrl} autoCapitalize="none" keyboardType="url" colors={colors} />
+          <Field
+            label={isSeries ? "Trailer / preview URL" : isClearCopy ? "Clear-copy video URL" : "Video URL"}
+            value={videoUrl}
+            onChangeText={setVideoUrl}
+            autoCapitalize="none"
+            keyboardType="url"
+            colors={colors}
+          />
           <Field label="Title" value={title} onChangeText={setTitle} colors={colors} />
           <Field label="Genre" value={genre} onChangeText={setGenre} colors={colors} />
           <Field label="Description" value={description} onChangeText={setDescription} multiline numberOfLines={3} colors={colors} />
@@ -200,14 +294,30 @@ export default function VjUploadScreen() {
             </View>
             <Switch value={isFree} onValueChange={setIsFree} thumbColor={colors.primary} />
           </View>
+          <ToggleRow label="Featured (Hero)" value={isFeatured} onValueChange={setIsFeatured} colors={colors} />
+          <ToggleRow label="Clear copy (no VJ credit)" value={isClearCopy} onValueChange={setIsClearCopy} colors={colors} />
+          <ToggleRow label="Is Series" value={isSeries} onValueChange={(value) => {
+            setIsSeries(value);
+            if (value && seasons.length === 0) setSeasons([defaultSeason(1)]);
+          }} colors={colors} />
+          {isSeries ? (
+            <SeasonEditor
+              seasons={seasons}
+              setSeasons={setSeasons}
+              colors={colors}
+              onUploadEpisode={pickEpisodeAndUpload}
+              uploadingEpisodeKey={uploadingEpisodeKey}
+              uploadProgress={episodeUploadProgress}
+            />
+          ) : null}
         </View>
 
         <Pressable
           onPress={submit}
-          disabled={submitting}
+          disabled={submitting || !!uploadingEpisodeKey}
           style={({ pressed }) => [
             styles.publishBtn,
-            { backgroundColor: colors.primary, marginTop: 24, opacity: pressed || submitting ? 0.7 : 1 },
+            { backgroundColor: colors.primary, marginTop: 24, opacity: pressed || submitting || uploadingEpisodeKey ? 0.7 : 1 },
           ]}
         >
           {submitting
@@ -256,6 +366,79 @@ function UploaderTile({
         </View>
       ) : null}
     </Pressable>
+  );
+}
+
+function ToggleRow({ label, value, onValueChange, colors }: {
+  label: string;
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+  colors: ReturnType<typeof useColors>;
+}) {
+  return (
+    <View style={[styles.switchRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <Text style={{ flex: 1, color: colors.foreground, fontFamily: "Inter_600SemiBold", fontSize: 14 }}>{label}</Text>
+      <Switch value={value} onValueChange={onValueChange} thumbColor={colors.primary} />
+    </View>
+  );
+}
+
+function SeasonEditor({ seasons, setSeasons, colors, onUploadEpisode, uploadingEpisodeKey, uploadProgress }: {
+  seasons: Season[];
+  setSeasons: React.Dispatch<React.SetStateAction<Season[]>>;
+  colors: ReturnType<typeof useColors>;
+  onUploadEpisode: (seasonNumber: number, ep: number) => void;
+  uploadingEpisodeKey: string | null;
+  uploadProgress: number;
+}) {
+  const addSeason = () => setSeasons((current) => [...current, { season: current.length + 1, episodes: [{ ep: 1, title: "", url: "" }] }]);
+  const removeSeason = (seasonNumber: number) => setSeasons((current) =>
+    current.filter((season) => season.season !== seasonNumber).map((season, index) => ({ ...season, season: index + 1 })),
+  );
+  const addEpisode = (seasonNumber: number) => setSeasons((current) => current.map((season) =>
+    season.season === seasonNumber ? { ...season, episodes: [...season.episodes, { ep: season.episodes.length + 1, title: "", url: "" }] } : season,
+  ));
+  const removeEpisode = (seasonNumber: number, ep: number) => setSeasons((current) => current.map((season) =>
+    season.season === seasonNumber
+      ? { ...season, episodes: season.episodes.filter((episode) => episode.ep !== ep).map((episode, index) => ({ ...episode, ep: index + 1 })) }
+      : season,
+  ));
+  const updateEpisode = (seasonNumber: number, ep: number, field: keyof Episode, value: string) =>
+    setSeasons((current) => current.map((season) => season.season === seasonNumber
+      ? { ...season, episodes: season.episodes.map((episode) => episode.ep === ep ? { ...episode, [field]: value } : episode) }
+      : season));
+  return (
+    <View style={{ gap: 10, padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 10 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+        <Text style={{ color: colors.foreground, fontFamily: "Inter_600SemiBold" }}>Seasons and episodes</Text>
+        <Pressable onPress={addSeason} disabled={!!uploadingEpisodeKey}><Text style={{ color: colors.primary, fontFamily: "Inter_600SemiBold" }}>Add season</Text></Pressable>
+      </View>
+      {seasons.map((season) => (
+        <View key={season.season} style={{ gap: 8 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_600SemiBold" }}>Season {season.season}</Text>
+            <Pressable onPress={() => removeSeason(season.season)} disabled={!!uploadingEpisodeKey}><Text style={{ color: colors.destructive, fontFamily: "Inter_500Medium" }}>Remove season</Text></Pressable>
+          </View>
+          {season.episodes.map((episode) => (
+            <View key={episode.ep} style={{ gap: 6 }}>
+              <Field label={`Episode ${episode.ep} title`} value={episode.title} onChangeText={(value) => updateEpisode(season.season, episode.ep, "title", value)} editable={!uploadingEpisodeKey} colors={colors} />
+              <Field label="Episode video URL" value={episode.url} onChangeText={(value) => updateEpisode(season.season, episode.ep, "url", value)} editable={!uploadingEpisodeKey} autoCapitalize="none" keyboardType="url" colors={colors} />
+              {uploadingEpisodeKey === `${season.season}:${episode.ep}` ? (
+                <Text style={{ color: colors.primary, fontFamily: "Inter_500Medium", fontSize: 12 }}>
+                  Uploading {Math.round(uploadProgress * 100)}%
+                </Text>
+              ) : (
+                <Pressable onPress={() => onUploadEpisode(season.season, episode.ep)} disabled={!!uploadingEpisodeKey}>
+                  <Text style={{ color: colors.primary, fontFamily: "Inter_500Medium", fontSize: 12 }}>Choose and upload episode video</Text>
+                </Pressable>
+              )}
+              {season.episodes.length > 1 ? <Pressable onPress={() => removeEpisode(season.season, episode.ep)} disabled={!!uploadingEpisodeKey}><Text style={{ color: colors.destructive, fontFamily: "Inter_400Regular", fontSize: 12 }}>Remove episode</Text></Pressable> : null}
+            </View>
+          ))}
+          <Pressable onPress={() => addEpisode(season.season)} disabled={!!uploadingEpisodeKey}><Text style={{ color: colors.primary, fontFamily: "Inter_500Medium" }}>Add episode</Text></Pressable>
+        </View>
+      ))}
+    </View>
   );
 }
 

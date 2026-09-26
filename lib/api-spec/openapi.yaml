@@ -1006,6 +1006,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/VjAnalytics"
 
+  /sub-admins/{id}/analytics:
+    get:
+      operationId: getAdminVjAnalytics
+      tags: [sub-admins]
+      summary: Get a VJ's movie performance analytics (admin)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: VJ performance analytics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VjAnalytics"
+
   /sub-admins/me/movies:
     get:
       operationId: listVjMovies
@@ -1361,6 +1380,10 @@ components:
           type: string
           maxLength: 32
         isFree:
+          type: boolean
+        isFeatured:
+          type: boolean
+        isClearCopy:
           type: boolean
         isSeries:
           type: boolean

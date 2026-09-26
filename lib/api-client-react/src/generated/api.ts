@@ -4185,6 +4185,93 @@ export function useGetVjAnalytics<
 }
 
 /**
+ * @summary Get a VJ's movie performance analytics (admin)
+ */
+export const getGetAdminVjAnalyticsUrl = (id: number) => {
+  return `/api/sub-admins/${id}/analytics`;
+};
+
+export const getAdminVjAnalytics = async (
+  id: number,
+  options?: RequestInit,
+): Promise<VjAnalytics> => {
+  return customFetch<VjAnalytics>(getGetAdminVjAnalyticsUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetAdminVjAnalyticsQueryKey = (id: number) => {
+  return [`/api/sub-admins/${id}/analytics`] as const;
+};
+
+export const getGetAdminVjAnalyticsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAdminVjAnalytics>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAdminVjAnalytics>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAdminVjAnalyticsQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAdminVjAnalytics>>
+  > = ({ signal }) => getAdminVjAnalytics(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminVjAnalytics>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetAdminVjAnalyticsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAdminVjAnalytics>>
+>;
+export type GetAdminVjAnalyticsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get a VJ's movie performance analytics (admin)
+ */
+
+export function useGetAdminVjAnalytics<
+  TData = Awaited<ReturnType<typeof getAdminVjAnalytics>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAdminVjAnalytics>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAdminVjAnalyticsQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
  * @summary List movies uploaded by the current VJ
  */
 export const getListVjMoviesUrl = () => {

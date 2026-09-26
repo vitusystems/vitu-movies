@@ -101,6 +101,8 @@ export interface CreateVjMovieBody {
   /** @maxLength 32 */
   duration?: string;
   isFree?: boolean;
+  isFeatured?: boolean;
+  isClearCopy?: boolean;
   isSeries?: boolean;
   seasons?: Season[] | null;
   actors?: string | null;

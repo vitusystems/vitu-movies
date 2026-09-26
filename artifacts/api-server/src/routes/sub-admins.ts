@@ -140,8 +140,7 @@ router.get("/me/earnings", requireSubAdmin, async (req: SubAdminAuthedRequest, r
   return res.json(data);
 });
 
-router.get("/me/analytics", requireSubAdmin, async (req: SubAdminAuthedRequest, res): Promise<void> => {
-  const subAdminId = req.subAdmin!.id;
+async function getVjAnalytics(subAdminId: number) {
   const today = kampalaDateString();
   const firstDay = shiftCalendarDate(today, -(ANALYTICS_DAYS - 1));
   const dailyRows = await db
@@ -198,7 +197,7 @@ router.get("/me/analytics", requireSubAdmin, async (req: SubAdminAuthedRequest, 
     movies: uploadsByMonthMap.get(month) ?? 0,
   }));
 
-  const analytics = GetVjAnalyticsResponse.parse({
+  return GetVjAnalyticsResponse.parse({
     dailyViews,
     topMovies: topMovieRows.map((movie) => ({
       id: movie.id,
@@ -208,7 +207,10 @@ router.get("/me/analytics", requireSubAdmin, async (req: SubAdminAuthedRequest, 
     })),
     uploadsByMonth,
   });
-  res.json(analytics);
+}
+
+router.get("/me/analytics", requireSubAdmin, async (req: SubAdminAuthedRequest, res): Promise<void> => {
+  res.json(await getVjAnalytics(req.subAdmin!.id));
 });
 
 router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
@@ -228,11 +230,12 @@ router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, re
     rating: b.rating ?? "PG",
     duration: b.duration ?? "0:00",
     isFree: !!b.isFree,
-    isFeatured: false,
+    isFeatured: !!b.isFeatured,
+    isClearCopy: !!b.isClearCopy,
     isSeries: !!b.isSeries,
     seasons: Array.isArray(b.seasons) ? b.seasons : null,
     actors: b.actors || null,
-    vj: req.subAdmin!.displayName,
+    vj: b.isClearCopy ? null : req.subAdmin!.displayName,
     uploadedById: req.subAdmin!.id,
   }).returning();
   return res.status(201).json({ id: row.id });
@@ -258,6 +261,18 @@ router.get("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res
 });
 
 // ---- Admin: manage sub-admins ----
+router.get("/:id/analytics", requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
+  const [target] = await db
+    .select({ id: subAdminsTable.id, role: subAdminsTable.role })
+    .from(subAdminsTable)
+    .where(eq(subAdminsTable.id, id))
+    .limit(1);
+  if (!target || target.role !== "vj") return res.status(404).json({ error: "VJ not found" });
+  return res.json(await getVjAnalytics(target.id));
+});
+
 router.get("/", requireAdmin, async (_req, res) => {
   const rows = await db.select().from(subAdminsTable).orderBy(sql`${subAdminsTable.createdAt} desc`);
   // Attach earnings per sub-admin

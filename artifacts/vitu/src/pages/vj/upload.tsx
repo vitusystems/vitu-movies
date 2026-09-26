@@ -9,26 +9,58 @@ import { MediaUploader } from "@/components/video-uploader";
 import { useToast } from "@/hooks/use-toast";
 import { vjJson } from "@/lib/vj-fetch";
 import { useLocation } from "wouter";
+import { ChevronDown, ChevronUp, Minus, Plus, PlusCircle } from "lucide-react";
+
+interface Episode { ep: number; title: string; url: string; }
+interface Season { season: number; episodes: Episode[]; }
+const defaultEpisode = (ep: number): Episode => ({ ep, title: "", url: "" });
+const defaultSeason = (season: number): Season => ({ season, episodes: [defaultEpisode(1)] });
 
 export default function VjUpload() {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   const [busy, setBusy] = useState(false);
+  const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
   const [form, setForm] = useState({
     title: "", description: "", genre: "", year: new Date().getFullYear(),
-    rating: "PG", duration: "120 min", actors: "",
-    imageUrl: "", videoUrl: "", isFree: false,
+    rating: "PG", duration: "120 min", actors: "", imageUrl: "", videoUrl: "",
+    isFree: false, isFeatured: false, isSeries: false, isClearCopy: false,
+    seasons: [] as Season[],
   });
+  const update = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
+    setForm((current) => ({ ...current, [key]: value }));
+  const addSeason = () => {
+    const season = form.seasons.length + 1;
+    update("seasons", [...form.seasons, defaultSeason(season)]);
+    setExpandedSeason(season);
+  };
+  const removeSeason = (season: number) =>
+    update("seasons", form.seasons.filter((item) => item.season !== season).map((item, index) => ({ ...item, season: index + 1 })));
+  const addEpisode = (season: number) => update("seasons", form.seasons.map((item) =>
+    item.season === season ? { ...item, episodes: [...item.episodes, defaultEpisode(item.episodes.length + 1)] } : item,
+  ));
+  const removeEpisode = (season: number, ep: number) => update("seasons", form.seasons.map((item) =>
+    item.season === season
+      ? { ...item, episodes: item.episodes.filter((episode) => episode.ep !== ep).map((episode, index) => ({ ...episode, ep: index + 1 })) }
+      : item,
+  ));
+  const updateEpisode = (season: number, ep: number, field: keyof Episode, value: string) =>
+    update("seasons", form.seasons.map((item) => item.season === season
+      ? { ...item, episodes: item.episodes.map((episode) => episode.ep === ep ? { ...episode, [field]: value } : episode) }
+      : item));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.imageUrl) { toast({ title: "Please upload a poster", variant: "destructive" }); return; }
-    if (!form.videoUrl) { toast({ title: "Please upload a video", variant: "destructive" }); return; }
+    if (!form.imageUrl) { toast({ title: "Please enter or upload a poster URL", variant: "destructive" }); return; }
+    if (!form.videoUrl) { toast({ title: "Please enter or upload a video URL", variant: "destructive" }); return; }
+    if (form.isSeries && form.seasons.some((season) => season.episodes.some((episode) => !episode.title.trim() || !episode.url.trim()))) {
+      toast({ title: "Complete every series episode title and video URL", variant: "destructive" }); return;
+    }
     setBusy(true);
     try {
       await vjJson("/api/sub-admins/me/movies", {
         method: "POST",
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, seasons: form.isSeries ? form.seasons : null }),
       });
       toast({ title: "Movie uploaded!" });
       setLocation("/vj/movies");
@@ -39,59 +71,71 @@ export default function VjUpload() {
 
   return (
     <VjLayout>
-      <div className="space-y-5 max-w-3xl">
+      <div className="max-w-3xl space-y-5">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Upload Movie</h1>
-          <p className="text-sm text-muted-foreground mt-1">Upload a poster image and video file. They will be stored on Wasabi.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Add all movie details, then enter URLs or upload media to Wasabi.</p>
         </div>
-
-        <form onSubmit={submit} className="space-y-4 border border-border/50 rounded-xl bg-card p-5">
+        <form onSubmit={submit} className="space-y-4 rounded-xl border border-border/50 bg-card p-5">
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1"><Label>Title</Label>
-              <Input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
-            <div className="space-y-1"><Label>Genre</Label>
-              <Input required value={form.genre} onChange={(e) => setForm({ ...form, genre: e.target.value })} /></div>
+            <Field label="Title" required value={form.title} onChange={(e) => update("title", e.target.value)} />
+            <Field label="Genre" required value={form.genre} onChange={(e) => update("genre", e.target.value)} />
           </div>
-          <div className="space-y-1"><Label>Description</Label>
-            <Textarea required rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
+          <div className="space-y-1"><Label>Description</Label><Textarea required rows={3} value={form.description} onChange={(e) => update("description", e.target.value)} /></div>
           <div className="grid grid-cols-3 gap-3">
-            <div className="space-y-1"><Label>Year</Label>
-              <Input type="number" required value={form.year} onChange={(e) => setForm({ ...form, year: parseInt(e.target.value) })} /></div>
-            <div className="space-y-1"><Label>Rating</Label>
-              <Input required value={form.rating} onChange={(e) => setForm({ ...form, rating: e.target.value })} /></div>
-            <div className="space-y-1"><Label>Duration</Label>
-              <Input required value={form.duration} onChange={(e) => setForm({ ...form, duration: e.target.value })} /></div>
+            <Field label="Year" required type="number" value={form.year} onChange={(e) => update("year", parseInt(e.target.value, 10) || new Date().getFullYear())} />
+            <Field label="Rating" required value={form.rating} onChange={(e) => update("rating", e.target.value)} />
+            <Field label="Duration" required value={form.duration} onChange={(e) => update("duration", e.target.value)} />
           </div>
-          <div className="grid grid-cols-1 gap-3">
-            <div className="space-y-1"><Label>Actors</Label>
-              <Input value={form.actors} onChange={(e) => setForm({ ...form, actors: e.target.value })} /></div>
+          <Field label="Actors / Cast" value={form.actors} onChange={(e) => update("actors", e.target.value)} placeholder="e.g. Kansiime Anne, Salvado..." />
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <MediaField label="Poster Image URL" value={form.imageUrl} onChange={(value) => update("imageUrl", value)} kind="image" />
+            <MediaField label={form.isSeries ? "Trailer / Preview Video URL" : form.isClearCopy ? "Clear-Copy Video URL" : "Video URL"} value={form.videoUrl} onChange={(value) => update("videoUrl", value)} kind="video" />
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-            <div className="space-y-2">
-              <Label>Poster Image</Label>
-              {form.imageUrl && <img src={form.imageUrl} alt="preview" className="w-full max-h-40 object-contain rounded border border-border/40 bg-muted/20" />}
-              <MediaUploader kind="image" authMode="vj" onUploaded={(url) => setForm((f) => ({ ...f, imageUrl: url }))} />
+          <div className="flex flex-wrap items-center gap-6 border-y border-border/50 py-3">
+            <Check id="vj-is-free" checked={form.isFree} onChange={(value) => update("isFree", value)} label="Free movie" />
+            <Check id="vj-is-featured" checked={form.isFeatured} onChange={(value) => update("isFeatured", value)} label="Featured (Hero)" />
+            <Check id="vj-is-series" checked={form.isSeries} onChange={(value) => {
+              update("isSeries", value);
+              if (value && !form.seasons.length) { update("seasons", [defaultSeason(1)]); setExpandedSeason(1); }
+            }} label="Is Series" />
+            <Check id="vj-is-clear-copy" checked={form.isClearCopy} onChange={(value) => update("isClearCopy", value)} label="Clear copy (no VJ credit)" />
+          </div>
+          {form.isSeries && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between"><Label className="text-base font-semibold">Seasons &amp; Episodes</Label><Button type="button" variant="outline" size="sm" onClick={addSeason} className="gap-1"><PlusCircle size={14} /> Add Season</Button></div>
+              {form.seasons.map((season) => (
+                <div key={season.season} className="overflow-hidden rounded-lg border border-border/50">
+                  <div className="flex cursor-pointer items-center justify-between bg-muted/30 px-4 py-2.5" onClick={() => setExpandedSeason(expandedSeason === season.season ? null : season.season)}>
+                    <span className="font-medium">Season {season.season}</span>
+                    <div className="flex items-center gap-2"><span className="text-xs text-muted-foreground">{season.episodes.length} ep</span><button type="button" onClick={(event) => { event.stopPropagation(); removeSeason(season.season); }} className="p-1 text-destructive"><Minus size={14} /></button>{expandedSeason === season.season ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</div>
+                  </div>
+                  {expandedSeason === season.season && <div className="space-y-2 p-3">
+                    {season.episodes.map((episode) => <div key={episode.ep} className="grid grid-cols-[40px_1fr_32px] items-center gap-2">
+                      <span className="text-center font-mono text-sm text-muted-foreground">E{episode.ep}</span>
+                      <Input required placeholder="Episode title" value={episode.title} onChange={(e) => updateEpisode(season.season, episode.ep, "title", e.target.value)} className="h-8 text-sm" />
+                      <button type="button" onClick={() => removeEpisode(season.season, episode.ep)} disabled={season.episodes.length <= 1} className="flex items-center justify-center text-destructive"><Minus size={14} /></button>
+                      <div className="col-start-2 col-span-2 space-y-2"><Input required placeholder="Episode video URL" value={episode.url} onChange={(e) => updateEpisode(season.season, episode.ep, "url", e.target.value)} className="h-8 text-sm" /><MediaUploader kind="video" authMode="vj" onUploaded={(url) => updateEpisode(season.season, episode.ep, "url", url)} label="Upload Episode Video to Wasabi" /></div>
+                    </div>)}
+                    <Button type="button" variant="ghost" size="sm" onClick={() => addEpisode(season.season)} className="gap-1 text-xs"><Plus size={12} /> Add Episode</Button>
+                  </div>}
+                </div>
+              ))}
             </div>
-            <div className="space-y-2">
-              <Label>Video File</Label>
-              {form.videoUrl && <p className="text-xs text-muted-foreground break-all">{form.videoUrl}</p>}
-              <MediaUploader kind="video" authMode="vj" onUploaded={(url) => setForm((f) => ({ ...f, videoUrl: url }))} />
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 pt-2">
-            <Checkbox id="isFree" checked={form.isFree} onCheckedChange={(v) => setForm({ ...form, isFree: !!v })} />
-            <Label htmlFor="isFree">Free movie (anyone signed in can watch)</Label>
-          </div>
-
-          <div className="flex justify-end pt-2">
-            <Button type="submit" disabled={busy} className="bg-purple-600 hover:bg-purple-600/90">
-              {busy ? "Saving..." : "Publish Movie"}
-            </Button>
-          </div>
+          )}
+          <div className="flex justify-end pt-2"><Button type="submit" disabled={busy} className="bg-purple-600 hover:bg-purple-600/90">{busy ? "Saving..." : "Publish Movie"}</Button></div>
         </form>
       </div>
     </VjLayout>
   );
+}
+
+function Field({ label, required, ...props }: { label: string; required?: boolean } & React.ComponentProps<typeof Input>) {
+  return <div className="space-y-1"><Label>{label}</Label><Input required={required} {...props} /></div>;
+}
+function Check({ id, checked, onChange, label }: { id: string; checked: boolean; onChange: (value: boolean) => void; label: string }) {
+  return <div className="flex items-center gap-2"><Checkbox id={id} checked={checked} onCheckedChange={(value) => onChange(value === true)} /><Label htmlFor={id}>{label}</Label></div>;
+}
+function MediaField({ label, value, onChange, kind }: { label: string; value: string; onChange: (value: string) => void; kind: "image" | "video" }) {
+  return <div className="space-y-2"><Label>{label}</Label><Input required value={value} onChange={(e) => onChange(e.target.value)} placeholder="paste URL or upload below" />{kind === "image" && value && <img src={value} alt="Poster preview" className="max-h-40 w-full rounded border border-border/40 bg-muted/20 object-contain" />}<MediaUploader kind={kind} authMode="vj" onUploaded={onChange} label={kind === "image" ? "Upload Poster to Wasabi" : "Upload Video to Wasabi"} /></div>;
 }

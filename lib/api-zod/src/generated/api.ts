@@ -1114,6 +1114,41 @@ export const GetVjAnalyticsResponse = zod.object({
 });
 
 /**
+ * @summary Get a VJ's movie performance analytics (admin)
+ */
+export const GetAdminVjAnalyticsParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const getAdminVjAnalyticsResponseUploadsByMonthItemMonthRegExp =
+  new RegExp("^\\d{4}-\\d{2}$");
+
+export const GetAdminVjAnalyticsResponse = zod.object({
+  dailyViews: zod.array(
+    zod.object({
+      date: zod.string(),
+      views: zod.number(),
+    }),
+  ),
+  topMovies: zod.array(
+    zod.object({
+      id: zod.number(),
+      title: zod.string(),
+      views: zod.number(),
+      earningsUgx: zod.number(),
+    }),
+  ),
+  uploadsByMonth: zod.array(
+    zod.object({
+      month: zod
+        .string()
+        .regex(getAdminVjAnalyticsResponseUploadsByMonthItemMonthRegExp),
+      movies: zod.number(),
+    }),
+  ),
+});
+
+/**
  * @summary List movies uploaded by the current VJ
  */
 export const ListVjMoviesResponseItem = zod.object({
@@ -1159,6 +1194,8 @@ export const VjCreateMovieBody = zod.object({
   rating: zod.string().max(vjCreateMovieBodyRatingMax).optional(),
   duration: zod.string().max(vjCreateMovieBodyDurationMax).optional(),
   isFree: zod.boolean().optional(),
+  isFeatured: zod.boolean().optional(),
+  isClearCopy: zod.boolean().optional(),
   isSeries: zod.boolean().optional(),
   seasons: zod
     .array(

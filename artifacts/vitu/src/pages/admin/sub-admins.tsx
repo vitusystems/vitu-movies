@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AdminLayout } from "@/components/admin-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { adminJson } from "@/lib/vj-fetch";
+import { VjPerformanceAnalytics } from "./vj-performance-analytics";
 import { Plus, Edit, Trash2, Eye, KeyRound } from "lucide-react";
 
 interface SubAdmin {
@@ -36,6 +37,7 @@ export default function AdminSubAdmins() {
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<SubAdmin | null>(null);
   const { toast } = useToast();
+  const vjRows = useMemo(() => rows.filter((row) => row.role === "vj"), [rows]);
 
   const load = async () => {
     setLoading(true);
@@ -146,6 +148,8 @@ export default function AdminSubAdmins() {
             </TableBody>
           </Table>
         </div>
+
+        <VjPerformanceAnalytics vjs={vjRows} accountsLoading={loading} />
 
         <div className="text-sm text-muted-foreground p-4 rounded-lg bg-muted/30 border border-border/30">
           <p className="flex items-center gap-2"><KeyRound size={14} className="text-primary" /> VJs use the regular Vitu sign-in with the email or username and password set here. Successful sign-in opens the VJ dashboard.</p>
