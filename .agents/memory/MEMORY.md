@@ -4,3 +4,4 @@
 - [Drizzle analytics grouping](analytics-grouping.md) — repeated bound date-bucket intervals can produce non-equivalent GROUP BY expressions in PostgreSQL.
 - [Date-only analytics keys](analytics-date-only-keys.md) — keep calendar bucket values as strings; OpenAPI date format can turn them into timestamps.
 - [Monorepo package installs](pnpm-package-installs.md) — target the owning workspace package when the package helper attempts to add dependencies at the root.
+- [VJ views and payout rules](vj-view-payout-rules.md) — preserve lifetime device-per-movie views and pool only qualified paid-title watch time per VJ.

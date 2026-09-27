@@ -290,13 +290,19 @@ paths:
     post:
       operationId: incrementMovieView
       tags: [movies]
-      summary: Increment movie view count
+      summary: Record one view per device and movie
       parameters:
         - in: path
           name: id
           required: true
           schema:
             type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MovieViewBody"
       responses:
         "200":
           description: View recorded
@@ -313,7 +319,7 @@ paths:
     post:
       operationId: startMovieWatchSession
       tags: [movies]
-      summary: Start authenticated playback-time tracking for a movie or episode
+      summary: Start payout-qualified tracking for a paid movie or episode
       parameters:
         - in: path
           name: id
@@ -338,7 +344,7 @@ paths:
         "401":
           description: Authentication required
         "403":
-          description: The viewer is not entitled to watch this movie
+          description: The title is free or the viewer lacks an active subscription for eligible watch-time tracking
         "404":
           description: Movie not found
 
@@ -1599,6 +1605,7 @@ components:
           type: integer
         watchHours:
           type: number
+          description: Qualified watch hours pooled across the VJ's titles, earned by active subscribers watching paid titles
         grossUgx:
           type: integer
         paidUgx:
@@ -1620,6 +1627,15 @@ components:
         episode:
           type: integer
           minimum: 1
+      additionalProperties: false
+
+    MovieViewBody:
+      type: object
+      properties:
+        deviceId:
+          type: string
+          format: uuid
+      required: [deviceId]
       additionalProperties: false
 
     WatchSessionStartResponse:
@@ -1681,9 +1697,8 @@ components:
           type: integer
         watchHours:
           type: number
-        earningsUgx:
-          type: integer
-      required: [id, title, views, watchHours, earningsUgx]
+          description: Qualified watch hours for this title; payout thresholds are pooled across the VJ's catalog
+      required: [id, title, views, watchHours]
 
     VjMonthlyUploadsPoint:
       type: object
@@ -1714,11 +1729,9 @@ components:
           type: integer
         watchHours:
           type: number
-        earningsUgx:
-          type: integer
         createdAt:
           type: string
-      required: [id, title, imageUrl, isSeries, genre, year, viewCount, watchHours, earningsUgx, createdAt]
+      required: [id, title, imageUrl, isSeries, genre, year, viewCount, watchHours, createdAt]
 
     CreateSubAdminBody:
       type: object

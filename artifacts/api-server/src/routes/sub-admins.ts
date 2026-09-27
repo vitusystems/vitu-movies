@@ -188,14 +188,14 @@ async function getVjAnalytics(subAdminId: number) {
       id: moviesTable.id,
       title: moviesTable.title,
       views: moviesTable.viewCount,
-      watchSeconds: sql<number>`coalesce(sum(${movieWatchSessionsTable.watchedSeconds}), 0)`,
+      watchSeconds: sql<number>`coalesce(sum(${movieWatchSessionsTable.payoutEligibleSeconds}), 0)`,
     })
     .from(moviesTable)
     .leftJoin(movieWatchSessionsTable, eq(movieWatchSessionsTable.movieId, moviesTable.id))
     .where(eq(moviesTable.uploadedById, subAdminId))
     .groupBy(moviesTable.id, moviesTable.title, moviesTable.viewCount, moviesTable.createdAt)
     .orderBy(
-      desc(sql`coalesce(sum(${movieWatchSessionsTable.watchedSeconds}), 0)`),
+      desc(sql`coalesce(sum(${movieWatchSessionsTable.payoutEligibleSeconds}), 0)`),
       desc(moviesTable.viewCount),
       desc(moviesTable.createdAt),
     )
@@ -231,7 +231,6 @@ async function getVjAnalytics(subAdminId: number) {
       title: movie.title,
       views: movie.views ?? 0,
       watchHours: watchStats.byMovieId.get(movie.id)?.watchHours ?? 0,
-      earningsUgx: watchStats.byMovieId.get(movie.id)?.earningsUgx ?? 0,
     })),
     uploadsByMonth,
   });
@@ -285,7 +284,6 @@ router.get("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res
     year: m.year,
     viewCount: m.viewCount ?? 0,
     watchHours: watchStats.byMovieId.get(m.id)?.watchHours ?? 0,
-    earningsUgx: watchStats.byMovieId.get(m.id)?.earningsUgx ?? 0,
     createdAt: m.createdAt.toISOString(),
   })));
 });

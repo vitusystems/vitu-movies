@@ -65,7 +65,6 @@ export interface VjMovie {
   isFree: boolean;
   viewCount: number;
   watchHours: number;
-  earningsUgx: number;
   createdAt: string;
 }
 

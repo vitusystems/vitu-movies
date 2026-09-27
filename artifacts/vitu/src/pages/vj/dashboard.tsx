@@ -55,14 +55,14 @@ export default function VjDashboard() {
         <div>
             <h1 className="text-3xl font-bold tracking-tight">Welcome back, {me?.displayName ?? "VJ"}</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            You earn <span className="text-purple-400 font-medium">UGX {(earnings?.ratePer1000WatchHoursUgx ?? 120000).toLocaleString()}</span> for each full 1,000 hours watched on each movie or episode.
+            You earn <span className="text-purple-400 font-medium">UGX {(earnings?.ratePer1000WatchHoursUgx ?? 120000).toLocaleString()}</span> for each completed 1,000 qualified hours pooled across all your paid titles, watched by active subscribers.
           </p>
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
           <Stat icon={<Film />} label="Movies Uploaded" value={(earnings?.movieCount ?? 0).toString()} />
           <Stat icon={<Eye />} label="Total Views" value={(earnings?.totalViews ?? 0).toLocaleString()} />
-          <Stat icon={<Clock />} label="Watch Hours" value={(earnings?.watchHours ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} />
+          <Stat icon={<Clock />} label="Qualified Watch Hours" value={(earnings?.watchHours ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} />
           <Stat icon={<Banknote />} label="Gross Earnings" value={`UGX ${(earnings?.grossUgx ?? 0).toLocaleString()}`} tone="text-foreground" />
           <Stat icon={<Wallet />} label="Available to Withdraw" value={`UGX ${(earnings?.availableUgx ?? 0).toLocaleString()}`} tone="text-purple-400" />
         </div>
@@ -98,7 +98,7 @@ export default function VjDashboard() {
           ) : analyticsLoading ? (
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
               <ChartCard title="Daily views · last 30 days"><div className="h-64 animate-pulse rounded-lg bg-muted/40" /></ChartCard>
-              <ChartCard title="Top movies by watch hours"><div className="h-64 animate-pulse rounded-lg bg-muted/40" /></ChartCard>
+              <ChartCard title="Top titles by qualified watch hours"><div className="h-64 animate-pulse rounded-lg bg-muted/40" /></ChartCard>
             </div>
           ) : analytics ? (
             <>
@@ -140,7 +140,7 @@ export default function VjDashboard() {
                   </p>
                 </ChartCard>
 
-                <ChartCard title="Top movies by watch hours">
+                <ChartCard title="Top titles by qualified watch hours">
                   {analytics.topMovies.length ? (
                     <div className="h-64 w-full">
                       <ResponsiveContainer width="100%" height="100%">

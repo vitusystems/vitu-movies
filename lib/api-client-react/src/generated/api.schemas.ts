@@ -143,6 +143,7 @@ export interface SubAdmin {
 export interface VjEarnings {
   movieCount: number;
   totalViews: number;
+  /** Qualified watch hours pooled across the VJ's titles, earned by active subscribers watching paid titles */
   watchHours: number;
   grossUgx: number;
   paidUgx: number;
@@ -190,6 +191,10 @@ export interface WatchSessionStartBody {
   episode?: number;
 }
 
+export interface MovieViewBody {
+  deviceId: string;
+}
+
 export interface WatchSessionStartResponse {
   sessionId: string;
 }
@@ -212,8 +217,8 @@ export interface VjMoviePerformance {
   id: number;
   title: string;
   views: number;
+  /** Qualified watch hours for this title; payout thresholds are pooled across the VJ's catalog */
   watchHours: number;
-  earningsUgx: number;
 }
 
 export interface VjMonthlyUploadsPoint {
@@ -237,7 +242,6 @@ export interface VjMovie {
   year: number;
   viewCount: number;
   watchHours: number;
-  earningsUgx: number;
   createdAt: string;
 }
 

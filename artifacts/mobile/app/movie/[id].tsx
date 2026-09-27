@@ -20,6 +20,7 @@ import { useColors } from "@/hooks/useColors";
 import { MovieCard } from "@/components/MovieCard";
 import { isDownloadEligible, useDownloads } from "@/lib/downloads";
 import { useUser } from "@/lib/user";
+import { getOrCreateDeviceId } from "@/lib/device-id";
 import {
   getGetFeaturedMoviesQueryKey,
   getListMoviesQueryKey,
@@ -73,8 +74,10 @@ export default function MovieDetailsScreen() {
       return;
     }
     if (!viewRecorded.current && id) {
-      incView.mutate({ id });
       viewRecorded.current = true;
+      void getOrCreateDeviceId()
+        .then((deviceId) => incView.mutate({ id, data: { deviceId } }))
+        .catch(() => {});
     }
     if (movie.data.isSeries && !episode) {
       const first = movie.data.seasons?.[0]?.episodes?.[0];

@@ -123,7 +123,7 @@ export default function VjDashboard() {
           </View>
 
           <View style={{ flexDirection: "row", gap: 10 }}>
-            <Stat label="Watch hours" value={(earnings?.watchHours ?? 0).toLocaleString()} colors={colors} />
+            <Stat label="Qualified hours" value={(earnings?.watchHours ?? 0).toLocaleString()} colors={colors} />
             <Stat label="Movies" value={String(earnings?.movieCount ?? 0)} colors={colors} />
           </View>
           <View style={{ flexDirection: "row", gap: 10 }}>
@@ -143,7 +143,7 @@ export default function VjDashboard() {
         </View>
 
         <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 11, textAlign: "center", marginTop: 32, lineHeight: 16 }}>
-          VJ earnings are UGX 120,000 for every full 1,000 watch hours. Minimum withdrawal: UGX 5,000.
+          VJ earnings are UGX 120,000 for each completed 1,000 qualified hours pooled across paid titles watched by active subscribers. Minimum withdrawal: UGX 5,000.
         </Text>
       </ScrollView>
     </VjScaffold>

@@ -2,7 +2,7 @@ import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
-import { moviesTable, downloadsTable, usersTable, likesTable, vjDailyViewsTable, movieWatchSessionsTable, seasonsSchema } from "@workspace/db";
+import { moviesTable, downloadsTable, usersTable, likesTable, vjDailyViewsTable, movieWatchSessionsTable, movieDeviceViewsTable, seasonsSchema } from "@workspace/db";
 import { eq, ilike, and, sql, or, desc, inArray, ne, count } from "drizzle-orm";
 import {
   ListMoviesQueryParams,
@@ -11,11 +11,12 @@ import {
   GetMovieParams,
   UpdateMovieParams,
   DeleteMovieParams,
+  IncrementMovieViewBody,
   StartMovieWatchSessionBody,
   UpdateMovieWatchSessionBody,
 } from "@workspace/api-zod";
 import { sendPushToAll } from "../lib/push-helpers";
-import { canDownloadWithPlan, isSubscriptionActive } from "../lib/subscription-entitlements";
+import { canDownloadWithPlan, canEarnVjWatchHours, isSubscriptionActive } from "../lib/subscription-entitlements";
 import { requireAdmin } from "../lib/admin-auth";
 
 const router = Router();
@@ -214,7 +215,9 @@ router.get("/:id", async (req, res) => {
 
 router.post("/:id/view", async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isFinite(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
+  if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
+  const body = IncrementMovieViewBody.safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: body.error.message });
 
   const dateParts = new Intl.DateTimeFormat("en", {
     timeZone: "Africa/Kampala",
@@ -225,11 +228,32 @@ router.post("/:id/view", async (req, res) => {
   const today = `${dateParts.find((part) => part.type === "year")?.value}-${dateParts.find((part) => part.type === "month")?.value}-${dateParts.find((part) => part.type === "day")?.value}`;
   const updated = await db.transaction(async (tx) => {
     const [movie] = await tx
+      .select({ viewCount: moviesTable.viewCount, uploadedById: moviesTable.uploadedById })
+      .from(moviesTable)
+      .where(eq(moviesTable.id, id))
+      .limit(1);
+    if (!movie) return null;
+
+    const [newView] = await tx
+      .insert(movieDeviceViewsTable)
+      .values({ movieId: id, deviceId: body.data.deviceId })
+      .onConflictDoNothing()
+      .returning({ id: movieDeviceViewsTable.id });
+    if (!newView) {
+      const [current] = await tx
+        .select({ viewCount: moviesTable.viewCount })
+        .from(moviesTable)
+        .where(eq(moviesTable.id, id))
+        .limit(1);
+      return current ?? null;
+    }
+
+    const [incrementedMovie] = await tx
       .update(moviesTable)
       .set({ viewCount: sql`${moviesTable.viewCount} + 1` })
       .where(eq(moviesTable.id, id))
-      .returning({ viewCount: moviesTable.viewCount, uploadedById: moviesTable.uploadedById });
-    if (!movie) return null;
+      .returning({ viewCount: moviesTable.viewCount });
+    if (!incrementedMovie) return null;
 
     if (movie.uploadedById != null) {
       await tx
@@ -249,7 +273,7 @@ router.post("/:id/view", async (req, res) => {
           set: { viewCount: sql`${vjDailyViewsTable.viewCount} + 1` },
         });
     }
-    return movie;
+    return incrementedMovie;
   });
 
   if (!updated) return res.status(404).json({ error: "Movie not found" });
@@ -269,11 +293,13 @@ router.post("/:id/watch-sessions", async (req, res) => {
   const [movie] = await db.select().from(moviesTable).where(eq(moviesTable.id, id)).limit(1);
   if (!movie) return res.status(404).json({ error: "Movie not found" });
 
-  if (!movie.isFree) {
-    const [user] = await db.select().from(usersTable).where(eq(usersTable.clerkUserId, auth.userId)).limit(1);
-    if (!user || !isSubscriptionActive(user)) {
-      return res.status(403).json({ error: "An active subscription is required to watch.", code: "SUBSCRIPTION_REQUIRED" });
-    }
+  if (movie.isFree) {
+    return res.status(403).json({ error: "Free titles do not earn VJ watch hours.", code: "WATCH_HOURS_NOT_ELIGIBLE" });
+  }
+
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.clerkUserId, auth.userId)).limit(1);
+  if (!user || !isSubscriptionActive(user)) {
+    return res.status(403).json({ error: "An active subscription is required to watch.", code: "SUBSCRIPTION_REQUIRED" });
   }
 
   const hasSeason = body.data.season !== undefined;
@@ -303,6 +329,7 @@ router.post("/:id/watch-sessions", async (req, res) => {
       mediaKey,
       viewerClerkId: auth.userId,
       sessionId,
+      payoutEligible: true,
       isPlaying: true,
       lastHeartbeatAt: now,
     })
@@ -314,6 +341,7 @@ router.post("/:id/watch-sessions", async (req, res) => {
       ],
       set: {
         sessionId,
+        payoutEligible: true,
         isPlaying: true,
         lastHeartbeatAt: now,
       },
@@ -351,11 +379,26 @@ router.patch("/:id/watch-sessions/:sessionId", async (req, res) => {
       ? Math.max(0, Math.floor((now.getTime() - session.lastHeartbeatAt.getTime()) / 1000))
       : 0;
     const accepted = Math.min(elapsedSeconds, MAX_WATCH_HEARTBEAT_SECONDS);
+    const [viewer] = await tx
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.clerkUserId, session.viewerClerkId))
+      .limit(1);
+    const [movie] = await tx
+      .select({ isFree: moviesTable.isFree })
+      .from(moviesTable)
+      .where(eq(moviesTable.id, session.movieId))
+      .limit(1);
+    const earnsForInterval = session.payoutEligible
+      && !!movie
+      && canEarnVjWatchHours(movie.isFree, viewer, session.lastHeartbeatAt, now);
+    const payoutEligibleSeconds = earnsForInterval ? accepted : 0;
 
     await tx
       .update(movieWatchSessionsTable)
       .set({
         watchedSeconds: sql`${movieWatchSessionsTable.watchedSeconds} + ${accepted}`,
+        payoutEligibleSeconds: sql`${movieWatchSessionsTable.payoutEligibleSeconds} + ${payoutEligibleSeconds}`,
         isPlaying: body.data.isPlaying,
         lastHeartbeatAt: now,
       })

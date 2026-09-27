@@ -49,6 +49,7 @@ import type {
   Movie,
   MovieDownloads,
   MovieStats,
+  MovieViewBody,
   OnlineUsersResponse,
   PaymentAnalytics,
   PaymentHistoryItem,
@@ -1012,7 +1013,7 @@ export function useListGenres<
 }
 
 /**
- * @summary Increment movie view count
+ * @summary Record one view per device and movie
  */
 export const getIncrementMovieViewUrl = (id: number) => {
   return `/api/movies/${id}/view`;
@@ -1020,11 +1021,14 @@ export const getIncrementMovieViewUrl = (id: number) => {
 
 export const incrementMovieView = async (
   id: number,
+  movieViewBody: MovieViewBody,
   options?: RequestInit,
 ): Promise<IncrementMovieView200> => {
   return customFetch<IncrementMovieView200>(getIncrementMovieViewUrl(id), {
     ...options,
     method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(movieViewBody),
   });
 };
 
@@ -1035,14 +1039,14 @@ export const getIncrementMovieViewMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof incrementMovieView>>,
     TError,
-    { id: number },
+    { id: number; data: BodyType<MovieViewBody> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof incrementMovieView>>,
   TError,
-  { id: number },
+  { id: number; data: BodyType<MovieViewBody> },
   TContext
 > => {
   const mutationKey = ["incrementMovieView"];
@@ -1056,11 +1060,11 @@ export const getIncrementMovieViewMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof incrementMovieView>>,
-    { id: number }
+    { id: number; data: BodyType<MovieViewBody> }
   > = (props) => {
-    const { id } = props ?? {};
+    const { id, data } = props ?? {};
 
-    return incrementMovieView(id, requestOptions);
+    return incrementMovieView(id, data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -1069,11 +1073,11 @@ export const getIncrementMovieViewMutationOptions = <
 export type IncrementMovieViewMutationResult = NonNullable<
   Awaited<ReturnType<typeof incrementMovieView>>
 >;
-
+export type IncrementMovieViewMutationBody = BodyType<MovieViewBody>;
 export type IncrementMovieViewMutationError = ErrorType<unknown>;
 
 /**
- * @summary Increment movie view count
+ * @summary Record one view per device and movie
  */
 export const useIncrementMovieView = <
   TError = ErrorType<unknown>,
@@ -1082,21 +1086,21 @@ export const useIncrementMovieView = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof incrementMovieView>>,
     TError,
-    { id: number },
+    { id: number; data: BodyType<MovieViewBody> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof incrementMovieView>>,
   TError,
-  { id: number },
+  { id: number; data: BodyType<MovieViewBody> },
   TContext
 > => {
   return useMutation(getIncrementMovieViewMutationOptions(options));
 };
 
 /**
- * @summary Start authenticated playback-time tracking for a movie or episode
+ * @summary Start payout-qualified tracking for a paid movie or episode
  */
 export const getStartMovieWatchSessionUrl = (id: number) => {
   return `/api/movies/${id}/watch-sessions`;
@@ -1164,7 +1168,7 @@ export type StartMovieWatchSessionMutationBody =
 export type StartMovieWatchSessionMutationError = ErrorType<void>;
 
 /**
- * @summary Start authenticated playback-time tracking for a movie or episode
+ * @summary Start payout-qualified tracking for a paid movie or episode
  */
 export const useStartMovieWatchSession = <
   TError = ErrorType<void>,

@@ -41,6 +41,18 @@ export function isSubscriptionActive(
   return user.isSubscribed && (plan === "lifetime" || !user.subscriptionExpiresAt || user.subscriptionExpiresAt > now);
 }
 
+export function canEarnVjWatchHours(
+  movieIsFree: boolean,
+  user: Pick<User, "isSubscribed" | "subscriptionPlan" | "subscriptionExpiresAt"> | null | undefined,
+  intervalStart: Date,
+  intervalEnd: Date,
+): boolean {
+  return !movieIsFree
+    && !!user
+    && isSubscriptionActive(user, intervalStart)
+    && isSubscriptionActive(user, intervalEnd);
+}
+
 export function deviceLimitForUser(
   user: Pick<User, "isSubscribed" | "subscriptionPlan" | "subscriptionExpiresAt">,
   now = new Date(),

@@ -8,6 +8,8 @@ export const movieWatchSessionsTable = pgTable("movie_watch_sessions", {
   viewerClerkId: text("viewer_clerk_id").notNull(),
   sessionId: text("session_id").notNull(),
   watchedSeconds: integer("watched_seconds").notNull().default(0),
+  payoutEligibleSeconds: integer("payout_eligible_seconds").notNull().default(0),
+  payoutEligible: boolean("payout_eligible").notNull().default(false),
   isPlaying: boolean("is_playing").notNull().default(true),
   lastHeartbeatAt: timestamp("last_heartbeat_at").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),

@@ -71,7 +71,7 @@ export default function AdminSubAdmins() {
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
             <h1 className="text-3xl font-bold tracking-tight">Sub-Admins &amp; VJs</h1>
-            <p className="text-sm text-muted-foreground mt-1">Manage VJ accounts. Payouts are UGX 120,000 for each full 1,000 hours watched per movie or episode.</p>
+            <p className="text-sm text-muted-foreground mt-1">Manage VJ accounts. Payouts are UGX 120,000 per completed 1,000 qualified hours pooled across a VJ&apos;s paid titles and watched by active subscribers.</p>
           </div>
           <Dialog open={createOpen} onOpenChange={setCreateOpen}>
             <DialogTrigger asChild>
@@ -106,7 +106,7 @@ export default function AdminSubAdmins() {
                 <TableHead>Role</TableHead>
                 <TableHead className="text-right">Movies</TableHead>
                 <TableHead className="text-right">Views</TableHead>
-                <TableHead className="text-right">Watch hours</TableHead>
+                <TableHead className="text-right">Qualified hours</TableHead>
                 <TableHead className="text-right">Earnings (UGX)</TableHead>
                 <TableHead className="text-right">Available</TableHead>
                 <TableHead className="text-right">Actions</TableHead>

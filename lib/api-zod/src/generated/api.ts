@@ -277,10 +277,14 @@ export const ListGenresResponseItem = zod.string();
 export const ListGenresResponse = zod.array(ListGenresResponseItem);
 
 /**
- * @summary Increment movie view count
+ * @summary Record one view per device and movie
  */
 export const IncrementMovieViewParams = zod.object({
   id: zod.coerce.number(),
+});
+
+export const IncrementMovieViewBody = zod.object({
+  deviceId: zod.string().uuid(),
 });
 
 export const IncrementMovieViewResponse = zod.object({
@@ -288,7 +292,7 @@ export const IncrementMovieViewResponse = zod.object({
 });
 
 /**
- * @summary Start authenticated playback-time tracking for a movie or episode
+ * @summary Start payout-qualified tracking for a paid movie or episode
  */
 export const StartMovieWatchSessionParams = zod.object({
   id: zod.coerce.number(),
@@ -1178,7 +1182,11 @@ export const ChangeVjPasswordResponse = zod.object({
 export const GetVjEarningsResponse = zod.object({
   movieCount: zod.number(),
   totalViews: zod.number(),
-  watchHours: zod.number(),
+  watchHours: zod
+    .number()
+    .describe(
+      "Qualified watch hours pooled across the VJ's titles, earned by active subscribers watching paid titles",
+    ),
   grossUgx: zod.number(),
   paidUgx: zod.number(),
   pendingUgx: zod.number(),
@@ -1205,8 +1213,11 @@ export const GetVjAnalyticsResponse = zod.object({
       id: zod.number(),
       title: zod.string(),
       views: zod.number(),
-      watchHours: zod.number(),
-      earningsUgx: zod.number(),
+      watchHours: zod
+        .number()
+        .describe(
+          "Qualified watch hours for this title; payout thresholds are pooled across the VJ's catalog",
+        ),
     }),
   ),
   uploadsByMonth: zod.array(
@@ -1241,8 +1252,11 @@ export const GetAdminVjAnalyticsResponse = zod.object({
       id: zod.number(),
       title: zod.string(),
       views: zod.number(),
-      watchHours: zod.number(),
-      earningsUgx: zod.number(),
+      watchHours: zod
+        .number()
+        .describe(
+          "Qualified watch hours for this title; payout thresholds are pooled across the VJ's catalog",
+        ),
     }),
   ),
   uploadsByMonth: zod.array(
@@ -1267,7 +1281,6 @@ export const ListVjMoviesResponseItem = zod.object({
   year: zod.number(),
   viewCount: zod.number(),
   watchHours: zod.number(),
-  earningsUgx: zod.number(),
   createdAt: zod.string(),
 });
 export const ListVjMoviesResponse = zod.array(ListVjMoviesResponseItem);
@@ -1342,7 +1355,11 @@ export const ListSubAdminsResponseItem = zod
       earnings: zod.object({
         movieCount: zod.number(),
         totalViews: zod.number(),
-        watchHours: zod.number(),
+        watchHours: zod
+          .number()
+          .describe(
+            "Qualified watch hours pooled across the VJ's titles, earned by active subscribers watching paid titles",
+          ),
         grossUgx: zod.number(),
         paidUgx: zod.number(),
         pendingUgx: zod.number(),

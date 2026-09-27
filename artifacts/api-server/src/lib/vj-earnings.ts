@@ -8,15 +8,29 @@ export const VJ_PAYOUT_INTERVAL_HOURS = 1_000;
 export interface VjMovieWatchStats {
   watchSeconds: number;
   watchHours: number;
-  earningsUgx: number;
 }
 
-export interface VjWatchStats extends VjMovieWatchStats {
+export interface VjWatchStats {
+  watchSeconds: number;
+  watchHours: number;
+  earningsUgx: number;
   byMovieId: Map<number, VjMovieWatchStats>;
 }
 
-export function payoutFromVideoWatchSeconds(watchSeconds: number): number {
+export function payoutFromVjWatchSeconds(watchSeconds: number): number {
   return Math.floor(Math.max(0, watchSeconds) / VJ_PAYOUT_INTERVAL_SECONDS) * VJ_PAYOUT_RATE_UGX;
+}
+
+export function calculateVjPayout(watchSecondsByVideo: Iterable<number>): {
+  watchSeconds: number;
+  earningsUgx: number;
+} {
+  const watchSeconds = Array.from(watchSecondsByVideo)
+    .reduce((total, seconds) => total + Math.max(0, seconds), 0);
+  return {
+    watchSeconds,
+    earningsUgx: payoutFromVjWatchSeconds(watchSeconds),
+  };
 }
 
 function roundedWatchHours(watchSeconds: number): number {
@@ -24,44 +38,34 @@ function roundedWatchHours(watchSeconds: number): number {
 }
 
 export async function getVjWatchStats(subAdminId: number): Promise<VjWatchStats> {
-  const mediaRows = await db
+  const movieRows = await db
     .select({
       movieId: movieWatchSessionsTable.movieId,
-      mediaKey: movieWatchSessionsTable.mediaKey,
-      watchSeconds: sql<number>`coalesce(sum(${movieWatchSessionsTable.watchedSeconds}), 0)`,
+      watchSeconds: sql<number>`coalesce(sum(${movieWatchSessionsTable.payoutEligibleSeconds}), 0)`,
     })
     .from(movieWatchSessionsTable)
     .innerJoin(moviesTable, eq(movieWatchSessionsTable.movieId, moviesTable.id))
     .where(eq(moviesTable.uploadedById, subAdminId))
-    .groupBy(movieWatchSessionsTable.movieId, movieWatchSessionsTable.mediaKey);
+    .groupBy(movieWatchSessionsTable.movieId);
 
   const secondsByMovie = new Map<number, number>();
-  const earningsByMovie = new Map<number, number>();
-  let totalWatchSeconds = 0;
-  let grossUgx = 0;
-
-  for (const row of mediaRows) {
-    const watchSeconds = Number(row.watchSeconds ?? 0);
-    const earningsUgx = payoutFromVideoWatchSeconds(watchSeconds);
-    totalWatchSeconds += watchSeconds;
-    grossUgx += earningsUgx;
-    secondsByMovie.set(row.movieId, (secondsByMovie.get(row.movieId) ?? 0) + watchSeconds);
-    earningsByMovie.set(row.movieId, (earningsByMovie.get(row.movieId) ?? 0) + earningsUgx);
+  for (const row of movieRows) {
+    secondsByMovie.set(row.movieId, Number(row.watchSeconds ?? 0));
   }
 
+  const payout = calculateVjPayout(secondsByMovie.values());
   const byMovieId = new Map<number, VjMovieWatchStats>();
   for (const [movieId, watchSeconds] of secondsByMovie) {
     byMovieId.set(movieId, {
       watchSeconds,
       watchHours: roundedWatchHours(watchSeconds),
-      earningsUgx: earningsByMovie.get(movieId) ?? 0,
     });
   }
 
   return {
-    watchSeconds: totalWatchSeconds,
-    watchHours: roundedWatchHours(totalWatchSeconds),
-    earningsUgx: grossUgx,
+    watchSeconds: payout.watchSeconds,
+    watchHours: roundedWatchHours(payout.watchSeconds),
+    earningsUgx: payout.earningsUgx,
     byMovieId,
   };
 }

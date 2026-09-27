@@ -87,19 +87,11 @@ export default function VjMoviesScreen() {
                 <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 11, marginTop: 4 }}>
                   {item.genre} · {item.year}
                 </Text>
-                <View style={{ flexDirection: "row", marginTop: 8, gap: 16 }}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                    <Feather name="clock" size={11} color={colors.mutedForeground} />
-                    <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_500Medium", fontSize: 11 }}>
-                      {item.watchHours.toLocaleString()} watch hours
-                    </Text>
-                  </View>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                    <Feather name="dollar-sign" size={11} color={colors.primary} />
-                    <Text style={{ color: colors.primary, fontFamily: "Inter_700Bold", fontSize: 11 }}>
-                      UGX {item.earningsUgx.toLocaleString()}
-                    </Text>
-                  </View>
+                <View style={{ flexDirection: "row", alignItems: "center", marginTop: 8, gap: 4 }}>
+                  <Feather name="clock" size={11} color={colors.mutedForeground} />
+                  <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_500Medium", fontSize: 11 }}>
+                    {item.watchHours.toLocaleString()} qualified watch hours
+                  </Text>
                 </View>
               </View>
             </Pressable>

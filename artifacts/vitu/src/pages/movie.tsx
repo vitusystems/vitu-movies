@@ -23,6 +23,7 @@ import { AlertCircle, Lock, ChevronDown, ChevronUp, Play, Heart, Download, Crown
 import { useUser, useAuth } from "@clerk/react";
 import { cn } from "@/lib/utils";
 import { useSubscription } from "@/hooks/use-subscription";
+import { getOrCreateDeviceId } from "@/lib/device-id";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -105,12 +106,9 @@ export default function MovieDetail() {
   };
   useEffect(() => {
     if (!movieId) return;
-    const key = `vitu-viewed-${movieId}`;
-    let last = 0;
-    try { last = Number(sessionStorage.getItem(key) || 0); } catch {}
-    if (Date.now() - last < 30 * 60 * 1000) return;
-    try { sessionStorage.setItem(key, String(Date.now())); } catch {}
-    incrementView.mutate({ id: movieId });
+    const deviceId = getOrCreateDeviceId();
+    if (!deviceId) return;
+    incrementView.mutate({ id: movieId, data: { deviceId } });
   }, [movieId]);
 
   const { user, isLoaded } = useUser();
