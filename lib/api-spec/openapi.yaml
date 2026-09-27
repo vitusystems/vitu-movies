@@ -1614,9 +1614,12 @@ components:
           type: integer
         availableUgx:
           type: integer
+        withdrawalUnlocked:
+          type: boolean
+          description: True once the VJ has reached 1,000 qualified pooled watch hours
         ratePer1000WatchHoursUgx:
           type: integer
-      required: [movieCount, totalViews, watchHours, grossUgx, paidUgx, pendingUgx, availableUgx, ratePer1000WatchHoursUgx]
+      required: [movieCount, totalViews, watchHours, grossUgx, paidUgx, pendingUgx, availableUgx, withdrawalUnlocked, ratePer1000WatchHoursUgx]
 
     WatchSessionStartBody:
       type: object

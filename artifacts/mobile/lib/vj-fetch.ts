@@ -70,11 +70,11 @@ export interface VjMovie {
 
 export interface VjWithdrawal {
   id: number;
+  subAdminId: number;
   amountUgx: number;
   status: "pending" | "approved" | "rejected" | "paid";
-  payoutMethod: string;
-  payoutDetails: string;
+  mobileMoneyNumber: string;
   notes: string | null;
-  createdAt: string;
-  resolvedAt: string | null;
+  requestedAt: string;
+  processedAt: string | null;
 }

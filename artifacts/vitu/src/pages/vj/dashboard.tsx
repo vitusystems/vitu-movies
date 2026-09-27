@@ -25,6 +25,7 @@ interface Earnings {
   paidUgx: number;
   pendingUgx: number;
   availableUgx: number;
+  withdrawalUnlocked: boolean;
   ratePer1000WatchHoursUgx: number;
 }
 interface Me {
@@ -41,12 +42,23 @@ export default function VjDashboard() {
   const [analyticsLoading, setAnalyticsLoading] = useState(true);
 
   useEffect(() => {
+    let mounted = true;
+    const loadEarnings = () => {
+      vjJson<Earnings>("/api/sub-admins/me/earnings")
+        .then((data) => { if (mounted) setEarnings(data); })
+        .catch(() => {});
+    };
     vjJson<Me>("/api/sub-admins/me").then(setMe).catch(() => {});
-    vjJson<Earnings>("/api/sub-admins/me/earnings").then(setEarnings).catch(() => {});
+    loadEarnings();
     vjJson<VjAnalytics>("/api/sub-admins/me/analytics")
       .then(setAnalytics)
       .catch((err) => setAnalyticsError(err instanceof Error ? err.message : "Could not load analytics"))
       .finally(() => setAnalyticsLoading(false));
+    const interval = window.setInterval(loadEarnings, 30_000);
+    return () => {
+      mounted = false;
+      window.clearInterval(interval);
+    };
   }, []);
 
   return (
@@ -55,7 +67,7 @@ export default function VjDashboard() {
         <div>
             <h1 className="text-3xl font-bold tracking-tight">Welcome back, {me?.displayName ?? "VJ"}</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            You earn <span className="text-purple-400 font-medium">UGX {(earnings?.ratePer1000WatchHoursUgx ?? 120000).toLocaleString()}</span> for each completed 1,000 qualified hours pooled across all your paid titles, watched by active subscribers.
+            Rewards accrue at <span className="text-purple-400 font-medium">UGX {Math.floor((earnings?.ratePer1000WatchHoursUgx ?? 120000) / 1000).toLocaleString()} per qualified hour</span> from paid titles watched by active subscribers. Withdrawals unlock at 1,000 pooled qualified hours.
           </p>
         </div>
 
@@ -63,8 +75,26 @@ export default function VjDashboard() {
           <Stat icon={<Film />} label="Movies Uploaded" value={(earnings?.movieCount ?? 0).toString()} />
           <Stat icon={<Eye />} label="Total Views" value={(earnings?.totalViews ?? 0).toLocaleString()} />
           <Stat icon={<Clock />} label="Qualified Watch Hours" value={(earnings?.watchHours ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} />
-          <Stat icon={<Banknote />} label="Gross Earnings" value={`UGX ${(earnings?.grossUgx ?? 0).toLocaleString()}`} tone="text-foreground" />
-          <Stat icon={<Wallet />} label="Available to Withdraw" value={`UGX ${(earnings?.availableUgx ?? 0).toLocaleString()}`} tone="text-purple-400" />
+          <Stat icon={<Banknote />} label="Rewards Earned" value={`UGX ${(earnings?.grossUgx ?? 0).toLocaleString()}`} tone="text-foreground" />
+          <Stat icon={<Wallet />} label="Unpaid Balance" value={`UGX ${(earnings?.availableUgx ?? 0).toLocaleString()}`} tone="text-purple-400" />
+        </div>
+
+        <div className="rounded-xl border border-border/50 bg-card p-4">
+          <div className="flex items-center justify-between gap-3">
+            <p className="font-medium">Withdrawal access</p>
+            <span className={`text-xs font-semibold ${earnings?.withdrawalUnlocked ? "text-primary" : "text-amber-400"}`}>
+              {earnings?.withdrawalUnlocked ? "Unlocked" : "Locked"}
+            </span>
+          </div>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
+            <div
+              className="h-full rounded-full bg-primary transition-[width]"
+              style={{ width: `${Math.min(100, ((earnings?.watchHours ?? 0) / 1000) * 100)}%` }}
+            />
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {(earnings?.watchHours ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} / 1,000 qualified hours
+          </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

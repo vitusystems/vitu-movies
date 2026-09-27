@@ -1191,6 +1191,11 @@ export const GetVjEarningsResponse = zod.object({
   paidUgx: zod.number(),
   pendingUgx: zod.number(),
   availableUgx: zod.number(),
+  withdrawalUnlocked: zod
+    .boolean()
+    .describe(
+      "True once the VJ has reached 1,000 qualified pooled watch hours",
+    ),
   ratePer1000WatchHoursUgx: zod.number(),
 });
 
@@ -1364,6 +1369,11 @@ export const ListSubAdminsResponseItem = zod
         paidUgx: zod.number(),
         pendingUgx: zod.number(),
         availableUgx: zod.number(),
+        withdrawalUnlocked: zod
+          .boolean()
+          .describe(
+            "True once the VJ has reached 1,000 qualified pooled watch hours",
+          ),
         ratePer1000WatchHoursUgx: zod.number(),
       }),
     }),

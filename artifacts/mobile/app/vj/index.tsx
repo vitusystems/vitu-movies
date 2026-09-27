@@ -107,7 +107,7 @@ export default function VjDashboard() {
         <View style={{ marginTop: 20, gap: 10 }}>
           <View style={[styles.bigCard, { backgroundColor: colors.primary }]}>
             <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_500Medium", fontSize: 12, opacity: 0.85 }}>
-              Available to withdraw
+              Unpaid balance
             </Text>
             <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_700Bold", fontSize: 32, marginTop: 4 }}>
               {fmtUgx(earnings?.availableUgx ?? 0)}
@@ -128,7 +128,18 @@ export default function VjDashboard() {
           </View>
           <View style={{ flexDirection: "row", gap: 10 }}>
             <Stat label="Gross earnings" value={fmtUgx(earnings?.grossUgx ?? 0)} colors={colors} />
-            <Stat label="Rate / 1,000 hours" value={fmtUgx(earnings?.ratePer1000WatchHoursUgx ?? 120000)} colors={colors} />
+            <Stat label="Reward / hour" value={fmtUgx(Math.floor((earnings?.ratePer1000WatchHoursUgx ?? 120000) / 1000))} colors={colors} />
+          </View>
+          <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={{ color: colors.foreground, fontFamily: "Inter_600SemiBold", fontSize: 13 }}>
+              Withdrawals {earnings?.withdrawalUnlocked ? "unlocked" : "locked"}
+            </Text>
+            <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 11, marginTop: 4 }}>
+              {(earnings?.watchHours ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} / 1,000 qualified hours
+            </Text>
+            <View style={{ height: 5, backgroundColor: colors.border, borderRadius: 8, marginTop: 8, overflow: "hidden" }}>
+              <View style={{ height: "100%", width: `${Math.min(100, ((earnings?.watchHours ?? 0) / 1000) * 100)}%`, backgroundColor: colors.primary }} />
+            </View>
           </View>
         </View>
 
@@ -143,7 +154,7 @@ export default function VjDashboard() {
         </View>
 
         <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 11, textAlign: "center", marginTop: 32, lineHeight: 16 }}>
-          VJ earnings are UGX 120,000 for each completed 1,000 qualified hours pooled across paid titles watched by active subscribers. Minimum withdrawal: UGX 5,000.
+          Rewards accrue at UGX 120 per qualified hour from paid titles watched by active subscribers. Withdrawals unlock at 1,000 qualified hours. Minimum request: UGX 5,000.
         </Text>
       </ScrollView>
     </VjScaffold>

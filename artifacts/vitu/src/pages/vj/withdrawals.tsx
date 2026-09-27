@@ -24,6 +24,8 @@ interface Earnings {
   paidUgx: number;
   grossUgx: number;
   totalViews: number;
+  watchHours: number;
+  withdrawalUnlocked: boolean;
 }
 interface Me { mobileMoneyNumber: string | null; }
 
@@ -74,13 +76,18 @@ export default function VjWithdrawals() {
       <div className="space-y-6 max-w-4xl">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Withdrawals</h1>
-          <p className="text-sm text-muted-foreground mt-1">Request payouts from your earned balance via mobile money.</p>
+          <p className="text-sm text-muted-foreground mt-1">Rewards accrue at UGX 120 per qualified hour from paid titles watched by active subscribers. Withdrawals unlock at 1,000 pooled qualified hours.</p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="border border-purple-500/30 bg-purple-500/5 rounded-xl p-4">
-            <div className="flex items-center gap-2 text-xs text-purple-300"><Wallet size={14} /> Available</div>
+            <div className="flex items-center gap-2 text-xs text-purple-300"><Wallet size={14} /> Unpaid balance</div>
             <div className="text-2xl font-bold text-purple-300 tabular-nums mt-1">UGX {(earnings?.availableUgx ?? 0).toLocaleString()}</div>
+            <p className="mt-2 text-xs text-purple-200/80">
+              {earnings?.withdrawalUnlocked
+                ? "Withdrawals unlocked"
+                : `${(earnings?.watchHours ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} / 1,000 qualified hours · locked`}
+            </p>
           </div>
           <div className="border border-border/50 rounded-xl bg-card p-4">
             <div className="text-xs text-muted-foreground">Pending</div>
@@ -106,7 +113,7 @@ export default function VjWithdrawals() {
             </div>
           </div>
           <div className="flex justify-end">
-            <Button type="submit" className="bg-purple-600 hover:bg-purple-600/90" disabled={busy || !earnings || earnings.availableUgx <= 0}>
+            <Button type="submit" className="bg-purple-600 hover:bg-purple-600/90" disabled={busy || !earnings || !earnings.withdrawalUnlocked || earnings.availableUgx < 5000}>
               {busy ? "Submitting..." : "Request Withdrawal"}
             </Button>
           </div>

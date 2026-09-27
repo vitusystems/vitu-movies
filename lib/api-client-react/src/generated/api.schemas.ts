@@ -149,6 +149,8 @@ export interface VjEarnings {
   paidUgx: number;
   pendingUgx: number;
   availableUgx: number;
+  /** True once the VJ has reached 1,000 qualified pooled watch hours */
+  withdrawalUnlocked: boolean;
   ratePer1000WatchHoursUgx: number;
 }
 

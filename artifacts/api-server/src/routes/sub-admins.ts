@@ -5,7 +5,7 @@ import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { requireAdmin } from "../lib/admin-auth";
 import { issueSubAdminToken, revokeSubAdminToken, requireSubAdmin, type SubAdminAuthedRequest } from "../lib/sub-admin-auth";
 import { GetVjAnalyticsResponse, VjCreateMovieBody } from "@workspace/api-zod";
-import { getVjWatchStats, VJ_PAYOUT_RATE_UGX } from "../lib/vj-earnings";
+import { getVjWatchStats, isVjWithdrawalUnlocked, VJ_PAYOUT_RATE_UGX } from "../lib/vj-earnings";
 
 const router = Router();
 
@@ -150,6 +150,7 @@ async function computeEarnings(subAdminId: number) {
     paidUgx,
     pendingUgx,
     availableUgx,
+    withdrawalUnlocked: isVjWithdrawalUnlocked(watchStats.watchSeconds),
     ratePer1000WatchHoursUgx: VJ_PAYOUT_RATE_UGX,
   };
 }

@@ -29,6 +29,7 @@ interface SubAdmin {
     paidUgx: number;
     pendingUgx: number;
     availableUgx: number;
+    withdrawalUnlocked: boolean;
   };
 }
 
@@ -40,19 +41,23 @@ export default function AdminSubAdmins() {
   const { toast } = useToast();
   const vjRows = useMemo(() => rows.filter((row) => row.role === "vj"), [rows]);
 
-  const load = async () => {
-    setLoading(true);
+  const load = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const data = await adminJson<SubAdmin[]>("/api/sub-admins");
       setRows(data);
     } catch (err: any) {
-      toast({ title: "Failed to load", description: err.message, variant: "destructive" });
+      if (!silent) toast({ title: "Failed to load", description: err.message, variant: "destructive" });
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    void load();
+    const interval = window.setInterval(() => { void load(true); }, 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   const remove = async (id: number) => {
     if (!confirm("Delete this account? Their uploaded movies stay but earnings tracking is lost.")) return;
@@ -71,7 +76,7 @@ export default function AdminSubAdmins() {
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
             <h1 className="text-3xl font-bold tracking-tight">Sub-Admins &amp; VJs</h1>
-            <p className="text-sm text-muted-foreground mt-1">Manage VJ accounts. Payouts are UGX 120,000 per completed 1,000 qualified hours pooled across a VJ&apos;s paid titles and watched by active subscribers.</p>
+            <p className="text-sm text-muted-foreground mt-1">VJ rewards accrue at UGX 120 per qualified hour from paid titles watched by active subscribers. Withdrawals unlock at 1,000 pooled qualified hours.</p>
           </div>
           <Dialog open={createOpen} onOpenChange={setCreateOpen}>
             <DialogTrigger asChild>
@@ -107,16 +112,17 @@ export default function AdminSubAdmins() {
                 <TableHead className="text-right">Movies</TableHead>
                 <TableHead className="text-right">Views</TableHead>
                 <TableHead className="text-right">Qualified hours</TableHead>
-                <TableHead className="text-right">Earnings (UGX)</TableHead>
-                <TableHead className="text-right">Available</TableHead>
+                <TableHead className="text-right">Rewards earned (UGX)</TableHead>
+                <TableHead className="text-right">Unpaid balance (UGX)</TableHead>
+                <TableHead>Withdrawal access</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
-                <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
               ) : rows.length === 0 ? (
-                <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">No accounts yet</TableCell></TableRow>
+                <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">No accounts yet</TableCell></TableRow>
               ) : rows.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell>
@@ -140,6 +146,11 @@ export default function AdminSubAdmins() {
                   <TableCell className="text-right tabular-nums">{r.earnings.watchHours.toLocaleString(undefined, { maximumFractionDigits: 2 })}</TableCell>
                   <TableCell className="text-right tabular-nums">{r.earnings.grossUgx.toLocaleString()}</TableCell>
                   <TableCell className="text-right tabular-nums text-primary font-medium">{r.earnings.availableUgx.toLocaleString()}</TableCell>
+                  <TableCell>
+                    <Badge variant="outline" className={r.earnings.withdrawalUnlocked ? "text-primary border-primary/40" : "text-amber-400 border-amber-400/30"}>
+                      {r.earnings.withdrawalUnlocked ? "Unlocked" : "Locked"}
+                    </Badge>
+                  </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-2">
                       <Button variant="ghost" size="icon" onClick={() => setEditing(r)}><Edit size={16} /></Button>

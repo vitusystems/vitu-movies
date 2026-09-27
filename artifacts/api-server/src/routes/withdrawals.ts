@@ -3,7 +3,7 @@ import { db, withdrawalsTable, subAdminsTable } from "@workspace/db";
 import { and, eq, gte, sql, desc } from "drizzle-orm";
 import { requireAdmin } from "../lib/admin-auth";
 import { requireSubAdmin, type SubAdminAuthedRequest } from "../lib/sub-admin-auth";
-import { getVjWatchStats } from "../lib/vj-earnings";
+import { getVjWatchStats, isVjWithdrawalUnlocked } from "../lib/vj-earnings";
 
 const router = Router();
 
@@ -45,39 +45,56 @@ router.post("/", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
 
   // Verify available balance
   const watchStats = await getVjWatchStats(subAdminId);
-  const [subAdmin] = await db
-    .select({ earningsCutoverAt: subAdminsTable.earningsCutoverAt })
-    .from(subAdminsTable)
-    .where(eq(subAdminsTable.id, subAdminId))
-    .limit(1);
-  const [withdrawAgg] = await db
-    .select({
-      paid: sql<number>`coalesce(sum(case when ${withdrawalsTable.status} = 'paid' then ${withdrawalsTable.amountUgx} else 0 end), 0)`,
-      pending: sql<number>`coalesce(sum(case when ${withdrawalsTable.status} in ('pending','approved') then ${withdrawalsTable.amountUgx} else 0 end), 0)`,
-    })
-    .from(withdrawalsTable)
-    .where(and(
-      eq(withdrawalsTable.subAdminId, subAdminId),
-      gte(withdrawalsTable.requestedAt, subAdmin?.earningsCutoverAt ?? new Date()),
-    ));
-
-  const gross = watchStats.earningsUgx;
-  const available = gross - Number(withdrawAgg?.paid ?? 0) - Number(withdrawAgg?.pending ?? 0);
-  if (amountUgx > available) {
-    return res.status(400).json({ error: `Insufficient balance. Available: UGX ${available.toLocaleString()}` });
+  if (!isVjWithdrawalUnlocked(watchStats.watchSeconds)) {
+    return res.status(403).json({ error: "Withdrawals unlock after 1,000 qualified watch hours." });
   }
 
-  const [row] = await db.insert(withdrawalsTable).values({
-    subAdminId,
-    amountUgx,
-    mobileMoneyNumber,
-    status: "pending",
-  }).returning();
+  const result = await db.transaction(async (tx) => {
+    // Serialize withdrawal requests for this VJ so concurrent submissions cannot
+    // reserve the same accrued balance more than once.
+    const [subAdmin] = await tx
+      .select({ earningsCutoverAt: subAdminsTable.earningsCutoverAt })
+      .from(subAdminsTable)
+      .where(eq(subAdminsTable.id, subAdminId))
+      .for("update")
+      .limit(1);
+    if (!subAdmin) return { ok: false as const, error: "VJ account not found.", status: 404 as const };
 
-  // Persist preferred number on profile for next time
-  await db.update(subAdminsTable).set({ mobileMoneyNumber }).where(eq(subAdminsTable.id, subAdminId));
+    const [withdrawAgg] = await tx
+      .select({
+        paid: sql<number>`coalesce(sum(case when ${withdrawalsTable.status} = 'paid' then ${withdrawalsTable.amountUgx} else 0 end), 0)`,
+        pending: sql<number>`coalesce(sum(case when ${withdrawalsTable.status} in ('pending','approved') then ${withdrawalsTable.amountUgx} else 0 end), 0)`,
+      })
+      .from(withdrawalsTable)
+      .where(and(
+        eq(withdrawalsTable.subAdminId, subAdminId),
+        gte(withdrawalsTable.requestedAt, subAdmin.earningsCutoverAt ?? new Date()),
+      ));
 
-  return res.status(201).json(format(row));
+    const gross = watchStats.earningsUgx;
+    const available = Math.max(0, gross - Number(withdrawAgg?.paid ?? 0) - Number(withdrawAgg?.pending ?? 0));
+    if (amountUgx > available) {
+      return {
+        ok: false as const,
+        error: `Insufficient balance. Available: UGX ${available.toLocaleString()}`,
+        status: 400 as const,
+      };
+    }
+
+    const [row] = await tx.insert(withdrawalsTable).values({
+      subAdminId,
+      amountUgx,
+      mobileMoneyNumber,
+      status: "pending",
+    }).returning();
+
+    // Persist preferred number on profile for next time.
+    await tx.update(subAdminsTable).set({ mobileMoneyNumber }).where(eq(subAdminsTable.id, subAdminId));
+    return { ok: true as const, row };
+  });
+
+  if (!result.ok) return res.status(result.status).json({ error: result.error });
+  return res.status(201).json(format(result.row));
 });
 
 // ---- Admin: list all withdrawals ----

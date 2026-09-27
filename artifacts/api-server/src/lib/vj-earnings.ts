@@ -18,7 +18,11 @@ export interface VjWatchStats {
 }
 
 export function payoutFromVjWatchSeconds(watchSeconds: number): number {
-  return Math.floor(Math.max(0, watchSeconds) / VJ_PAYOUT_INTERVAL_SECONDS) * VJ_PAYOUT_RATE_UGX;
+  return Math.floor((Math.max(0, watchSeconds) / VJ_PAYOUT_INTERVAL_SECONDS) * VJ_PAYOUT_RATE_UGX);
+}
+
+export function isVjWithdrawalUnlocked(watchSeconds: number): boolean {
+  return Math.max(0, watchSeconds) >= VJ_PAYOUT_INTERVAL_SECONDS;
 }
 
 export function calculateVjPayout(watchSecondsByVideo: Iterable<number>): {

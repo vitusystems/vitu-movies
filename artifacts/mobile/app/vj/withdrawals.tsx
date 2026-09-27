@@ -44,10 +44,10 @@ export default function VjWithdrawalsScreen() {
     if (!tok) { router.replace("/vj/login"); return; }
     try {
       const [w, e] = await Promise.all([
-        vjJson<{ withdrawals: VjWithdrawal[] }>("/api/withdrawals/me"),
+        vjJson<VjWithdrawal[]>("/api/withdrawals/me"),
         vjJson<VjEarnings>("/api/sub-admins/me/earnings"),
       ]);
-      setItems(w.withdrawals ?? []);
+      setItems(w);
       setEarnings(e);
     } catch { /* ignore */ }
     setLoading(false);
@@ -63,6 +63,10 @@ export default function VjWithdrawalsScreen() {
       back
       rightLabel="Request"
       onRight={() => {
+        if (!earnings?.withdrawalUnlocked) {
+          Alert.alert("Withdrawals locked", `${(earnings?.watchHours ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} of 1,000 qualified hours. Keep earning to unlock withdrawals.`);
+          return;
+        }
         if ((earnings?.availableUgx ?? 0) < MIN_WITHDRAW) {
           Alert.alert("Not enough", `You need at least ${fmtUgx(MIN_WITHDRAW)} available to request a withdrawal.`);
           return;
@@ -80,13 +84,18 @@ export default function VjWithdrawalsScreen() {
             <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 }}>
               <View style={[styles.balanceCard, { backgroundColor: colors.primary }]}>
                 <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_500Medium", fontSize: 12, opacity: 0.85 }}>
-                  Available
+                  Unpaid balance
                 </Text>
                 <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_700Bold", fontSize: 28, marginTop: 4 }}>
                   {fmtUgx(earnings?.availableUgx ?? 0)}
                 </Text>
                 <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_400Regular", fontSize: 11, marginTop: 6, opacity: 0.85 }}>
                   Pending: {fmtUgx(earnings?.pendingUgx ?? 0)} · Paid: {fmtUgx(earnings?.paidUgx ?? 0)}
+                </Text>
+                <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_500Medium", fontSize: 11, marginTop: 8, opacity: 0.9 }}>
+                  {earnings?.withdrawalUnlocked
+                    ? "Withdrawals unlocked"
+                    : `${(earnings?.watchHours ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} / 1,000 qualified hours · locked`}
                 </Text>
               </View>
               <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_500Medium", fontSize: 11, letterSpacing: 1, marginTop: 20 }}>
@@ -112,10 +121,10 @@ export default function VjWithdrawalsScreen() {
                   {fmtUgx(item.amountUgx)}
                 </Text>
                 <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 11, marginTop: 4 }}>
-                  {item.payoutMethod} · {item.payoutDetails}
+                  Mobile Money · {item.mobileMoneyNumber}
                 </Text>
                 <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 11, marginTop: 2 }}>
-                  {new Date(item.createdAt).toLocaleString()}
+                  {new Date(item.requestedAt).toLocaleString()}
                 </Text>
                 {item.notes ? (
                   <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 11, marginTop: 4, fontStyle: "italic" }}>
@@ -151,8 +160,7 @@ function RequestModal({ visible, onClose, onSubmitted, max }: {
 }) {
   const colors = useColors();
   const [amount, setAmount] = useState("");
-  const [method, setMethod] = useState("MTN Mobile Money");
-  const [details, setDetails] = useState("");
+  const [mobileMoneyNumber, setMobileMoneyNumber] = useState("");
   const [busy, setBusy] = useState(false);
 
   const submit = async () => {
@@ -165,8 +173,8 @@ function RequestModal({ visible, onClose, onSubmitted, max }: {
       Alert.alert("Too much", `You only have ${fmtUgx(max)} available.`);
       return;
     }
-    if (!details.trim()) {
-      Alert.alert("Missing details", "Please enter your payout phone or account.");
+    if (!mobileMoneyNumber.trim()) {
+      Alert.alert("Missing number", "Please enter your mobile money number.");
       return;
     }
     setBusy(true);
@@ -175,11 +183,10 @@ function RequestModal({ visible, onClose, onSubmitted, max }: {
         method: "POST",
         body: JSON.stringify({
           amountUgx: amt,
-          payoutMethod: method.trim(),
-          payoutDetails: details.trim(),
+          mobileMoneyNumber: mobileMoneyNumber.trim(),
         }),
       });
-      setAmount(""); setDetails("");
+      setAmount(""); setMobileMoneyNumber("");
       onSubmitted();
       Alert.alert("Requested", "Your withdrawal request has been submitted.");
     } catch (err) {
@@ -219,38 +226,12 @@ function RequestModal({ visible, onClose, onSubmitted, max }: {
             </Text>
           </View>
           <View>
-            <Text style={[styles.modalLabel, { color: colors.mutedForeground }]}>Payout method</Text>
-            <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-              {["MTN Mobile Money", "Airtel Money", "Bank"].map((m) => (
-                <Pressable
-                  key={m}
-                  onPress={() => setMethod(m)}
-                  style={[
-                    styles.methodChip,
-                    {
-                      backgroundColor: method === m ? colors.primary : colors.card,
-                      borderColor: method === m ? colors.primary : colors.border,
-                    },
-                  ]}
-                >
-                  <Text style={{
-                    color: method === m ? colors.primaryForeground : colors.foreground,
-                    fontFamily: "Inter_500Medium", fontSize: 12,
-                  }}>
-                    {m}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-          <View>
-            <Text style={[styles.modalLabel, { color: colors.mutedForeground }]}>
-              {method === "Bank" ? "Account number & bank" : "Phone number"}
-            </Text>
+            <Text style={[styles.modalLabel, { color: colors.mutedForeground }]}>Mobile Money Number</Text>
             <TextInput
-              value={details}
-              onChangeText={setDetails}
-              placeholder={method === "Bank" ? "e.g. 1234567890 — Stanbic" : "e.g. 0700123456"}
+              value={mobileMoneyNumber}
+              onChangeText={setMobileMoneyNumber}
+              placeholder="e.g. 0700123456"
+              keyboardType="phone-pad"
               placeholderTextColor={colors.mutedForeground}
               style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
             />
@@ -275,8 +256,5 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderRadius: 10,
     paddingHorizontal: 14, paddingVertical: 12,
     fontFamily: "Inter_500Medium", fontSize: 15,
-  },
-  methodChip: {
-    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1,
   },
 });
