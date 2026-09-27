@@ -4,13 +4,24 @@ import {
   useGrantUserSubscription,
   useListSubscriptionPlans,
   useSetUserModeration,
+  useDeleteUser,
   getListUsersQueryKey,
+  getGetAdminStatsQueryKey,
 } from "@workspace/api-client-react";
 import { AdminLayout } from "@/components/admin-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -30,6 +41,7 @@ import {
   Phone,
   Search,
   ShieldAlert,
+  Trash2,
   User,
   X,
 } from "lucide-react";
@@ -108,6 +120,7 @@ export default function AdminUsers() {
   const { data: plans } = useListSubscriptionPlans();
   const grantMutation = useGrantUserSubscription();
   const moderationMutation = useSetUserModeration();
+  const deleteUserMutation = useDeleteUser();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -123,6 +136,7 @@ export default function AdminUsers() {
   const [selectedPlanDuration, setSelectedPlanDuration] = useState<string>("");
   const [isGrantOpen, setIsGrantOpen] = useState(false);
   const [viewUser, setViewUser] = useState<UserItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<UserItem | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [moderationAction, setModerationAction] = useState<Exclude<ModerationStatus, "active"> | null>(null);
   const [moderationReason, setModerationReason] = useState("");
@@ -176,9 +190,32 @@ export default function AdminUsers() {
           ? `${viewUser.name} can use Vitu again.`
           : `${viewUser.name} will see the reason on their account.`,
       });
-      await queryClient.invalidateQueries({ queryKey: getListUsersQueryKey() });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: getListUsersQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetAdminStatsQueryKey() }),
+      ]);
     } catch (error: any) {
       const message = error?.data?.error || error?.message || "Failed to update account status";
+      toast({ title: message, variant: "destructive" });
+    }
+  };
+
+  const handleDeleteUser = async () => {
+    if (!deleteTarget) return;
+    const userToDelete = deleteTarget;
+    try {
+      await deleteUserMutation.mutateAsync({ id: userToDelete.id });
+      setDeleteTarget(null);
+      setViewUser(null);
+      setModerationAction(null);
+      setModerationReason("");
+      toast({
+        title: "User deleted",
+        description: `${userToDelete.name} was removed from Vitu.`,
+      });
+      await queryClient.invalidateQueries({ queryKey: getListUsersQueryKey() });
+    } catch (error: any) {
+      const message = error?.data?.error || error?.message || "Failed to delete user";
       toast({ title: message, variant: "destructive" });
     }
   };
@@ -557,6 +594,19 @@ export default function AdminUsers() {
                         )}
                       </div>
                     )}
+
+                    <div className="border-t border-border/40 pt-3">
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        className="gap-1.5"
+                        onClick={() => setDeleteTarget(viewUser)}
+                        disabled={deleteUserMutation.isPending}
+                      >
+                        <Trash2 size={14} /> Delete User
+                      </Button>
+                    </div>
                   </div>
 
                   <Separator className="border-border/40" />
@@ -588,6 +638,44 @@ export default function AdminUsers() {
             )}
           </DialogContent>
         </Dialog>
+
+        <AlertDialog
+          open={!!deleteTarget}
+          onOpenChange={(open) => {
+            if (!open && !deleteUserMutation.isPending) setDeleteTarget(null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                Permanently delete {deleteTarget?.name ?? "this user"}?
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {deleteTarget?.canEnforceModeration ? (
+                  <>
+                    This deletes the Vitu profile and Clerk sign-in and revokes the account’s sessions. Likes and push/2FA credentials are removed. Comments are replaced with a deleted-user placeholder; payment, watch, download, and sign-in history are anonymized and retained for reporting.
+                  </>
+                ) : (
+                  <>
+                    This record is not linked to a Vitu sign-in account. Only this profile will be deleted; a separate VJ or Sub-Admin account, if any, is not affected.
+                  </>
+                )}
+                {" "}This action cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={deleteUserMutation.isPending}>Cancel</AlertDialogCancel>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={() => void handleDeleteUser()}
+                disabled={deleteUserMutation.isPending}
+              >
+                {deleteUserMutation.isPending ? "Deleting..." : "Delete User"}
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         {/* Grant Subscription Dialog */}
         <Dialog open={isGrantOpen} onOpenChange={setIsGrantOpen}>

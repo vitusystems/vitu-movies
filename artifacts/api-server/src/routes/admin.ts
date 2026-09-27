@@ -1,16 +1,30 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { moviesTable, usersTable, downloadsTable } from "@workspace/db";
-import { eq, sql, gte } from "drizzle-orm";
+import {
+  commentsTable,
+  downloadsTable,
+  likesTable,
+  movieWatchSessionsTable,
+  moviesTable,
+  paymentRequestsTable,
+  pushSubscriptionsTable,
+  signinEventsTable,
+  twoFactorCodesTable,
+  usersTable,
+} from "@workspace/db";
+import { eq, gte, or, sql } from "drizzle-orm";
+import { clerkClient } from "@clerk/express";
 import {
   AdminLoginBody,
+  DeleteUserParams,
+  DeleteUserResponse,
   SetUserModerationBody,
   SetUserModerationParams,
   SetUserModerationResponse,
 } from "@workspace/api-zod";
 import { getAnalytics, type Range } from "../lib/analytics";
 import { issueAdminToken, revokeAdminToken, requireAdmin } from "../lib/admin-auth";
-import { timingSafeEqual } from "crypto";
+import { randomUUID, timingSafeEqual } from "crypto";
 
 const ONLINE_WINDOW_MINUTES = 2;
 
@@ -119,6 +133,130 @@ router.get("/analytics", async (req, res) => {
 router.get("/users", async (_req, res) => {
   const users = await db.select().from(usersTable).orderBy(usersTable.createdAt);
   return res.json(users.map(formatAdminUser));
+});
+
+function clerkErrorStatus(error: unknown): number | undefined {
+  if (typeof error !== "object" || error === null) return undefined;
+  if ("status" in error && typeof error.status === "number") return error.status;
+  if ("statusCode" in error && typeof error.statusCode === "number") return error.statusCode;
+  return undefined;
+}
+
+router.delete("/users/:id", async (req, res): Promise<void> => {
+  const params = DeleteUserParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Invalid user id" });
+    return;
+  }
+
+  const userId = params.data.id;
+  const [target] = await db
+    .select({
+      id: usersTable.id,
+      clerkUserId: usersTable.clerkUserId,
+      referralCode: usersTable.referralCode,
+    })
+    .from(usersTable)
+    .where(eq(usersTable.id, userId))
+    .limit(1);
+  if (!target) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+
+  if (target.clerkUserId) {
+    try {
+      await clerkClient.users.deleteUser(target.clerkUserId);
+    } catch (error) {
+      // A previous attempt may have removed the Clerk identity before local
+      // cleanup failed. Treat that state as safe to finish idempotently.
+      if (clerkErrorStatus(error) !== 404) {
+        req.log.error({ err: error, userId }, "Could not delete linked Clerk account");
+        res.status(502).json({
+          error: "Could not remove the user's sign-in account. Their Vitu profile was left unchanged.",
+        });
+        return;
+      }
+    }
+  }
+
+  const anonymousClerkId = target.clerkUserId ? `deleted_${randomUUID()}` : null;
+  try {
+    await db.transaction(async (tx) => {
+      if (target.referralCode) {
+        await tx
+          .update(usersTable)
+          .set({ referredBy: null })
+          .where(eq(usersTable.referredBy, target.referralCode));
+      }
+
+      if (target.clerkUserId && anonymousClerkId) {
+        await tx.delete(pushSubscriptionsTable).where(eq(pushSubscriptionsTable.clerkUserId, target.clerkUserId));
+        await tx.delete(twoFactorCodesTable).where(eq(twoFactorCodesTable.clerkUserId, target.clerkUserId));
+        await tx.delete(likesTable).where(eq(likesTable.clerkUserId, target.clerkUserId));
+        await tx
+          .update(commentsTable)
+          .set({
+            clerkUserId: anonymousClerkId,
+            userName: "Deleted user",
+            userAvatar: null,
+            body: "This comment was removed.",
+          })
+          .where(eq(commentsTable.clerkUserId, target.clerkUserId));
+        await tx
+          .update(paymentRequestsTable)
+          .set({
+            clerkUserId: anonymousClerkId,
+            userEmail: "",
+            userName: "Deleted user",
+            updatedAt: new Date(),
+          })
+          .where(eq(paymentRequestsTable.clerkUserId, target.clerkUserId));
+        await tx
+          .update(movieWatchSessionsTable)
+          .set({ viewerClerkId: anonymousClerkId })
+          .where(eq(movieWatchSessionsTable.viewerClerkId, target.clerkUserId));
+      }
+
+      const signinIdentityFilter = target.clerkUserId
+        ? or(
+            eq(signinEventsTable.userId, userId),
+            eq(signinEventsTable.clerkUserId, target.clerkUserId),
+          )
+        : eq(signinEventsTable.userId, userId);
+      await tx
+        .update(signinEventsTable)
+        .set({ userId: null, clerkUserId: null })
+        .where(signinIdentityFilter);
+
+      const downloadIdentityFilter = target.clerkUserId
+        ? or(
+            eq(downloadsTable.userId, userId),
+            eq(downloadsTable.clerkUserId, target.clerkUserId),
+          )
+        : eq(downloadsTable.userId, userId);
+      await tx
+        .update(downloadsTable)
+        .set({ userId: null, clerkUserId: null })
+        .where(downloadIdentityFilter);
+
+      // Device sessions are removed by the users table's ON DELETE CASCADE.
+      await tx.delete(usersTable).where(eq(usersTable.id, userId));
+    });
+  } catch (error) {
+    req.log.error({ err: error, userId }, "Could not finish deleting Vitu user data");
+    res.status(500).json({
+      error: target.clerkUserId
+        ? "The sign-in was deleted, but profile cleanup failed. Retry deleting this user to finish."
+        : "Could not delete this user profile. Please try again.",
+    });
+    return;
+  }
+
+  res.json(DeleteUserResponse.parse({
+    success: true,
+    message: "User deleted",
+  }));
 });
 
 router.put("/users/:id/moderation", async (req, res) => {

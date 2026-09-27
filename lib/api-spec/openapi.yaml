@@ -715,6 +715,33 @@ paths:
                 items:
                   $ref: "#/components/schemas/User"
 
+  /admin/users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    delete:
+      operationId: deleteUser
+      tags: [admin]
+      summary: Delete a user account and anonymize retained history
+      responses:
+        "200":
+          description: User deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "400":
+          description: Invalid user ID
+        "404":
+          description: User not found
+        "502":
+          description: The linked sign-in account could not be deleted
+        "500":
+          description: Local profile cleanup failed after sign-in deletion
+
   /admin/users/{id}/moderation:
     parameters:
       - name: id
