@@ -48,6 +48,8 @@ externalPort = 3000
 VITE_CLERK_PUBLISHABLE_KEY = "pk_test_ZGl2ZXJzZS1tYXJtb3NldC0yOC5jbGVyay5hY2NvdW50cy5kZXYk"
 VAPID_PUBLIC_KEY = "BL1jElD0Q6Cr8-veS5kSRU-6FlVCRMPYYqkR1JubRe1DcD4PXG5fq5W36KbBtsFvH8zXoZqmPgijmFNclaikcmY"
 VAPID_PRIVATE_KEY = "ffqlZ6t3qJErbnYaU1HNhuRKF1-A_sxAenCRaFGRVPQ"
+WASABI_BUCKET = "movi"
+WASABI_REGION = "Singapore ap-southeast-1"
 
 [objectStorage]
 defaultBucketID = "replit-objstore-bb624356-29f0-4ddb-aeac-54a9ee29ac47"
