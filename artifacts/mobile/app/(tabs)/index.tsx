@@ -199,7 +199,7 @@ function FeaturedHero({ movies }: { movies: Movie[] }) {
         }}
         renderItem={({ item }) => (
           <Pressable
-            onPress={() => router.push(`/movie/${item.id}`)}
+            onPress={() => router.push(`/movie/${item.id}?autoplay=1`)}
             style={{ width: SCREEN_W, height: heroH }}
           >
             <Image

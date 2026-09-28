@@ -30,7 +30,7 @@ export function MovieCard({ movie, width = 130 }: Props) {
     if (process.env.EXPO_OS !== "web") {
       Haptics.selectionAsync().catch(() => undefined);
     }
-    router.push(`/movie/${movie.id}`);
+    router.push(`/movie/${movie.id}?autoplay=1`);
   };
 
   return (

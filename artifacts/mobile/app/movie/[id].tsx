@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -37,7 +38,7 @@ export default function MovieDetailsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const params = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id: string; autoplay?: string }>();
   const id = Number(params.id);
   const { user } = useUser();
   const dls = useDownloads();
@@ -60,6 +61,8 @@ export default function MovieDetailsScreen() {
   const [playing, setPlaying] = useState(false);
   const [episode, setEpisode] = useState<{ season: number; episode: number; url: string } | null>(null);
   const viewRecorded = useRef(false);
+  const autoPlayHandled = useRef<string | null>(null);
+  const scrollRef = useRef<ScrollView | null>(null);
 
   const playableUri =
     dlStatus.state === "done" ? dlStatus.localUri : movie.data?.videoUrl;
@@ -85,6 +88,18 @@ export default function MovieDetailsScreen() {
     }
     setPlaying(true);
   };
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [id, playing]);
+
+  useEffect(() => {
+    if (params.autoplay !== "1" || !movie.data || movie.data.id !== id || sub.isLoading) return;
+    const requestKey = `${id}:autoplay`;
+    if (autoPlayHandled.current === requestKey) return;
+    autoPlayHandled.current = requestKey;
+    onPlay();
+  }, [params.autoplay, movie.data, sub.isLoading, sub.data?.isSubscribed, dlStatus.state, id]);
 
   const onDownload = async () => {
     if (!movie.data) return;
@@ -165,7 +180,11 @@ export default function MovieDetailsScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 32 }} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.hero}>
           {playing && (episode?.url || playableUri) ? (
             <PlayerView
@@ -337,19 +356,90 @@ function PlayerView({
   streamed: boolean;
   onClose: () => void;
 }) {
+  const colors = useColors();
+  const [isBuffering, setIsBuffering] = useState(true);
+  const [bufferedSeconds, setBufferedSeconds] = useState(0);
+  const [bufferTargetSeconds, setBufferTargetSeconds] = useState(30);
+  const bufferReadyRef = useRef(false);
+
   const player = useVideoPlayer(url, (p) => {
     p.bufferOptions = {
-      minBufferForPlayback: 10,
-      preferredForwardBufferDuration: 20,
+      minBufferForPlayback: 30,
+      preferredForwardBufferDuration: 30,
       waitsToMinimizeStalling: true,
     };
-    p.play();
+    p.timeUpdateEventInterval = 0.25;
   });
   const startSession = useStartMovieWatchSession();
   const updateSession = useUpdateMovieWatchSession();
   const sessionId = useRef<string | null>(null);
   const heartbeat = useRef<ReturnType<typeof setInterval> | null>(null);
   const playingRef = useRef(false);
+
+  useEffect(() => {
+    bufferReadyRef.current = false;
+    setIsBuffering(true);
+    setBufferedSeconds(0);
+    setBufferTargetSeconds(30);
+
+    let mutedRetry: ReturnType<typeof setTimeout> | undefined;
+    let revealControls: ReturnType<typeof setTimeout> | undefined;
+    const updateBuffer = () => {
+      if (player.status === "error") {
+        setIsBuffering(false);
+        return;
+      }
+      if (bufferReadyRef.current) {
+        if (player.playing) setIsBuffering(false);
+        return;
+      }
+
+      const duration = player.duration;
+      const target = Number.isFinite(duration) && duration > 0
+        ? Math.min(30, duration)
+        : 30;
+      const currentTime = Number.isFinite(player.currentTime) ? player.currentTime : 0;
+      const bufferedPosition = player.bufferedPosition;
+      const ahead = bufferedPosition >= currentTime
+        ? Math.max(0, bufferedPosition - currentTime)
+        : 0;
+
+      setBufferTargetSeconds(target);
+      setBufferedSeconds(Math.min(ahead, target));
+
+      if (player.status !== "readyToPlay" || ahead + 0.1 < target) return;
+      bufferReadyRef.current = true;
+      player.play();
+      if (Platform.OS === "web") {
+        mutedRetry = setTimeout(() => {
+          if (!player.playing) {
+            player.muted = true;
+            player.play();
+          }
+        }, 700);
+      }
+      revealControls = setTimeout(() => {
+        if (!player.playing) setIsBuffering(false);
+      }, 5000);
+    };
+
+    const statusSubscription = player.addListener("statusChange", updateBuffer);
+    const timeSubscription = player.addListener("timeUpdate", updateBuffer);
+    const playingSubscription = player.addListener("playingChange", ({ isPlaying }) => {
+      if (isPlaying) setIsBuffering(false);
+    });
+    const poll = setInterval(updateBuffer, 250);
+    updateBuffer();
+
+    return () => {
+      clearInterval(poll);
+      if (mutedRetry) clearTimeout(mutedRetry);
+      if (revealControls) clearTimeout(revealControls);
+      statusSubscription.remove();
+      timeSubscription.remove();
+      playingSubscription.remove();
+    };
+  }, [player, url]);
 
   const sendPlaying = React.useCallback(async (isPlaying: boolean) => {
     if (!entitled || !streamed) return;
@@ -414,10 +504,25 @@ function PlayerView({
         player={player}
         style={StyleSheet.absoluteFill}
         contentFit="contain"
-        nativeControls
+        nativeControls={!isBuffering}
         allowsFullscreen
         allowsPictureInPicture
       />
+      {isBuffering ? (
+        <View
+          testID="video-buffering"
+          pointerEvents="auto"
+          style={[StyleSheet.absoluteFill, styles.bufferingOverlay]}
+        >
+          <ActivityIndicator color={colors.primary} size="large" />
+          <Text style={{ color: "#fff", fontFamily: "Inter_600SemiBold", fontSize: 14, marginTop: 14 }}>
+            Preparing your movie
+          </Text>
+          <Text style={{ color: "rgba(255,255,255,0.75)", fontFamily: "Inter_400Regular", fontSize: 12, marginTop: 6 }}>
+            {Math.floor(bufferedSeconds)} / {Math.ceil(bufferTargetSeconds)} seconds buffered
+          </Text>
+        </View>
+      ) : null}
       <Pressable onPress={onClose} style={styles.closeBtn} hitSlop={8}>
         <Feather name="x" size={22} color="#fff" />
       </Pressable>
@@ -437,6 +542,12 @@ const styles = StyleSheet.create({
   closeBtn: {
     position: "absolute", top: 16, right: 16, width: 36, height: 36, borderRadius: 18,
     backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center", zIndex: 10,
+  },
+  bufferingOverlay: {
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.78)",
+    zIndex: 8,
   },
   playOverlay: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
   playCircle: { width: 70, height: 70, borderRadius: 35, alignItems: "center", justifyContent: "center" },

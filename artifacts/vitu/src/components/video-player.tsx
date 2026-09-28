@@ -36,6 +36,9 @@ export function VideoPlayer({
   const containerRef = useRef<HTMLDivElement>(null);
   const watchUpdateQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isPreparingPlayback, setIsPreparingPlayback] = useState(true);
+  const [startupBufferSeconds, setStartupBufferSeconds] = useState(0);
+  const [startupBufferTargetSeconds, setStartupBufferTargetSeconds] = useState(30);
   const [progress, setProgress] = useState(0);
   const [buffered, setBuffered] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -46,6 +49,7 @@ export function VideoPlayer({
   const [showControls, setShowControls] = useState(true);
   const [isTouching, setIsTouching] = useState(false);
   const controlsTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const playbackAttemptedRef = useRef(false);
 
   const sendWatchState = useCallback((sessionId: string, playing: boolean) => {
     const request = async () => {
@@ -117,10 +121,82 @@ export function VideoPlayer({
   }, [getToken, isPlaying, isSignedIn, sendWatchState, watchEpisode, watchMovieId, watchSeason]);
 
   useEffect(() => {
-    if (videoRef.current) {
-      videoRef.current.load();
-      videoRef.current.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
+    const video = videoRef.current;
+    playbackAttemptedRef.current = false;
+    setIsPlaying(false);
+    setStartupBufferSeconds(0);
+    setStartupBufferTargetSeconds(30);
+
+    if (!video || !src) {
+      setIsPreparingPlayback(false);
+      return;
     }
+
+    setIsPreparingPlayback(true);
+    video.preload = "auto";
+    video.load();
+
+    let disposed = false;
+    let failed = false;
+    const updateStartupBuffer = () => {
+      if (disposed || failed || playbackAttemptedRef.current) return;
+
+      const currentTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+      const duration = video.duration;
+      const target = Number.isFinite(duration) && duration > 0
+        ? Math.min(30, duration)
+        : 30;
+      let bufferedEnd = currentTime;
+
+      for (let index = 0; index < video.buffered.length; index += 1) {
+        const rangeStart = video.buffered.start(index);
+        const rangeEnd = video.buffered.end(index);
+        if (rangeStart <= currentTime + 0.25 && rangeEnd >= currentTime) {
+          bufferedEnd = rangeEnd;
+          break;
+        }
+      }
+
+      const ahead = Math.max(0, bufferedEnd - currentTime);
+      setStartupBufferSeconds(Math.min(ahead, target));
+      setStartupBufferTargetSeconds(target);
+
+      if (video.readyState < 2 || ahead + 0.1 < target) return;
+
+      playbackAttemptedRef.current = true;
+      void (async () => {
+        try {
+          await video.play();
+        } catch {
+          if (disposed) return;
+          video.muted = true;
+          setIsMuted(true);
+          try {
+            await video.play();
+          } catch {
+            if (!disposed) setIsPlaying(false);
+          }
+        }
+        if (!disposed) setIsPreparingPlayback(false);
+      })();
+    };
+    const handleVideoError = () => {
+      failed = true;
+      setIsPreparingPlayback(false);
+      setIsPlaying(false);
+    };
+    const events = ["progress", "loadedmetadata", "canplay", "timeupdate"];
+    events.forEach((event) => video.addEventListener(event, updateStartupBuffer));
+    video.addEventListener("error", handleVideoError);
+    const poll = window.setInterval(updateStartupBuffer, 250);
+    updateStartupBuffer();
+
+    return () => {
+      disposed = true;
+      window.clearInterval(poll);
+      events.forEach((event) => video.removeEventListener(event, updateStartupBuffer));
+      video.removeEventListener("error", handleVideoError);
+    };
   }, [src]);
 
   const scheduleHideControls = useCallback(() => {
@@ -321,11 +397,54 @@ export function VideoPlayer({
         controlsList="nodownload"
         disablePictureInPicture
         playsInline
-        preload="metadata"
+        preload="auto"
       />
 
+      {src && isPreparingPlayback && (
+        <div
+          className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/75 text-white"
+          role="progressbar"
+          aria-label="Buffering video"
+          aria-valuemin={0}
+          aria-valuemax={startupBufferTargetSeconds}
+          aria-valuenow={Math.floor(startupBufferSeconds)}
+          data-testid="video-buffering"
+        >
+          <div className="relative h-20 w-20">
+            <svg viewBox="0 0 80 80" className="h-full w-full -rotate-90 text-primary">
+              <circle
+                cx="40"
+                cy="40"
+                r="32"
+                fill="none"
+                stroke="rgba(255,255,255,0.25)"
+                strokeWidth="5"
+              />
+              <circle
+                cx="40"
+                cy="40"
+                r="32"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="5"
+                strokeLinecap="round"
+                strokeDasharray={201.06}
+                strokeDashoffset={201.06 * (1 - startupBufferSeconds / Math.max(startupBufferTargetSeconds, 1))}
+              />
+            </svg>
+            <span className="absolute inset-0 flex items-center justify-center text-sm font-semibold">
+              {Math.floor(startupBufferSeconds)}s
+            </span>
+          </div>
+          <span className="text-sm font-medium">Preparing your movie</span>
+          <span className="text-xs text-white/70">
+            {Math.floor(startupBufferSeconds)} / {Math.ceil(startupBufferTargetSeconds)} seconds buffered
+          </span>
+        </div>
+      )}
+
       {/* Center Play/Pause Overlay */}
-      {!isPlaying && (
+      {!isPlaying && !isPreparingPlayback && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/40 pointer-events-none">
           <div className="w-20 h-20 rounded-full bg-primary/90 flex items-center justify-center text-primary-foreground shadow-[0_0_30px_rgba(74,222,128,0.5)]">
             <Play size={40} className="ml-2" />

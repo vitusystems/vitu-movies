@@ -77,6 +77,10 @@ export default function MovieDetail() {
   const [, params] = useRoute("/movie/:id");
   const movieId = params?.id ? parseInt(params.id) : 0;
 
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  }, [movieId]);
+
   const { data: movie, isLoading } = useGetMovie(movieId, {
     query: { enabled: !!movieId, queryKey: getGetMovieQueryKey(movieId) },
   });
