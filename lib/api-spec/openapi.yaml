@@ -1018,6 +1018,43 @@ paths:
               schema:
                 $ref: "#/components/schemas/PresignUploadResponse"
 
+  /uploads/transcode:
+    post:
+      operationId: transcodeUpload
+      tags: [uploads]
+      summary: Start HLS transcoding for an uploaded video
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TranscodeUploadBody"
+      responses:
+        "202":
+          description: Transcoding queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranscodeStatus"
+  /uploads/transcode/{sourceId}:
+    get:
+      operationId: getTranscodeStatus
+      tags: [uploads]
+      summary: Poll HLS transcoding status
+      parameters:
+        - in: path
+          name: sourceId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Current transcode status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranscodeStatus"
+
   /sub-admins/login:
     post:
       operationId: vjLogin
@@ -1545,6 +1582,27 @@ components:
           type: string
       required: [uploadUrl, key, publicUrl]
 
+    TranscodeUploadBody:
+      type: object
+      properties:
+        key:
+          type: string
+      required: [key]
+
+    TranscodeStatus:
+      type: object
+      properties:
+        sourceId:
+          type: string
+        status:
+          type: string
+          enum: [pending, processing, ready, failed]
+        playbackUrl:
+          type: [string, "null"]
+        error:
+          type: [string, "null"]
+      required: [sourceId, status, playbackUrl, error]
+
     SubAdmin:
       type: object
       properties:
@@ -1913,6 +1971,8 @@ components:
           type: string
         url:
           type: string
+        playbackUrl:
+          type: [string, "null"]
       required: [ep, title, url]
 
     Season:
@@ -1939,6 +1999,8 @@ components:
           type: string
         videoUrl:
           type: string
+        playbackUrl:
+          type: [string, "null"]
         genre:
           type: string
         year:

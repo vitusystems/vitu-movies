@@ -147,6 +147,7 @@ export const ListMoviesResponse = zod.object({
       description: zod.string(),
       imageUrl: zod.string(),
       videoUrl: zod.string(),
+      playbackUrl: zod.string().nullish(),
       genre: zod.string(),
       year: zod.number(),
       rating: zod.string(),
@@ -163,6 +164,7 @@ export const ListMoviesResponse = zod.object({
                 ep: zod.number(),
                 title: zod.string(),
                 url: zod.string(),
+                playbackUrl: zod.string().nullish(),
               }),
             ),
           }),
@@ -203,6 +205,7 @@ export const CreateMovieBody = zod.object({
             ep: zod.number(),
             title: zod.string(),
             url: zod.string(),
+            playbackUrl: zod.string().nullish(),
           }),
         ),
       }),
@@ -222,6 +225,7 @@ export const GetFeaturedMoviesResponseItem = zod.object({
   description: zod.string(),
   imageUrl: zod.string(),
   videoUrl: zod.string(),
+  playbackUrl: zod.string().nullish(),
   genre: zod.string(),
   year: zod.number(),
   rating: zod.string(),
@@ -238,6 +242,7 @@ export const GetFeaturedMoviesResponseItem = zod.object({
             ep: zod.number(),
             title: zod.string(),
             url: zod.string(),
+            playbackUrl: zod.string().nullish(),
           }),
         ),
       }),
@@ -336,6 +341,7 @@ export const GetRelatedMoviesResponseItem = zod.object({
   description: zod.string(),
   imageUrl: zod.string(),
   videoUrl: zod.string(),
+  playbackUrl: zod.string().nullish(),
   genre: zod.string(),
   year: zod.number(),
   rating: zod.string(),
@@ -352,6 +358,7 @@ export const GetRelatedMoviesResponseItem = zod.object({
             ep: zod.number(),
             title: zod.string(),
             url: zod.string(),
+            playbackUrl: zod.string().nullish(),
           }),
         ),
       }),
@@ -379,6 +386,7 @@ export const GetMovieResponse = zod.object({
   description: zod.string(),
   imageUrl: zod.string(),
   videoUrl: zod.string(),
+  playbackUrl: zod.string().nullish(),
   genre: zod.string(),
   year: zod.number(),
   rating: zod.string(),
@@ -395,6 +403,7 @@ export const GetMovieResponse = zod.object({
             ep: zod.number(),
             title: zod.string(),
             url: zod.string(),
+            playbackUrl: zod.string().nullish(),
           }),
         ),
       }),
@@ -436,6 +445,7 @@ export const UpdateMovieBody = zod.object({
             ep: zod.number(),
             title: zod.string(),
             url: zod.string(),
+            playbackUrl: zod.string().nullish(),
           }),
         ),
       }),
@@ -452,6 +462,7 @@ export const UpdateMovieResponse = zod.object({
   description: zod.string(),
   imageUrl: zod.string(),
   videoUrl: zod.string(),
+  playbackUrl: zod.string().nullish(),
   genre: zod.string(),
   year: zod.number(),
   rating: zod.string(),
@@ -468,6 +479,7 @@ export const UpdateMovieResponse = zod.object({
             ep: zod.number(),
             title: zod.string(),
             url: zod.string(),
+            playbackUrl: zod.string().nullish(),
           }),
         ),
       }),
@@ -1105,6 +1117,27 @@ export const PresignUploadResponse = zod.object({
 });
 
 /**
+ * @summary Start HLS transcoding for an uploaded video
+ */
+export const TranscodeUploadBody = zod.object({
+  key: zod.string(),
+});
+
+/**
+ * @summary Poll HLS transcoding status
+ */
+export const GetTranscodeStatusParams = zod.object({
+  sourceId: zod.coerce.string(),
+});
+
+export const GetTranscodeStatusResponse = zod.object({
+  sourceId: zod.string(),
+  status: zod.enum(["pending", "processing", "ready", "failed"]),
+  playbackUrl: zod.string().nullable(),
+  error: zod.string().nullable(),
+});
+
+/**
  * @summary VJ / sub-admin login
  */
 export const VjLoginBody = zod
@@ -1349,6 +1382,7 @@ export const VjCreateMovieBody = zod.object({
             ep: zod.number(),
             title: zod.string(),
             url: zod.string(),
+            playbackUrl: zod.string().nullish(),
           }),
         ),
       }),

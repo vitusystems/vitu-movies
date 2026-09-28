@@ -21,7 +21,7 @@ import {
 import { sendPushToAll } from "../lib/push-helpers";
 import { canDownloadWithPlan, canEarnVjWatchHours, isSubscriptionActive } from "../lib/subscription-entitlements";
 import { requireAdmin } from "../lib/admin-auth";
-import { presignDownloadUrl } from "../lib/wasabi";
+import { hlsPublicUrl, keyFromPublicUrl, presignDownloadUrl, sourceIdForKey } from "../lib/wasabi";
 
 const router = Router();
 const MAX_WATCH_HEARTBEAT_SECONDS = 30;
@@ -529,12 +529,19 @@ router.delete("/:id", requireAdmin, async (req, res) => {
 });
 
 function formatMovie(movie: typeof moviesTable.$inferSelect, likeCount = 0) {
+  const playbackUrlFor = (source: string): string | null => {
+    const key = keyFromPublicUrl(source);
+    return key?.startsWith("videos/") ? hlsPublicUrl(sourceIdForKey(key)) : null;
+  };
+  const moviePlaybackUrl = playbackUrlFor(movie.videoUrl);
+  const seasons = seasonsSchema.safeParse(movie.seasons);
   return {
     id: movie.id,
     title: movie.title,
     description: movie.description,
     imageUrl: movie.imageUrl,
     videoUrl: movie.videoUrl,
+    ...(moviePlaybackUrl ? { playbackUrl: moviePlaybackUrl } : {}),
     genre: movie.genre,
     year: movie.year,
     rating: movie.rating,
@@ -542,7 +549,15 @@ function formatMovie(movie: typeof moviesTable.$inferSelect, likeCount = 0) {
     isFeatured: movie.isFeatured,
     isSeries: movie.isSeries,
     duration: movie.duration,
-    seasons: movie.seasons ?? null,
+    seasons: seasons.success
+      ? seasons.data.map((season) => ({
+        ...season,
+        episodes: season.episodes.map((episode) => {
+          const playbackUrl = playbackUrlFor(episode.url);
+          return { ...episode, ...(playbackUrl ? { playbackUrl } : {}) };
+        }),
+      }))
+      : null,
     actors: movie.actors ?? null,
     vj: movie.isClearCopy ? null : movie.vj ?? null,
     isClearCopy: movie.isClearCopy,

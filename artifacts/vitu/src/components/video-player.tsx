@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
+import Hls from "hls.js";
 import { useAuth } from "@clerk/react";
 import { Play, Pause, Volume2, VolumeX, Maximize, Minimize, SkipForward, SkipBack, Download, RotateCcw, RotateCw } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
@@ -7,11 +8,12 @@ import { cn } from "@/lib/utils";
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 const WATCH_HEARTBEAT_MS = 15_000;
 
-interface Episode { ep: number; title: string; url: string; }
+interface Episode { ep: number; title: string; url: string; playbackUrl?: string | null; }
 interface Season { season: number; episodes: Episode[]; }
 
 interface VideoPlayerProps {
   src: string;
+  fallbackSrc?: string;
   poster?: string;
   onEnded?: () => void;
   seasons?: Season[];
@@ -28,7 +30,7 @@ interface VideoPlayerProps {
 }
 
 export function VideoPlayer({
-  src, poster, onEnded, seasons, currentSeason, currentEpisode, onEpisodeChange,
+  src, fallbackSrc, poster, onEnded, seasons, currentSeason, currentEpisode, onEpisodeChange,
   downloadable, downloadTitle, onDownload, downloadPending, watchMovieId, watchSeason, watchEpisode,
 }: VideoPlayerProps) {
   const { getToken, isSignedIn } = useAuth();
@@ -37,8 +39,8 @@ export function VideoPlayer({
   const watchUpdateQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [isPlaying, setIsPlaying] = useState(false);
   const [isPreparingPlayback, setIsPreparingPlayback] = useState(true);
-  const [startupBufferSeconds, setStartupBufferSeconds] = useState(0);
-  const [startupBufferTargetSeconds, setStartupBufferTargetSeconds] = useState(30);
+  const [playbackSrc, setPlaybackSrc] = useState(src);
+  const [startupSecondsRemaining, setStartupSecondsRemaining] = useState(30);
   const [progress, setProgress] = useState(0);
   const [buffered, setBuffered] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -50,6 +52,12 @@ export function VideoPlayer({
   const [isTouching, setIsTouching] = useState(false);
   const controlsTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const playbackAttemptedRef = useRef(false);
+  const fallbackUsedRef = useRef(false);
+
+  useEffect(() => {
+    setPlaybackSrc(src);
+    fallbackUsedRef.current = false;
+  }, [src]);
 
   const sendWatchState = useCallback((sessionId: string, playing: boolean) => {
     const request = async () => {
@@ -122,82 +130,82 @@ export function VideoPlayer({
 
   useEffect(() => {
     const video = videoRef.current;
-    playbackAttemptedRef.current = false;
-    setIsPlaying(false);
-    setStartupBufferSeconds(0);
-    setStartupBufferTargetSeconds(30);
-
+    setStartupSecondsRemaining(30);
     if (!video || !src) {
       setIsPreparingPlayback(false);
       return;
     }
-
     setIsPreparingPlayback(true);
-    video.preload = "auto";
-    video.load();
-
+    playbackAttemptedRef.current = false;
     let disposed = false;
-    let failed = false;
-    const updateStartupBuffer = () => {
-      if (disposed || failed || playbackAttemptedRef.current) return;
-
-      const currentTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-      const duration = video.duration;
-      const target = Number.isFinite(duration) && duration > 0
-        ? Math.min(30, duration)
-        : 30;
-      let bufferedEnd = currentTime;
-
-      for (let index = 0; index < video.buffered.length; index += 1) {
-        const rangeStart = video.buffered.start(index);
-        const rangeEnd = video.buffered.end(index);
-        if (rangeStart <= currentTime + 0.25 && rangeEnd >= currentTime) {
-          bufferedEnd = rangeEnd;
-          break;
-        }
-      }
-
-      const ahead = Math.max(0, bufferedEnd - currentTime);
-      setStartupBufferSeconds(Math.min(ahead, target));
-      setStartupBufferTargetSeconds(target);
-
-      if (video.readyState < 2 || ahead + 0.1 < target) return;
-
-      playbackAttemptedRef.current = true;
-      void (async () => {
-        try {
-          await video.play();
-        } catch {
-          if (disposed) return;
-          video.muted = true;
-          setIsMuted(true);
-          try {
-            await video.play();
-          } catch {
-            if (!disposed) setIsPlaying(false);
+    const timer = window.setInterval(() => {
+      setStartupSecondsRemaining((remaining) => {
+        if (remaining <= 1) {
+          window.clearInterval(timer);
+          if (!playbackAttemptedRef.current) {
+            playbackAttemptedRef.current = true;
+            void video.play().catch(async () => {
+              if (disposed) return;
+              video.muted = true;
+              setIsMuted(true);
+              try { await video.play(); } catch { if (!disposed) setIsPlaying(false); }
+            });
           }
+          if (!disposed) setIsPreparingPlayback(false);
+          return 0;
         }
-        if (!disposed) setIsPreparingPlayback(false);
-      })();
+        return remaining - 1;
+      });
+    }, 1000);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
     };
+  }, [src]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !playbackSrc) return;
+    let disposed = false;
     const handleVideoError = () => {
-      failed = true;
-      setIsPreparingPlayback(false);
-      setIsPlaying(false);
+      useFallback();
     };
-    const events = ["progress", "loadedmetadata", "canplay", "timeupdate"];
-    events.forEach((event) => video.addEventListener(event, updateStartupBuffer));
     video.addEventListener("error", handleVideoError);
-    const poll = window.setInterval(updateStartupBuffer, 250);
-    updateStartupBuffer();
+    const isHls = /\.m3u8(?:$|[?#])/i.test(playbackSrc);
+    const source = playbackSrc.startsWith("/") ? `${window.location.origin}${basePath}${playbackSrc}` : playbackSrc;
+    let hls: Hls | null = null;
+    function useFallback() {
+      if (disposed || fallbackUsedRef.current || !fallbackSrc || playbackSrc === fallbackSrc) return;
+      fallbackUsedRef.current = true;
+      setPlaybackSrc(fallbackSrc);
+    }
+    if (isHls && Hls.isSupported()) {
+      hls = new Hls({
+        maxBufferLength: 10,
+        maxMaxBufferLength: 10,
+        backBufferLength: 10,
+      });
+      hls.loadSource(source);
+      hls.attachMedia(video);
+    } else {
+      video.src = source;
+      video.load();
+    }
+
+    if (hls) {
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (data.fatal) useFallback();
+      });
+    }
 
     return () => {
       disposed = true;
-      window.clearInterval(poll);
-      events.forEach((event) => video.removeEventListener(event, updateStartupBuffer));
       video.removeEventListener("error", handleVideoError);
+      hls?.destroy();
+      video.removeAttribute("src");
+      video.load();
     };
-  }, [src]);
+  }, [fallbackSrc, playbackSrc]);
 
   const scheduleHideControls = useCallback(() => {
     if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
@@ -315,12 +323,12 @@ export function VideoPlayer({
     const epIndex = season.episodes.findIndex((e) => e.ep === currentEpisode);
     if (epIndex !== -1 && epIndex < season.episodes.length - 1) {
       const next = season.episodes[epIndex + 1];
-      onEpisodeChange(currentSeason, next.ep, next.url);
+      onEpisodeChange(currentSeason, next.ep, next.playbackUrl ?? next.url);
     } else {
       const nextSeason = seasons.find((s) => s.season === currentSeason + 1);
       if (nextSeason?.episodes.length) {
         const first = nextSeason.episodes[0];
-        onEpisodeChange(nextSeason.season, first.ep, first.url);
+        onEpisodeChange(nextSeason.season, first.ep, first.playbackUrl ?? first.url);
       } else {
         onEnded?.();
       }
@@ -355,13 +363,13 @@ export function VideoPlayer({
     const epIndex = season.episodes.findIndex((e) => e.ep === currentEpisode);
     if (epIndex > 0) {
       const prev = season.episodes[epIndex - 1];
-      onEpisodeChange(currentSeason, prev.ep, prev.url);
+      onEpisodeChange(currentSeason, prev.ep, prev.playbackUrl ?? prev.url);
       return;
     }
     const prevSeason = seasons.find((s) => s.season === currentSeason - 1);
     if (prevSeason?.episodes.length) {
       const last = prevSeason.episodes[prevSeason.episodes.length - 1];
-      onEpisodeChange(prevSeason.season, last.ep, last.url);
+      onEpisodeChange(prevSeason.season, last.ep, last.playbackUrl ?? last.url);
     }
   };
 
@@ -406,8 +414,8 @@ export function VideoPlayer({
           role="progressbar"
           aria-label="Buffering video"
           aria-valuemin={0}
-          aria-valuemax={startupBufferTargetSeconds}
-          aria-valuenow={Math.floor(startupBufferSeconds)}
+           aria-valuemax={30}
+           aria-valuenow={30 - startupSecondsRemaining}
           data-testid="video-buffering"
         >
           <div className="relative h-20 w-20">
@@ -429,16 +437,16 @@ export function VideoPlayer({
                 strokeWidth="5"
                 strokeLinecap="round"
                 strokeDasharray={201.06}
-                strokeDashoffset={201.06 * (1 - startupBufferSeconds / Math.max(startupBufferTargetSeconds, 1))}
+                 strokeDashoffset={201.06 * (startupSecondsRemaining / 30)}
               />
             </svg>
             <span className="absolute inset-0 flex items-center justify-center text-sm font-semibold">
-              {Math.floor(startupBufferSeconds)}s
+               {startupSecondsRemaining}s
             </span>
           </div>
           <span className="text-sm font-medium">Preparing your movie</span>
           <span className="text-xs text-white/70">
-            {Math.floor(startupBufferSeconds)} / {Math.ceil(startupBufferTargetSeconds)} seconds buffered
+             Starting playback in {startupSecondsRemaining} seconds
           </span>
         </div>
       )}

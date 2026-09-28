@@ -59,13 +59,21 @@ export default function MovieDetailsScreen() {
   const recordDownload = useRecordMovieDownload();
 
   const [playing, setPlaying] = useState(false);
-  const [episode, setEpisode] = useState<{ season: number; episode: number; url: string } | null>(null);
+  const [episode, setEpisode] = useState<{
+    season: number;
+    episode: number;
+    url: string;
+    playbackUrl?: string | null;
+  } | null>(null);
   const viewRecorded = useRef(false);
   const autoPlayHandled = useRef<string | null>(null);
   const scrollRef = useRef<ScrollView | null>(null);
 
   const playableUri =
-    dlStatus.state === "done" ? dlStatus.localUri : movie.data?.videoUrl;
+    dlStatus.state === "done"
+      ? dlStatus.localUri
+      : (movie.data as (typeof movie.data & { playbackUrl?: string | null }) | undefined)?.playbackUrl || movie.data?.videoUrl;
+  const originalUri = dlStatus.state === "done" ? dlStatus.localUri : movie.data?.videoUrl;
 
   const onPlay = () => {
     if (!movie.data) return;
@@ -84,7 +92,12 @@ export default function MovieDetailsScreen() {
     }
     if (movie.data.isSeries && !episode) {
       const first = movie.data.seasons?.[0]?.episodes?.[0];
-      if (first) setEpisode({ season: movie.data.seasons?.[0]?.season ?? 1, episode: first.ep, url: first.url });
+      if (first) setEpisode({
+        season: movie.data.seasons?.[0]?.season ?? 1,
+        episode: first.ep,
+        url: first.url,
+        playbackUrl: (first as { playbackUrl?: string | null }).playbackUrl,
+      });
     }
     setPlaying(true);
   };
@@ -134,7 +147,7 @@ export default function MovieDetailsScreen() {
     try {
       const result = await recordDownload.mutateAsync({
         id,
-        data: { videoUrl: movie.data.videoUrl },
+        data: { videoUrl: episode?.url || movie.data.videoUrl },
       });
       downloadUrl = result.downloadUrl;
     } catch {
@@ -188,7 +201,8 @@ export default function MovieDetailsScreen() {
         <View style={styles.hero}>
           {playing && (episode?.url || playableUri) ? (
             <PlayerView
-              url={episode?.url || playableUri!}
+              url={episode?.playbackUrl || episode?.url || playableUri!}
+              fallbackUrl={episode?.url || originalUri || playableUri!}
               movieId={id}
               episode={episode ? { season: episode.season, episode: episode.episode } : undefined}
               entitled={m.isFree || !!sub.data?.isSubscribed}
@@ -324,7 +338,12 @@ export default function MovieDetailsScreen() {
                         ]);
                         return;
                       }
-                      setEpisode({ season: s.season, episode: e.ep, url: e.url });
+                      setEpisode({
+                        season: s.season,
+                        episode: e.ep,
+                        url: e.url,
+                        playbackUrl: (e as { playbackUrl?: string | null }).playbackUrl,
+                      });
                       setPlaying(true);
                     }} style={[styles.episodeRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
                       <Text style={{ color: colors.primary, fontFamily: "Inter_700Bold", width: 26 }}>{e.ep}</Text>
@@ -341,8 +360,16 @@ export default function MovieDetailsScreen() {
   );
 }
 
+function resolvePlaybackUrl(url: string): string {
+  if (!url.startsWith("/")) return url;
+  const domain = process.env.EXPO_PUBLIC_DOMAIN;
+  if (!domain) return url;
+  return `${domain.startsWith("http") ? domain : `https://${domain}`}${url}`;
+}
+
 function PlayerView({
   url,
+  fallbackUrl,
   movieId,
   episode,
   entitled,
@@ -350,6 +377,7 @@ function PlayerView({
   onClose,
 }: {
   url: string;
+  fallbackUrl: string;
   movieId: number;
   episode?: { season: number; episode: number };
   entitled: boolean;
@@ -357,16 +385,15 @@ function PlayerView({
   onClose: () => void;
 }) {
   const colors = useColors();
-  const [isBuffering, setIsBuffering] = useState(true);
-  const [bufferedSeconds, setBufferedSeconds] = useState(0);
-  const [bufferTargetSeconds, setBufferTargetSeconds] = useState(30);
-  const bufferReadyRef = useRef(false);
+  const [startupRemaining, setStartupRemaining] = useState(30);
+  const [startupDone, setStartupDone] = useState(false);
+  const sourceUrl = Platform.OS === "web" && url.includes(".m3u8") ? fallbackUrl : resolvePlaybackUrl(url);
 
-  const player = useVideoPlayer(url, (p) => {
+  const player = useVideoPlayer(sourceUrl, (p) => {
     p.bufferOptions = {
-      minBufferForPlayback: 30,
-      preferredForwardBufferDuration: 30,
-      waitsToMinimizeStalling: true,
+      minBufferForPlayback: 10,
+      preferredForwardBufferDuration: 10,
+      waitsToMinimizeStalling: false,
     };
     p.timeUpdateEventInterval = 0.25;
   });
@@ -375,71 +402,50 @@ function PlayerView({
   const sessionId = useRef<string | null>(null);
   const heartbeat = useRef<ReturnType<typeof setInterval> | null>(null);
   const playingRef = useRef(false);
+  const fallbackAttempted = useRef(false);
 
   useEffect(() => {
-    bufferReadyRef.current = false;
-    setIsBuffering(true);
-    setBufferedSeconds(0);
-    setBufferTargetSeconds(30);
+    fallbackAttempted.current = false;
+  }, [url, fallbackUrl]);
 
-    let mutedRetry: ReturnType<typeof setTimeout> | undefined;
-    let revealControls: ReturnType<typeof setTimeout> | undefined;
-    const updateBuffer = () => {
-      if (player.status === "error") {
-        setIsBuffering(false);
-        return;
+  useEffect(() => {
+    const subscription = player.addListener("statusChange", ({ status }) => {
+      if (Platform.OS !== "web" && status === "error" && url.includes(".m3u8") && !fallbackAttempted.current) {
+        fallbackAttempted.current = true;
+        player.replace(resolvePlaybackUrl(fallbackUrl));
+        if (startupDone) player.play();
       }
-      if (bufferReadyRef.current) {
-        if (player.playing) setIsBuffering(false);
-        return;
-      }
-
-      const duration = player.duration;
-      const target = Number.isFinite(duration) && duration > 0
-        ? Math.min(30, duration)
-        : 30;
-      const currentTime = Number.isFinite(player.currentTime) ? player.currentTime : 0;
-      const bufferedPosition = player.bufferedPosition;
-      const ahead = bufferedPosition >= currentTime
-        ? Math.max(0, bufferedPosition - currentTime)
-        : 0;
-
-      setBufferTargetSeconds(target);
-      setBufferedSeconds(Math.min(ahead, target));
-
-      if (player.status !== "readyToPlay" || ahead + 0.1 < target) return;
-      bufferReadyRef.current = true;
-      player.play();
-      if (Platform.OS === "web") {
-        mutedRetry = setTimeout(() => {
-          if (!player.playing) {
-            player.muted = true;
-            player.play();
-          }
-        }, 700);
-      }
-      revealControls = setTimeout(() => {
-        if (!player.playing) setIsBuffering(false);
-      }, 5000);
-    };
-
-    const statusSubscription = player.addListener("statusChange", updateBuffer);
-    const timeSubscription = player.addListener("timeUpdate", updateBuffer);
-    const playingSubscription = player.addListener("playingChange", ({ isPlaying }) => {
-      if (isPlaying) setIsBuffering(false);
     });
-    const poll = setInterval(updateBuffer, 250);
-    updateBuffer();
+    return () => subscription.remove();
+  }, [player, url, fallbackUrl, startupDone]);
+
+  useEffect(() => {
+    setStartupDone(false);
+    setStartupRemaining(30);
+    const startedAt = Date.now();
+    const timer = setInterval(() => {
+      const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+      const remaining = Math.max(0, 30 - elapsed);
+      setStartupRemaining(remaining);
+      if (remaining === 0) {
+        clearInterval(timer);
+        setStartupDone(true);
+        player.play();
+        if (Platform.OS === "web") {
+          setTimeout(() => {
+            if (!player.playing) {
+              player.muted = true;
+              player.play();
+            }
+          }, 700);
+        }
+      }
+    }, 250);
 
     return () => {
-      clearInterval(poll);
-      if (mutedRetry) clearTimeout(mutedRetry);
-      if (revealControls) clearTimeout(revealControls);
-      statusSubscription.remove();
-      timeSubscription.remove();
-      playingSubscription.remove();
+      clearInterval(timer);
     };
-  }, [player, url]);
+  }, [player, sourceUrl]);
 
   const sendPlaying = React.useCallback(async (isPlaying: boolean) => {
     if (!entitled || !streamed) return;
@@ -504,11 +510,11 @@ function PlayerView({
         player={player}
         style={StyleSheet.absoluteFill}
         contentFit="contain"
-        nativeControls={!isBuffering}
+         nativeControls={startupDone}
         allowsFullscreen
         allowsPictureInPicture
       />
-      {isBuffering ? (
+      {!startupDone ? (
         <View
           testID="video-buffering"
           pointerEvents="auto"
@@ -519,7 +525,7 @@ function PlayerView({
             Preparing your movie
           </Text>
           <Text style={{ color: "rgba(255,255,255,0.75)", fontFamily: "Inter_400Regular", fontSize: 12, marginTop: 6 }}>
-            {Math.floor(bufferedSeconds)} / {Math.ceil(bufferTargetSeconds)} seconds buffered
+            Starting playback in {startupRemaining}s
           </Text>
         </View>
       ) : null}

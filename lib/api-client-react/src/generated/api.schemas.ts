@@ -66,6 +66,8 @@ export interface Episode {
   ep: number;
   title: string;
   url: string;
+  /** @nullable */
+  playbackUrl?: string | null;
 }
 
 export interface Season {
@@ -126,6 +128,29 @@ export interface PresignUploadResponse {
   uploadUrl: string;
   key: string;
   publicUrl: string;
+}
+
+export interface TranscodeUploadBody {
+  key: string;
+}
+
+export type TranscodeStatusStatus =
+  (typeof TranscodeStatusStatus)[keyof typeof TranscodeStatusStatus];
+
+export const TranscodeStatusStatus = {
+  pending: "pending",
+  processing: "processing",
+  ready: "ready",
+  failed: "failed",
+} as const;
+
+export interface TranscodeStatus {
+  sourceId: string;
+  status: TranscodeStatusStatus;
+  /** @nullable */
+  playbackUrl: string | null;
+  /** @nullable */
+  error: string | null;
 }
 
 export interface SubAdmin {
@@ -357,6 +382,8 @@ export interface Movie {
   description: string;
   imageUrl: string;
   videoUrl: string;
+  /** @nullable */
+  playbackUrl?: string | null;
   genre: string;
   year: number;
   rating: string;

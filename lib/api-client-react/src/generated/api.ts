@@ -63,6 +63,8 @@ import type {
   SubscriptionPlan,
   SubscriptionStatus,
   SuccessResponse,
+  TranscodeStatus,
+  TranscodeUploadBody,
   TwoFactorRequestResponse,
   TwoFactorStatus,
   TwoFactorVerifyBody,
@@ -3997,6 +3999,181 @@ export const usePresignUpload = <
 > => {
   return useMutation(getPresignUploadMutationOptions(options));
 };
+
+/**
+ * @summary Start HLS transcoding for an uploaded video
+ */
+export const getTranscodeUploadUrl = () => {
+  return `/api/uploads/transcode`;
+};
+
+export const transcodeUpload = async (
+  transcodeUploadBody: TranscodeUploadBody,
+  options?: RequestInit,
+): Promise<TranscodeStatus> => {
+  return customFetch<TranscodeStatus>(getTranscodeUploadUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(transcodeUploadBody),
+  });
+};
+
+export const getTranscodeUploadMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof transcodeUpload>>,
+    TError,
+    { data: BodyType<TranscodeUploadBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof transcodeUpload>>,
+  TError,
+  { data: BodyType<TranscodeUploadBody> },
+  TContext
+> => {
+  const mutationKey = ["transcodeUpload"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof transcodeUpload>>,
+    { data: BodyType<TranscodeUploadBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return transcodeUpload(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type TranscodeUploadMutationResult = NonNullable<
+  Awaited<ReturnType<typeof transcodeUpload>>
+>;
+export type TranscodeUploadMutationBody = BodyType<TranscodeUploadBody>;
+export type TranscodeUploadMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Start HLS transcoding for an uploaded video
+ */
+export const useTranscodeUpload = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof transcodeUpload>>,
+    TError,
+    { data: BodyType<TranscodeUploadBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof transcodeUpload>>,
+  TError,
+  { data: BodyType<TranscodeUploadBody> },
+  TContext
+> => {
+  return useMutation(getTranscodeUploadMutationOptions(options));
+};
+
+/**
+ * @summary Poll HLS transcoding status
+ */
+export const getGetTranscodeStatusUrl = (sourceId: string) => {
+  return `/api/uploads/transcode/${sourceId}`;
+};
+
+export const getTranscodeStatus = async (
+  sourceId: string,
+  options?: RequestInit,
+): Promise<TranscodeStatus> => {
+  return customFetch<TranscodeStatus>(getGetTranscodeStatusUrl(sourceId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetTranscodeStatusQueryKey = (sourceId: string) => {
+  return [`/api/uploads/transcode/${sourceId}`] as const;
+};
+
+export const getGetTranscodeStatusQueryOptions = <
+  TData = Awaited<ReturnType<typeof getTranscodeStatus>>,
+  TError = ErrorType<unknown>,
+>(
+  sourceId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getTranscodeStatus>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetTranscodeStatusQueryKey(sourceId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getTranscodeStatus>>
+  > = ({ signal }) =>
+    getTranscodeStatus(sourceId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!sourceId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getTranscodeStatus>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetTranscodeStatusQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getTranscodeStatus>>
+>;
+export type GetTranscodeStatusQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Poll HLS transcoding status
+ */
+
+export function useGetTranscodeStatus<
+  TData = Awaited<ReturnType<typeof getTranscodeStatus>>,
+  TError = ErrorType<unknown>,
+>(
+  sourceId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getTranscodeStatus>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetTranscodeStatusQueryOptions(sourceId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary VJ / sub-admin login

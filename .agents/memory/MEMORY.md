@@ -6,3 +6,4 @@
 - [Progressive video buffering](progressive-video-buffering.md) — native MP4 buffering is best-effort; strict startup and forward-buffer targets need segmented streaming.
 - [Monorepo package installs](pnpm-package-installs.md) — target the owning workspace package when the package helper attempts to add dependencies at the root.
 - [VJ views and payout rules](vj-view-payout-rules.md) — preserve lifetime device-per-movie views and pool only qualified paid-title watch time per VJ.
+- [Wasabi public vs. server access](wasabi-public-vs-api-access.md) — a public object URL returning 403 does not prove credentialed API reads will fail.

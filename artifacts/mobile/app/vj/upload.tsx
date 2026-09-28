@@ -20,7 +20,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { VjScaffold } from "@/components/VjScaffold";
 import { useColors } from "@/hooks/useColors";
-import { getVjToken, vjJson } from "@/lib/vj-fetch";
+import { getVjToken, vjFetch, vjJson } from "@/lib/vj-fetch";
 import { getGetFeaturedMoviesQueryKey, getListMoviesQueryKey } from "@workspace/api-client-react";
 
 const baseUrl = process.env.EXPO_PUBLIC_DOMAIN ? `https://${process.env.EXPO_PUBLIC_DOMAIN}` : "";
@@ -29,6 +29,13 @@ interface PresignResponse {
   uploadUrl: string;
   publicUrl: string;
   key: string;
+}
+
+interface TranscodeResponse {
+  sourceId: string;
+  status: "pending" | "processing" | "ready" | "failed";
+  playbackUrl?: string | null;
+  error?: string;
 }
 
 interface FilePick {
@@ -47,6 +54,38 @@ interface Episode { ep: number; title: string; url: string; }
 interface Season { season: number; episodes: Episode[]; }
 
 const initial: UploadState = { picked: null, uploading: false, progress: 0, publicUrl: null };
+
+async function waitForTranscode(key: string): Promise<void> {
+  const started = Date.now();
+  const queued = await vjJson<TranscodeResponse>("/api/uploads/transcode", {
+    method: "POST",
+    body: JSON.stringify({ key }),
+  });
+  if (queued.status === "failed") throw new Error(queued.error || "Video processing failed");
+  if (queued.status === "ready") return;
+  while (Date.now() - started < 60 * 60 * 1000) {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    const statusResponse = await vjFetch(
+      `/api/uploads/transcode/${encodeURIComponent(queued.sourceId)}`,
+    );
+    if (statusResponse.status === 404) {
+      const restarted = await vjJson<TranscodeResponse>("/api/uploads/transcode", {
+        method: "POST",
+        body: JSON.stringify({ key }),
+      });
+      if (restarted.status === "ready") return;
+      if (restarted.status === "failed") {
+        throw new Error(restarted.error || "Video processing failed");
+      }
+      continue;
+    }
+    const status = await statusResponse.json() as TranscodeResponse;
+    if (!statusResponse.ok) throw new Error(status.error || "Video processing status failed");
+    if (status.status === "ready") return;
+    if (status.status === "failed") throw new Error(status.error || "Video processing failed");
+  }
+  throw new Error("Video processing timed out. Please try again.");
+}
 
 export default function VjUploadScreen() {
   const colors = useColors();
@@ -124,6 +163,7 @@ export default function VjUploadScreen() {
       if (!res || res.status < 200 || res.status >= 300) {
         throw new Error(`Upload failed (${res?.status ?? "?"})`);
       }
+      if (kind === "video") await waitForTranscode(presign.key);
       setter({ picked: { uri, name: fname, mime }, uploading: false, progress: 1, publicUrl: presign.publicUrl });
       if (kind === "image") setPosterUrl(presign.publicUrl);
       else setVideoUrl(presign.publicUrl);
@@ -177,6 +217,7 @@ export default function VjUploadScreen() {
       if (!response || response.status < 200 || response.status >= 300) {
         throw new Error(`Upload failed (${response?.status ?? "?"})`);
       }
+      await waitForTranscode(presign.key);
       setSeasons((current) => current.map((season) => season.season === seasonNumber
         ? {
           ...season,
@@ -365,7 +406,9 @@ function UploaderTile({
         {label}
       </Text>
       <Text style={{ color: done ? colors.primary : colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 11, marginTop: 2 }}>
-        {state.uploading ? `Uploading ${Math.round(state.progress * 100)}%` : done ? "Uploaded ✓" : "Tap to choose"}
+        {state.uploading
+          ? state.progress >= 1 ? "Processing video…" : `Uploading ${Math.round(state.progress * 100)}%`
+          : done ? "Uploaded ✓" : "Tap to choose"}
       </Text>
       {state.uploading ? (
         <View style={{ marginTop: 8, height: 3, width: "80%", backgroundColor: colors.secondary, borderRadius: 2, overflow: "hidden" }}>
@@ -432,7 +475,7 @@ function SeasonEditor({ seasons, setSeasons, colors, onUploadEpisode, uploadingE
               <Field label="Episode video URL" value={episode.url} onChangeText={(value) => updateEpisode(season.season, episode.ep, "url", value)} editable={!uploadingEpisodeKey} autoCapitalize="none" keyboardType="url" colors={colors} />
               {uploadingEpisodeKey === `${season.season}:${episode.ep}` ? (
                 <Text style={{ color: colors.primary, fontFamily: "Inter_500Medium", fontSize: 12 }}>
-                  Uploading {Math.round(uploadProgress * 100)}%
+                   {uploadProgress >= 1 ? "Processing video…" : `Uploading ${Math.round(uploadProgress * 100)}%`}
                 </Text>
               ) : (
                 <Pressable onPress={() => onUploadEpisode(season.season, episode.ep)} disabled={!!uploadingEpisodeKey}>

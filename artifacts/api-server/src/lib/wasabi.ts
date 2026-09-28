@@ -1,6 +1,14 @@
-import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import {
+  S3Client,
+  PutObjectCommand,
+  GetObjectCommand,
+  DeleteObjectCommand,
+  HeadObjectCommand,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { randomBytes } from "crypto";
+import { createHash } from "node:crypto";
+import type { Readable } from "node:stream";
 
 const REGION = process.env.WASABI_REGION || "ap-southeast-2";
 const ENDPOINT = process.env.WASABI_ENDPOINT || `https://s3.${REGION}.wasabisys.com`;
@@ -24,6 +32,68 @@ function client(): S3Client {
 
 export function publicUrlFor(key: string): string {
   return `${ENDPOINT.replace(/\/$/, "")}/${BUCKET}/${encodeURI(key)}`;
+}
+
+/** Return a bucket key only for URLs belonging to this configured Wasabi bucket. */
+export function keyFromPublicUrl(publicUrl: string): string | null {
+  let fileUrl: URL;
+  let endpointUrl: URL;
+  try {
+    fileUrl = new URL(publicUrl);
+    endpointUrl = new URL(ENDPOINT);
+  } catch {
+    return null;
+  }
+  const prefix = `${endpointUrl.pathname.replace(/\/$/, "")}/${BUCKET}/`;
+  if (fileUrl.origin !== endpointUrl.origin || !fileUrl.pathname.startsWith(prefix)) return null;
+  try {
+    const key = decodeURIComponent(fileUrl.pathname.slice(prefix.length));
+    return key || null;
+  } catch {
+    return null;
+  }
+}
+
+export function isValidVideoKey(key: string): boolean {
+  return key.startsWith("videos/")
+    && key.length > "videos/".length
+    && !key.includes("..")
+    && !key.includes("\\")
+    && !key.split("/").some((part) => !part);
+}
+
+export function sourceIdForKey(key: string): string {
+  return createHash("sha256").update(key).digest("hex");
+}
+
+export function hlsPublicUrl(sourceId: string): string {
+  return `/api/media/hls/${encodeURIComponent(sourceId)}/index.m3u8`;
+}
+
+export async function headObject(key: string) {
+  if (!isWasabiConfigured) throw new Error("Wasabi not configured");
+  return client().send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }));
+}
+
+export async function getObject(key: string): Promise<{ body: Readable; contentType?: string; contentLength?: number }> {
+  if (!isWasabiConfigured) throw new Error("Wasabi not configured");
+  const result = await client().send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
+  if (!result.Body) throw new Error("Object has no body");
+  return {
+    body: result.Body as Readable,
+    contentType: result.ContentType,
+    contentLength: result.ContentLength,
+  };
+}
+
+export async function putObject(key: string, body: Buffer, contentType: string): Promise<void> {
+  if (!isWasabiConfigured) throw new Error("Wasabi not configured");
+  await client().send(new PutObjectCommand({
+    Bucket: BUCKET,
+    Key: key,
+    Body: body,
+    ContentType: contentType,
+  }));
 }
 
 export function makeKey(prefix: string, originalName: string): string {

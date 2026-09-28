@@ -19,6 +19,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, accept, la
   const [progress, setProgress] = useState<number | null>(null);
   const [filename, setFilename] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [processing, setProcessing] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
@@ -50,7 +51,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, accept, la
         const err = await presignRes.json().catch(() => ({}));
         throw new Error(err.error || "Failed to get upload URL");
       }
-      const { uploadUrl, publicUrl } = await presignRes.json();
+      const { uploadUrl, publicUrl, key } = await presignRes.json();
 
       await new Promise<void>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
@@ -68,6 +69,49 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, accept, la
       });
 
       setProgress(100);
+      if (kind === "video") {
+        setProcessing(true);
+        const headers = presignHeaders();
+        const transcodeRes = await fetch(`${basePath}/api/uploads/transcode`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ key }),
+        });
+        const transcode = await transcodeRes.json().catch(() => ({}));
+        if (!transcodeRes.ok || !transcode.sourceId) {
+          throw new Error(transcode.error || "Failed to start video processing");
+        }
+        const deadline = Date.now() + 60 * 60 * 1000;
+        let sourceId = transcode.sourceId as string;
+        let status = transcode.status;
+        while (status !== "ready" && Date.now() < deadline) {
+          await new Promise((resolve) => window.setTimeout(resolve, 2000));
+          const statusRes = await fetch(
+            `${basePath}/api/uploads/transcode/${encodeURIComponent(sourceId)}`,
+            { headers: presignHeaders() },
+          );
+          const statusBody = await statusRes.json().catch(() => ({}));
+          if (statusRes.status === 404) {
+            const retryRes = await fetch(`${basePath}/api/uploads/transcode`, {
+              method: "POST",
+              headers: presignHeaders(),
+              body: JSON.stringify({ key }),
+            });
+            const retryBody = await retryRes.json().catch(() => ({}));
+            if (!retryRes.ok || !retryBody.sourceId) {
+              throw new Error(retryBody.error || "Failed to resume video processing");
+            }
+            sourceId = retryBody.sourceId;
+            status = retryBody.status;
+            continue;
+          }
+          if (!statusRes.ok) throw new Error(statusBody.error || "Video processing status failed");
+          status = statusBody.status;
+          if (status === "failed") throw new Error(statusBody.error || "Video processing failed");
+        }
+        if (status !== "ready") throw new Error("Video processing timed out. Please try again.");
+      }
+      setProcessing(false);
       setDone(true);
       onUploaded(publicUrl);
       toast({ title: `${kind === "video" ? "Video" : "Image"} uploaded`, description: file.name });
@@ -75,6 +119,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, accept, la
       toast({ title: "Upload failed", description: err?.message ?? String(err), variant: "destructive" });
       setProgress(null);
       setDone(false);
+      setProcessing(false);
     }
   };
 
@@ -82,6 +127,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, accept, la
     setProgress(null);
     setFilename(null);
     setDone(false);
+    setProcessing(false);
     if (inputRef.current) inputRef.current.value = "";
   };
 
@@ -114,7 +160,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, accept, la
           </div>
           <Progress value={progress} className="h-2" />
           <p className="text-xs text-muted-foreground tabular-nums">
-            {done ? "Uploaded" : `${progress}%`}
+             {done ? "Uploaded" : processing ? "Processing video into streaming segments…" : `${progress}%`}
           </p>
         </div>
       )}

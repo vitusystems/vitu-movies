@@ -28,7 +28,7 @@ import { useToast } from "@/hooks/use-toast";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
-interface Episode { ep: number; title: string; url: string; }
+interface Episode { ep: number; title: string; url: string; playbackUrl?: string | null; }
 interface Season { season: number; episodes: Episode[]; }
 
 function useLikes(movieId: number) {
@@ -129,14 +129,25 @@ export default function MovieDetail() {
   const firstEp = seasons[0]?.episodes[0];
   const [activeSeason, setActiveSeason] = useState<number>(seasons[0]?.season ?? 1);
   const [activeEpisode, setActiveEpisode] = useState<number>(firstEp?.ep ?? 1);
-  const [activeUrl, setActiveUrl] = useState<string>(firstEp?.url ?? "");
+  const [activeUrl, setActiveUrl] = useState<string>(firstEp?.playbackUrl ?? firstEp?.url ?? "");
+  const [activeOriginalUrl, setActiveOriginalUrl] = useState<string>(firstEp?.url ?? "");
   const [expandedSeason, setExpandedSeason] = useState<number | null>(seasons[0]?.season ?? null);
   const [visibleCounts, setVisibleCounts] = useState<Record<number, number>>({});
 
+  useEffect(() => {
+    if (!movie?.id || !firstEp) return;
+    setActiveSeason(firstEp ? seasons[0]?.season ?? 1 : 1);
+    setActiveEpisode(firstEp.ep);
+    setActiveUrl(firstEp.playbackUrl ?? firstEp.url);
+    setActiveOriginalUrl(firstEp.url);
+  }, [movie?.id, firstEp?.url]);
+
   const handleEpisodeChange = (season: number, ep: number, url: string) => {
+    const episode = seasons.find((item) => item.season === season)?.episodes.find((item) => item.ep === ep);
     setActiveSeason(season);
     setActiveEpisode(ep);
-    setActiveUrl(url);
+    setActiveUrl(episode?.playbackUrl ?? url);
+    setActiveOriginalUrl(episode?.url ?? url);
     setExpandedSeason(season);
     setVisibleCounts((prev) => {
       const seasonObj = seasons.find((s) => s.season === season);
@@ -188,14 +199,15 @@ export default function MovieDetail() {
     return !!seasons[sIdx - 1]?.episodes.length;
   })();
 
-  const videoSrc = isSeries && activeUrl ? activeUrl : (movie?.videoUrl ?? "");
+  const videoSrc = isSeries && activeUrl ? activeUrl : (movie?.playbackUrl ?? movie?.videoUrl ?? "");
   const downloadCurrentVideo = async () => {
-    if (!movie || !movieId || !videoSrc || isDownloading) return;
+    const originalUrl = isSeries && activeOriginalUrl ? activeOriginalUrl : movie?.videoUrl;
+    if (!movie || !movieId || !originalUrl || isDownloading) return;
     setIsDownloading(true);
     try {
       const result = await recordDownload.mutateAsync({
         id: movieId,
-        data: { videoUrl: videoSrc },
+        data: { videoUrl: originalUrl },
       });
       const link = document.createElement("a");
       link.href = result.downloadUrl;
@@ -284,6 +296,7 @@ export default function MovieDetail() {
             <div className="rounded-xl overflow-hidden border border-border/40 shadow-[0_0_40px_rgba(74,222,128,0.08)]">
               <VideoPlayer
                 src={videoSrc}
+                fallbackSrc={isSeries && activeOriginalUrl ? activeOriginalUrl : movie.videoUrl}
                 poster={movie.imageUrl}
                 seasons={isSeries ? seasons : undefined}
                 currentSeason={activeSeason}
