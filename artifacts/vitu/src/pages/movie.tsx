@@ -24,6 +24,7 @@ import { useUser, useAuth } from "@clerk/react";
 import { cn } from "@/lib/utils";
 import { useSubscription } from "@/hooks/use-subscription";
 import { getOrCreateDeviceId } from "@/lib/device-id";
+import { useToast } from "@/hooks/use-toast";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -100,10 +101,8 @@ export default function MovieDetail() {
     },
   });
   const recordDownload = useRecordMovieDownload();
-  const logDownload = () => {
-    if (!movieId) return;
-    recordDownload.mutate({ id: movieId });
-  };
+  const { toast } = useToast();
+  const [isDownloading, setIsDownloading] = useState(false);
   useEffect(() => {
     if (!movieId) return;
     const deviceId = getOrCreateDeviceId();
@@ -186,6 +185,31 @@ export default function MovieDetail() {
   })();
 
   const videoSrc = isSeries && activeUrl ? activeUrl : (movie?.videoUrl ?? "");
+  const downloadCurrentVideo = async () => {
+    if (!movie || !movieId || !videoSrc || isDownloading) return;
+    setIsDownloading(true);
+    try {
+      const result = await recordDownload.mutateAsync({
+        id: movieId,
+        data: { videoUrl: videoSrc },
+      });
+      const link = document.createElement("a");
+      link.href = result.downloadUrl;
+      link.rel = "noopener";
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch {
+      toast({
+        title: "Download failed",
+        description: "Vitu couldn't prepare this video. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsDownloading(false);
+    }
+  };
 
   if (isLoading || !isLoaded) {
     return (
@@ -263,7 +287,8 @@ export default function MovieDetail() {
                 onEpisodeChange={handleEpisodeChange}
                 downloadable={subscription.canDownload}
                 downloadTitle={movie.title}
-                onDownload={logDownload}
+                onDownload={downloadCurrentVideo}
+                downloadPending={isDownloading}
                 watchMovieId={movie.id}
                 watchSeason={isSeries && activeUrl ? activeSeason : undefined}
                 watchEpisode={isSeries && activeUrl ? activeEpisode : undefined}
@@ -447,16 +472,14 @@ export default function MovieDetail() {
 
                 {/* Download badge (if subscribed 3days+) */}
                 {subscription.canDownload && (
-                  <a
-                    href={videoSrc}
-                    download={movie.title}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={logDownload}
+                  <button
+                    type="button"
+                    disabled={isDownloading}
+                    onClick={() => void downloadCurrentVideo()}
                     className="flex items-center gap-2 px-4 py-2 rounded-full border border-primary/30 bg-primary/10 text-primary text-sm font-medium hover:bg-primary/20 transition-colors"
                   >
-                    <Download size={15} /> Download
-                  </a>
+                    <Download size={15} /> {isDownloading ? "Preparing…" : "Download"}
+                  </button>
                 )}
               </div>
             </div>

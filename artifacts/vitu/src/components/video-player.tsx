@@ -20,7 +20,8 @@ interface VideoPlayerProps {
   onEpisodeChange?: (season: number, episode: number, url: string) => void;
   downloadable?: boolean;
   downloadTitle?: string;
-  onDownload?: () => void;
+  onDownload?: () => void | Promise<void>;
+  downloadPending?: boolean;
   watchMovieId?: number;
   watchSeason?: number;
   watchEpisode?: number;
@@ -28,7 +29,7 @@ interface VideoPlayerProps {
 
 export function VideoPlayer({
   src, poster, onEnded, seasons, currentSeason, currentEpisode, onEpisodeChange,
-  downloadable, downloadTitle, onDownload, watchMovieId, watchSeason, watchEpisode,
+  downloadable, downloadTitle, onDownload, downloadPending, watchMovieId, watchSeason, watchEpisode,
 }: VideoPlayerProps) {
   const { getToken, isSignedIn } = useAuth();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -320,7 +321,7 @@ export function VideoPlayer({
         controlsList="nodownload"
         disablePictureInPicture
         playsInline
-        preload="auto"
+        preload="metadata"
       />
 
       {/* Center Play/Pause Overlay */}
@@ -435,17 +436,16 @@ export function VideoPlayer({
           <div className="flex items-center gap-3">
             {/* Download */}
             {downloadable && src && (
-              <a
-                href={src}
-                download={downloadTitle || "vitu-movie"}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                disabled={downloadPending}
+                aria-label={downloadPending ? "Preparing download" : `Download ${downloadTitle || "movie"}`}
                 className="text-white/70 hover:text-primary transition-colors outline-none"
-                title="Download"
-                onClick={(e) => { e.stopPropagation(); onDownload?.(); }}
+                title={downloadPending ? "Preparing download" : "Download"}
+                onClick={(e) => { e.stopPropagation(); void onDownload?.(); }}
               >
                 <Download size={18} />
-              </a>
+              </button>
             )}
 
             {/* Fullscreen */}

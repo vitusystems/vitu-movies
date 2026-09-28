@@ -14,10 +14,14 @@ import {
   IncrementMovieViewBody,
   StartMovieWatchSessionBody,
   UpdateMovieWatchSessionBody,
+  RecordMovieDownloadBody,
+  RecordMovieDownloadParams,
+  RecordMovieDownloadResponse,
 } from "@workspace/api-zod";
 import { sendPushToAll } from "../lib/push-helpers";
 import { canDownloadWithPlan, canEarnVjWatchHours, isSubscriptionActive } from "../lib/subscription-entitlements";
 import { requireAdmin } from "../lib/admin-auth";
+import { presignDownloadUrl } from "../lib/wasabi";
 
 const router = Router();
 const MAX_WATCH_HEARTBEAT_SECONDS = 30;
@@ -411,8 +415,10 @@ router.patch("/:id/watch-sessions/:sessionId", async (req, res) => {
 });
 
 router.post("/:id/download", async (req, res) => {
-  const id = Number(req.params.id);
-  if (!Number.isFinite(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
+  const params = RecordMovieDownloadParams.safeParse({ id: Number(req.params.id) });
+  if (!params.success) return res.status(400).json({ error: "Invalid id" });
+  const body = RecordMovieDownloadBody.safeParse(req.body ?? {});
+  if (!body.success) return res.status(400).json({ error: body.error.message });
 
   const auth = getAuth(req);
   if (!auth?.userId) return res.status(401).json({ error: "Sign in to download movies." });
@@ -425,13 +431,41 @@ router.post("/:id/download", async (req, res) => {
     return res.status(403).json({ error: "Downloads are available on the 3-day pass and longer plans.", code: "DOWNLOAD_NOT_INCLUDED" });
   }
 
+  const [movie] = await db
+    .select()
+    .from(moviesTable)
+    .where(eq(moviesTable.id, params.data.id))
+    .limit(1);
+  if (!movie) return res.status(404).json({ error: "Movie not found." });
+
+  const seasons = seasonsSchema.safeParse(movie.seasons);
+  const episodeUrls = seasons.success
+    ? seasons.data.flatMap((season) => season.episodes.map((episode) => episode.url))
+    : [];
+  const videoUrl = body.data.videoUrl ?? movie.videoUrl;
+  if (![movie.videoUrl, ...episodeUrls].includes(videoUrl)) {
+    return res.status(400).json({ error: "That video does not belong to this movie." });
+  }
+
+  let downloadUrl: string;
+  try {
+    downloadUrl = await presignDownloadUrl(videoUrl, movie.title);
+  } catch (err) {
+    req.log.error({ err, movieId: movie.id }, "Failed to prepare movie download");
+    return res.status(502).json({ error: "Vitu couldn't prepare this video for download." });
+  }
+
   await db.insert(downloadsTable).values({
-    movieId: id,
+    movieId: movie.id,
     userId: user.id,
     clerkUserId: auth.userId,
   });
 
-  return res.json({ success: true, message: "ok" });
+  return res.json(RecordMovieDownloadResponse.parse({
+    success: true,
+    message: "ok",
+    downloadUrl,
+  }));
 });
 
 router.post("/", requireAdmin, async (req, res) => {

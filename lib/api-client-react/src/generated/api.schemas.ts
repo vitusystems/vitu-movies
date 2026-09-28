@@ -606,6 +606,16 @@ export interface AnalyticsResponse {
   totals: AnalyticsResponseTotals;
 }
 
+export interface MovieDownloadInput {
+  videoUrl?: string;
+}
+
+export interface MovieDownloadResponse {
+  success: boolean;
+  message: string;
+  downloadUrl: string;
+}
+
 export interface SuccessResponse {
   success: boolean;
   message: string;

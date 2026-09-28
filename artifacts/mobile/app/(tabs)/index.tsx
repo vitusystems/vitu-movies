@@ -19,6 +19,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { formatMovieCount, MovieCard } from "@/components/MovieCard";
 import {
+  getGetFeaturedMoviesQueryKey,
+  getListMoviesQueryKey,
   useGetFeaturedMovies,
   useListGenres,
   useListMovies,
@@ -33,9 +35,23 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
-  const featured = useGetFeaturedMovies();
+  const featured = useGetFeaturedMovies({
+    query: {
+      queryKey: getGetFeaturedMoviesQueryKey(),
+      refetchInterval: 15_000,
+      refetchIntervalInBackground: false,
+      refetchOnMount: "always",
+    },
+  });
   const genres = useListGenres();
-  const movies = useListMovies();
+  const movies = useListMovies(undefined, {
+    query: {
+      queryKey: getListMoviesQueryKey(),
+      refetchInterval: 15_000,
+      refetchIntervalInBackground: false,
+      refetchOnMount: "always",
+    },
+  });
 
   const [refreshing, setRefreshing] = useState(false);
 

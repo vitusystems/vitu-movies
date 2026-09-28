@@ -1,5 +1,11 @@
 import { useState, useEffect, useRef } from "react";
-import { useListMovies, useGetFeaturedMovies, useListGenres } from "@workspace/api-client-react";
+import {
+  getGetFeaturedMoviesQueryKey,
+  getListMoviesQueryKey,
+  useGetFeaturedMovies,
+  useListGenres,
+  useListMovies,
+} from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { MovieCard } from "@/components/movie-card";
 import { useNewMoviesBadge } from "@/components/install-banner";
@@ -32,17 +38,47 @@ export default function Home() {
   const PAGE_SIZE = 15;
   const browseRef = useRef<HTMLDivElement>(null);
 
-  const { data: featuredMovies, isLoading: isLoadingFeatured } = useGetFeaturedMovies();
+  const { data: featuredMovies, isLoading: isLoadingFeatured } = useGetFeaturedMovies({
+    query: {
+      queryKey: getGetFeaturedMoviesQueryKey(),
+      refetchInterval: 15_000,
+      refetchIntervalInBackground: false,
+      refetchOnMount: "always",
+    },
+  });
   const { data: genres } = useListGenres();
-  const { data: moviesData, isLoading: isLoadingMovies } = useListMovies({
+  const movieListParams = {
     genre: selectedGenre,
     search: debouncedSearch || undefined,
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
+  };
+  const { data: moviesData, isLoading: isLoadingMovies } = useListMovies(movieListParams, {
+    query: {
+      queryKey: getListMoviesQueryKey(movieListParams),
+      refetchInterval: 15_000,
+      refetchIntervalInBackground: false,
+      refetchOnMount: "always",
+    },
   });
 
   const total = moviesData?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const observedTotalRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const previousTotal = observedTotalRef.current;
+    observedTotalRef.current = total;
+    if (
+      previousTotal !== null
+      && total > previousTotal
+      && !selectedGenre
+      && !debouncedSearch
+      && page > 1
+    ) {
+      setPage(1);
+    }
+  }, [total, selectedGenre, debouncedSearch, page]);
 
   // Reset to page 1 whenever a filter or search changes
   useEffect(() => {

@@ -10,6 +10,8 @@ import { useToast } from "@/hooks/use-toast";
 import { vjJson } from "@/lib/vj-fetch";
 import { useLocation } from "wouter";
 import { ChevronDown, ChevronUp, Minus, Plus, PlusCircle } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { getGetFeaturedMoviesQueryKey, getListMoviesQueryKey } from "@workspace/api-client-react";
 
 interface Episode { ep: number; title: string; url: string; }
 interface Season { season: number; episodes: Episode[]; }
@@ -18,6 +20,7 @@ const defaultSeason = (season: number): Season => ({ season, episodes: [defaultE
 
 export default function VjUpload() {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
   const [busy, setBusy] = useState(false);
   const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
@@ -62,6 +65,10 @@ export default function VjUpload() {
         method: "POST",
         body: JSON.stringify({ ...form, seasons: form.isSeries ? form.seasons : null }),
       });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: getListMoviesQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetFeaturedMoviesQueryKey() }),
+      ]);
       toast({ title: "Movie uploaded!" });
       setLocation("/vj/movies");
     } catch (err: any) {

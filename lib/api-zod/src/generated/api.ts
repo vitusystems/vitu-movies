@@ -834,9 +834,14 @@ export const RecordMovieDownloadParams = zod.object({
   id: zod.coerce.number(),
 });
 
+export const RecordMovieDownloadBody = zod.object({
+  videoUrl: zod.string().url().optional(),
+});
+
 export const RecordMovieDownloadResponse = zod.object({
   success: zod.boolean(),
   message: zod.string(),
+  downloadUrl: zod.string().url(),
 });
 
 /**

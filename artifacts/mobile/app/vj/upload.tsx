@@ -16,10 +16,12 @@ import {
   View,
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { VjScaffold } from "@/components/VjScaffold";
 import { useColors } from "@/hooks/useColors";
 import { getVjToken, vjJson } from "@/lib/vj-fetch";
+import { getGetFeaturedMoviesQueryKey, getListMoviesQueryKey } from "@workspace/api-client-react";
 
 const baseUrl = process.env.EXPO_PUBLIC_DOMAIN ? `https://${process.env.EXPO_PUBLIC_DOMAIN}` : "";
 
@@ -49,6 +51,7 @@ const initial: UploadState = { picked: null, uploading: false, progress: 0, publ
 export default function VjUploadScreen() {
   const colors = useColors();
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   const [poster, setPoster] = useState<UploadState>(initial);
   const [video, setVideo] = useState<UploadState>(initial);
@@ -224,6 +227,10 @@ export default function VjUploadScreen() {
           seasons: isSeries ? seasons : null,
         }),
       });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: getListMoviesQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetFeaturedMoviesQueryKey() }),
+      ]);
       Alert.alert("Published!", "Your movie is now live.");
       router.replace("/vj/movies");
     } catch (err) {

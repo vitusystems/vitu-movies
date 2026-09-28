@@ -856,13 +856,19 @@ paths:
           required: true
           schema:
             type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MovieDownloadInput"
       responses:
         "200":
-          description: OK
+          description: Download authorized and signed URL created
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SuccessResponse"
+                $ref: "#/components/schemas/MovieDownloadResponse"
         "401":
           description: Authentication required
         "403":
@@ -2347,6 +2353,26 @@ components:
               type: integer
           required: [downloads, signups, signins, newSubscribers]
       required: [range, buckets, totals]
+
+    MovieDownloadInput:
+      type: object
+      additionalProperties: false
+      properties:
+        videoUrl:
+          type: string
+          format: uri
+
+    MovieDownloadResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        downloadUrl:
+          type: string
+          format: uri
+      required: [success, message, downloadUrl]
 
     SuccessResponse:
       type: object

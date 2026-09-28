@@ -115,8 +115,13 @@ export default function MovieDetailsScreen() {
       );
       return;
     }
+    let downloadUrl: string;
     try {
-      await recordDownload.mutateAsync({ id });
+      const result = await recordDownload.mutateAsync({
+        id,
+        data: { videoUrl: movie.data.videoUrl },
+      });
+      downloadUrl = result.downloadUrl;
     } catch {
       Alert.alert("Download unavailable", "Vitu couldn't verify your download access. Check your connection and try again.");
       return;
@@ -125,7 +130,7 @@ export default function MovieDetailsScreen() {
       id: movie.data.id,
       title: movie.data.title,
       imageUrl: movie.data.imageUrl,
-      videoUrl: movie.data.videoUrl,
+      videoUrl: downloadUrl,
     });
   };
 
@@ -332,7 +337,14 @@ function PlayerView({
   streamed: boolean;
   onClose: () => void;
 }) {
-  const player = useVideoPlayer(url, (p) => { p.play(); });
+  const player = useVideoPlayer(url, (p) => {
+    p.bufferOptions = {
+      minBufferForPlayback: 10,
+      preferredForwardBufferDuration: 20,
+      waitsToMinimizeStalling: true,
+    };
+    p.play();
+  });
   const startSession = useStartMovieWatchSession();
   const updateSession = useUpdateMovieWatchSession();
   const sessionId = useRef<string | null>(null);

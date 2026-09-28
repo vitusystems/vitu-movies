@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { randomBytes } from "crypto";
 
@@ -46,6 +46,50 @@ export async function presignPutUrl(opts: {
     ACL: "public-read",
   });
   return await getSignedUrl(client(), cmd, { expiresIn: opts.expiresInSeconds ?? 60 * 60 });
+}
+
+export async function presignDownloadUrl(publicUrl: string, title: string): Promise<string> {
+  if (!isWasabiConfigured) throw new Error("Wasabi not configured");
+
+  let fileUrl: URL;
+  let endpointUrl: URL;
+  try {
+    fileUrl = new URL(publicUrl);
+    endpointUrl = new URL(ENDPOINT);
+  } catch {
+    throw new Error("Video URL is invalid");
+  }
+
+  const endpointPath = endpointUrl.pathname.replace(/\/$/, "");
+  const objectPrefix = `${endpointPath}/${BUCKET}/`;
+  if (fileUrl.origin !== endpointUrl.origin || !fileUrl.pathname.startsWith(objectPrefix)) {
+    throw new Error("Video is not stored in the configured Wasabi bucket");
+  }
+
+  let key: string;
+  try {
+    key = decodeURIComponent(fileUrl.pathname.slice(objectPrefix.length));
+  } catch {
+    throw new Error("Video URL contains an invalid object path");
+  }
+  if (!key) throw new Error("Video URL does not identify an object");
+
+  const extension = key.split("/").pop()?.match(/\.([a-zA-Z0-9]{1,8})$/)?.[1] ?? "mp4";
+  const safeTitle = title
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9._-]+/g, "_")
+    .replace(/^[_\.]+|[_\.]+$/g, "")
+    .slice(0, 100) || "vitu-video";
+  const filename = /\.[a-zA-Z0-9]{1,8}$/.test(safeTitle) ? safeTitle : `${safeTitle}.${extension}`;
+  const command = new GetObjectCommand({
+    Bucket: BUCKET,
+    Key: key,
+    ResponseContentDisposition:
+      `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+  });
+
+  return getSignedUrl(client(), command, { expiresIn: 12 * 60 * 60 });
 }
 
 export async function deleteObject(key: string): Promise<void> {

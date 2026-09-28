@@ -1,5 +1,11 @@
 import { useState, useEffect } from "react";
-import { useListMovies, useGetMovieDownloads, getGetMovieDownloadsQueryKey } from "@workspace/api-client-react";
+import {
+  getGetFeaturedMoviesQueryKey,
+  getGetMovieDownloadsQueryKey,
+  getListMoviesQueryKey,
+  useGetMovieDownloads,
+  useListMovies,
+} from "@workspace/api-client-react";
 import { AdminLayout } from "@/components/admin-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,6 +37,10 @@ export default function AdminMovies() {
   const PAGE_SIZE = 15;
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const invalidateCatalog = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: getListMoviesQueryKey() }),
+    queryClient.invalidateQueries({ queryKey: getGetFeaturedMoviesQueryKey() }),
+  ]);
 
   const { data: moviesData, isLoading } = useListMovies({
     search: search || undefined,
@@ -117,7 +127,7 @@ export default function AdminMovies() {
       setIsCreateOpen(false);
       setFormData(defaultMovieForm);
       toast({ title: "Movie created successfully" });
-      queryClient.invalidateQueries({ queryKey: ["/api/movies"] });
+      await invalidateCatalog();
     } catch {
       toast({ title: "Failed to create movie", variant: "destructive" });
     } finally {
@@ -156,7 +166,7 @@ export default function AdminMovies() {
       setIsEditOpen(false);
       setEditingId(null);
       toast({ title: "Movie updated successfully" });
-      queryClient.invalidateQueries({ queryKey: ["/api/movies"] });
+      await invalidateCatalog();
     } catch {
       toast({ title: "Failed to update movie", variant: "destructive" });
     } finally {
@@ -169,7 +179,7 @@ export default function AdminMovies() {
       try {
         await adminJson(`/api/movies/${id}`, { method: "DELETE" });
         toast({ title: "Movie deleted successfully" });
-        queryClient.invalidateQueries({ queryKey: ["/api/movies"] });
+        await invalidateCatalog();
       } catch {
         toast({ title: "Failed to delete movie", variant: "destructive" });
       }

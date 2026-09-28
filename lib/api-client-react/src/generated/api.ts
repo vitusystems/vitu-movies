@@ -47,6 +47,8 @@ import type {
   ListMyPaymentsParams,
   MarzPayCheckoutInput,
   Movie,
+  MovieDownloadInput,
+  MovieDownloadResponse,
   MovieDownloads,
   MovieStats,
   MovieViewBody,
@@ -3256,11 +3258,14 @@ export const getRecordMovieDownloadUrl = (id: number) => {
 
 export const recordMovieDownload = async (
   id: number,
+  movieDownloadInput?: MovieDownloadInput,
   options?: RequestInit,
-): Promise<SuccessResponse> => {
-  return customFetch<SuccessResponse>(getRecordMovieDownloadUrl(id), {
+): Promise<MovieDownloadResponse> => {
+  return customFetch<MovieDownloadResponse>(getRecordMovieDownloadUrl(id), {
     ...options,
     method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(movieDownloadInput),
   });
 };
 
@@ -3271,14 +3276,14 @@ export const getRecordMovieDownloadMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof recordMovieDownload>>,
     TError,
-    { id: number },
+    { id: number; data: BodyType<MovieDownloadInput> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof recordMovieDownload>>,
   TError,
-  { id: number },
+  { id: number; data: BodyType<MovieDownloadInput> },
   TContext
 > => {
   const mutationKey = ["recordMovieDownload"];
@@ -3292,11 +3297,11 @@ export const getRecordMovieDownloadMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof recordMovieDownload>>,
-    { id: number }
+    { id: number; data: BodyType<MovieDownloadInput> }
   > = (props) => {
-    const { id } = props ?? {};
+    const { id, data } = props ?? {};
 
-    return recordMovieDownload(id, requestOptions);
+    return recordMovieDownload(id, data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -3305,7 +3310,7 @@ export const getRecordMovieDownloadMutationOptions = <
 export type RecordMovieDownloadMutationResult = NonNullable<
   Awaited<ReturnType<typeof recordMovieDownload>>
 >;
-
+export type RecordMovieDownloadMutationBody = BodyType<MovieDownloadInput>;
 export type RecordMovieDownloadMutationError = ErrorType<void>;
 
 /**
@@ -3318,14 +3323,14 @@ export const useRecordMovieDownload = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof recordMovieDownload>>,
     TError,
-    { id: number },
+    { id: number; data: BodyType<MovieDownloadInput> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof recordMovieDownload>>,
   TError,
-  { id: number },
+  { id: number; data: BodyType<MovieDownloadInput> },
   TContext
 > => {
   return useMutation(getRecordMovieDownloadMutationOptions(options));
