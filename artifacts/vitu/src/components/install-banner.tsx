@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { Download, X, Bell, BellOff } from "lucide-react";
+import { Download, X, Bell, Loader2 } from "lucide-react";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -9,12 +9,38 @@ interface BeforeInstallPromptEvent extends Event {
 
 const PUSH_DISMISSED_KEY = "vitu_push_dismissed";
 const LAST_SEEN_KEY = "vitu_last_seen_movies";
+const PUSH_OPERATION_TIMEOUT_MS = 12_000;
+const PERMISSION_TIMEOUT_MS = 45_000;
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
+function withTimeout<T>(operation: Promise<T>, label: string, timeoutMs = PUSH_OPERATION_TIMEOUT_MS): Promise<T> {
+  let timeoutId: ReturnType<typeof window.setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timeoutId = window.setTimeout(
+      () => reject(new Error(`${label} timed out. Please try again.`)),
+      timeoutMs,
+    );
+  });
+
+  return Promise.race([operation, timeout]).finally(() => {
+    if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+  });
+}
+
+async function fetchWithTimeout(url: string, init?: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), PUSH_OPERATION_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+
 async function getVapidPublicKey(): Promise<string | null> {
   try {
-    const res = await fetch(`${basePath}/api/push/vapid-public-key`);
+    const res = await fetchWithTimeout(`${basePath}/api/push/vapid-public-key`);
     if (!res.ok) return null;
     const data = await res.json();
     return data.publicKey ?? null;
@@ -39,25 +65,34 @@ export async function subscribeToPush(): Promise<{ ok: boolean; reason?: string 
   if (!("Notification" in window)) return { ok: false, reason: "Notifications are not supported on this browser." };
 
   try {
-    const permission = await Notification.requestPermission();
+    const permission = await withTimeout(
+      Notification.requestPermission(),
+      "Notification permission request",
+      PERMISSION_TIMEOUT_MS,
+    );
     if (permission === "denied") {
       return { ok: false, reason: "Notifications are blocked. Enable them in your browser/app settings and try again." };
     }
     if (permission !== "granted") return { ok: false, reason: "Notification permission was not granted." };
 
-    const reg = await navigator.serviceWorker.ready;
+    const registration = await registerServiceWorker();
+    if (!registration) return { ok: false, reason: "Could not register the notification service worker. Please reload and try again." };
+    const reg = await withTimeout(navigator.serviceWorker.ready, "Service worker startup");
     const vapidKey = await getVapidPublicKey();
     if (!vapidKey) return { ok: false, reason: "Could not load VAPID key from server." };
 
     let subscription = await reg.pushManager.getSubscription();
     if (!subscription) {
-      subscription = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidKey),
-      });
+      subscription = await withTimeout(
+        reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(vapidKey),
+        }),
+        "Push subscription",
+      );
     }
 
-    const res = await fetch(`${basePath}/api/push/subscribe`, {
+    const res = await fetchWithTimeout(`${basePath}/api/push/subscribe`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(subscription.toJSON()),
@@ -73,16 +108,16 @@ export async function subscribeToPush(): Promise<{ ok: boolean; reason?: string 
 export async function unsubscribeFromPush(): Promise<boolean> {
   if (!("serviceWorker" in navigator)) return false;
   try {
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await withTimeout(navigator.serviceWorker.ready, "Service worker startup");
     const sub = await reg.pushManager.getSubscription();
     if (!sub) return true;
-    await fetch(`${basePath}/api/push/unsubscribe`, {
+    const res = await fetchWithTimeout(`${basePath}/api/push/unsubscribe`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ endpoint: sub.endpoint }),
     });
-    await sub.unsubscribe();
-    return true;
+    if (!res.ok) return false;
+    return await withTimeout(sub.unsubscribe(), "Push unsubscribe");
   } catch {
     return false;
   }
@@ -171,43 +206,102 @@ export function useNewMoviesBadge() {
   return { markAllSeen };
 }
 
-export function registerServiceWorker() {
-  if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker
-        .register("/sw.js")
-        .catch(() => {});
-    });
+export async function registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator)) return null;
+  try {
+    return await withTimeout(
+      navigator.serviceWorker.register(`${basePath}/sw.js`, { scope: `${basePath || ""}/` }),
+      "Service worker registration",
+    );
+  } catch (error) {
+    console.warn("Could not register the Vitu notification service worker.", error);
+    return null;
   }
 }
 
 export function PushNotificationPrompt() {
   const [visible, setVisible] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!("Notification" in window) || !("PushManager" in window)) return;
-    if (Notification.permission === "granted") {
-      setSubscribed(true);
-      return;
-    }
-    if (Notification.permission === "denied") return;
-    const dismissedAt = parseInt(localStorage.getItem(PUSH_DISMISSED_KEY) ?? "0", 10);
-    const SEVEN_DAYS = 7 * 24 * 60 * 60 * 1000;
-    if (dismissedAt && Date.now() - dismissedAt < SEVEN_DAYS) return;
-    setTimeout(() => setVisible(true), 5000);
+    let timer: ReturnType<typeof window.setTimeout> | undefined;
+    let mounted = true;
+
+    const isInstalled = () =>
+      window.matchMedia("(display-mode: standalone)").matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+
+    const promptIfInstalled = (installed = isInstalled()) => {
+      if (!installed) return;
+      if (Notification.permission === "granted") {
+        setSubscribed(true);
+        return;
+      }
+      if (Notification.permission === "denied") return;
+
+      let dismissedAt = 0;
+      try {
+        dismissedAt = Number(localStorage.getItem(PUSH_DISMISSED_KEY) ?? 0);
+      } catch {
+        // Continue without the dismissal preference when storage is unavailable.
+      }
+      const sevenDays = 7 * 24 * 60 * 60 * 1000;
+      if (dismissedAt && Date.now() - dismissedAt < sevenDays) return;
+
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (mounted) setVisible(true);
+      }, 700);
+    };
+
+    const onInstalled = () => promptIfInstalled(true);
+    const onDisplayModeChange = (event: MediaQueryListEvent) => {
+      if (event.matches) promptIfInstalled(true);
+    };
+    const displayMode = window.matchMedia("(display-mode: standalone)");
+
+    promptIfInstalled();
+    window.addEventListener("appinstalled", onInstalled);
+    window.addEventListener("pageshow", () => promptIfInstalled());
+    displayMode.addEventListener?.("change", onDisplayModeChange);
+
+    return () => {
+      mounted = false;
+      if (timer !== undefined) window.clearTimeout(timer);
+      window.removeEventListener("appinstalled", onInstalled);
+      displayMode.removeEventListener?.("change", onDisplayModeChange);
+    };
   }, []);
 
   const handleAllow = async () => {
-    const result = await subscribeToPush();
-    setSubscribed(result.ok);
-    setVisible(false);
-    if (result.ok) localStorage.removeItem(PUSH_DISMISSED_KEY);
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await subscribeToPush();
+      if (result.ok) {
+        setSubscribed(true);
+        setVisible(false);
+        try { localStorage.removeItem(PUSH_DISMISSED_KEY); } catch {}
+      } else if (Notification.permission === "denied") {
+        setVisible(false);
+        setError(result.reason ?? "Notifications are blocked in your device settings.");
+      } else {
+        setError(result.reason ?? "Could not enable notifications. Please try again.");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not enable notifications. Please try again.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleDismiss = () => {
     setVisible(false);
-    localStorage.setItem(PUSH_DISMISSED_KEY, String(Date.now()));
+    try { localStorage.setItem(PUSH_DISMISSED_KEY, String(Date.now())); } catch {}
   };
 
   if (!visible || subscribed) return null;
@@ -219,17 +313,18 @@ export function PushNotificationPrompt() {
           <Bell size={18} className="text-primary" />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="font-semibold text-sm">Get notified</p>
+          <p className="font-semibold text-sm">Notifications for Vitu Movies</p>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Stay updated when new movies drop
+            Get alerts for new movies and payment updates.
           </p>
+          {error && <p role="status" className="mt-1 text-xs text-destructive">{error}</p>}
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
-          <Button size="sm" onClick={handleAllow} className="gap-1.5 h-8 text-xs shadow-[0_0_12px_rgba(74,222,128,0.2)]">
-            <Bell size={12} />
-            Allow
+          <Button size="sm" onClick={handleAllow} disabled={busy} className="gap-1.5 h-8 text-xs">
+            {busy ? <Loader2 size={12} className="animate-spin" /> : <Bell size={12} />}
+            {busy ? "Enabling…" : "Allow"}
           </Button>
-          <button onClick={handleDismiss} className="text-muted-foreground hover:text-foreground p-1">
+          <button onClick={handleDismiss} disabled={busy} aria-label="Dismiss notification request" className="text-muted-foreground hover:text-foreground p-1 disabled:opacity-50">
             <X size={16} />
           </button>
         </div>
