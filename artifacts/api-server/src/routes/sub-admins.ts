@@ -6,6 +6,7 @@ import { requireAdmin } from "../lib/admin-auth";
 import { issueSubAdminToken, revokeSubAdminToken, requireSubAdmin, type SubAdminAuthedRequest } from "../lib/sub-admin-auth";
 import { GetVjAnalyticsResponse, VjCreateMovieBody } from "@workspace/api-zod";
 import { getVjWatchStats, isVjWithdrawalUnlocked, VJ_PAYOUT_RATE_UGX } from "../lib/vj-earnings";
+import { imageUrlForClient } from "../lib/media-url";
 
 const router = Router();
 
@@ -279,7 +280,7 @@ router.get("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res
   return res.json(rows.map((m) => ({
     id: m.id,
     title: m.title,
-    imageUrl: m.imageUrl,
+    imageUrl: imageUrlForClient(m.imageUrl, req),
     isSeries: m.isSeries,
     genre: m.genre,
     year: m.year,

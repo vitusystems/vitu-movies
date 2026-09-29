@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { randomUUID } from "node:crypto";
 import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
@@ -22,6 +22,7 @@ import { sendPushToAll } from "../lib/push-helpers";
 import { canDownloadWithPlan, canEarnVjWatchHours, isSubscriptionActive } from "../lib/subscription-entitlements";
 import { requireAdmin } from "../lib/admin-auth";
 import { hlsPublicUrl, keyFromPublicUrl, presignDownloadUrl, sourceIdForKey } from "../lib/wasabi";
+import { imageUrlForClient } from "../lib/media-url";
 
 const router = Router();
 const MAX_WATCH_HEARTBEAT_SECONDS = 30;
@@ -128,12 +129,12 @@ router.get("/", async (req, res) => {
   const likeCounts = await getLikeCounts(movies.map((movie) => movie.id));
 
   return res.json({
-    movies: movies.map((movie) => formatMovie(movie, likeCounts.get(movie.id) ?? 0)),
+    movies: movies.map((movie) => formatMovie(movie, req, likeCounts.get(movie.id) ?? 0)),
     total: Number(countResult[0]?.count ?? 0),
   });
 });
 
-router.get("/featured", async (_req, res) => {
+router.get("/featured", async (req, res) => {
   const movies = await db
     .select()
     .from(moviesTable)
@@ -141,7 +142,7 @@ router.get("/featured", async (_req, res) => {
     .orderBy(desc(moviesTable.createdAt))
     .limit(5);
   const likeCounts = await getLikeCounts(movies.map((movie) => movie.id));
-  return res.json(movies.map((movie) => formatMovie(movie, likeCounts.get(movie.id) ?? 0)));
+  return res.json(movies.map((movie) => formatMovie(movie, req, likeCounts.get(movie.id) ?? 0)));
 });
 
 router.get("/vjs", async (_req, res) => {
@@ -203,7 +204,7 @@ router.get("/:id/related", async (req, res) => {
 
   const likeCounts = await getLikeCounts(related.map(({ movie }) => movie.id));
   return res.json(related.map(({ movie }) =>
-    formatMovie(movie, likeCounts.get(movie.id) ?? 0),
+    formatMovie(movie, req, likeCounts.get(movie.id) ?? 0),
   ));
 });
 
@@ -214,7 +215,7 @@ router.get("/:id", async (req, res) => {
   const movie = await db.select().from(moviesTable).where(eq(moviesTable.id, params.data.id)).limit(1);
   if (!movie[0]) return res.status(404).json({ error: "Movie not found" });
   const likeCounts = await getLikeCounts([movie[0].id]);
-  return res.json(formatMovie(movie[0], likeCounts.get(movie[0].id) ?? 0));
+  return res.json(formatMovie(movie[0], req, likeCounts.get(movie[0].id) ?? 0));
 });
 
 router.post("/:id/view", async (req, res) => {
@@ -492,7 +493,7 @@ router.post("/", requireAdmin, async (req, res) => {
     title: `🎬 New Movie: ${movie.title}`,
     body: description,
     url: `/movie/${movie.id}`,
-    image: movie.imageUrl ?? null,
+    image: imageUrlForClient(movie.imageUrl, req),
     tag: `movie-${movie.id}`,
     data: { movieId: movie.id, kind: "new-movie" },
     actions: [
@@ -501,7 +502,7 @@ router.post("/", requireAdmin, async (req, res) => {
     ],
   }).catch((err) => req.log?.error?.({ err }, "Failed to broadcast new-movie push"));
 
-  return res.status(201).json(formatMovie(movie));
+  return res.status(201).json(formatMovie(movie, req));
 });
 
 router.put("/:id", requireAdmin, async (req, res) => {
@@ -517,7 +518,7 @@ router.put("/:id", requireAdmin, async (req, res) => {
   const [movie] = await db.update(moviesTable).set(movieValues as any).where(eq(moviesTable.id, params.data.id)).returning();
   if (!movie) return res.status(404).json({ error: "Movie not found" });
   const likeCounts = await getLikeCounts([movie.id]);
-  return res.json(formatMovie(movie, likeCounts.get(movie.id) ?? 0));
+  return res.json(formatMovie(movie, req, likeCounts.get(movie.id) ?? 0));
 });
 
 router.delete("/:id", requireAdmin, async (req, res) => {
@@ -528,7 +529,7 @@ router.delete("/:id", requireAdmin, async (req, res) => {
   return res.json({ success: true, message: "Movie deleted" });
 });
 
-function formatMovie(movie: typeof moviesTable.$inferSelect, likeCount = 0) {
+function formatMovie(movie: typeof moviesTable.$inferSelect, req: Request, likeCount = 0) {
   const playbackUrlFor = (source: string): string | null => {
     const key = keyFromPublicUrl(source);
     return key?.startsWith("videos/") ? hlsPublicUrl(sourceIdForKey(key)) : null;
@@ -539,7 +540,7 @@ function formatMovie(movie: typeof moviesTable.$inferSelect, likeCount = 0) {
     id: movie.id,
     title: movie.title,
     description: movie.description,
-    imageUrl: movie.imageUrl,
+    imageUrl: imageUrlForClient(movie.imageUrl, req),
     videoUrl: movie.videoUrl,
     ...(moviePlaybackUrl ? { playbackUrl: moviePlaybackUrl } : {}),
     genre: movie.genre,

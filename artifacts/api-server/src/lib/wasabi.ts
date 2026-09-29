@@ -62,6 +62,14 @@ export function isValidVideoKey(key: string): boolean {
     && !key.split("/").some((part) => !part);
 }
 
+export function isValidImageKey(key: string): boolean {
+  return key.startsWith("images/")
+    && key.length > "images/".length
+    && !key.includes("..")
+    && !key.includes("\\")
+    && !key.split("/").some((part) => !part);
+}
+
 export function sourceIdForKey(key: string): string {
   return createHash("sha256").update(key).digest("hex");
 }

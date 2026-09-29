@@ -1,9 +1,44 @@
 import { Router } from "express";
-import { getObject } from "../lib/wasabi";
+import { getObject, isValidImageKey } from "../lib/wasabi";
 
 const router = Router();
 const SOURCE_ID = /^[a-f0-9]{64}$/;
 const ASSET = /^(?:index\.m3u8|segment-[0-9]{5}\.ts)$/;
+const IMAGE_CONTENT_TYPES = new Set([
+  "image/avif",
+  "image/bmp",
+  "image/gif",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
+router.get("/image", async (req, res) => {
+  const key = typeof req.query.key === "string" ? req.query.key : "";
+  if (!isValidImageKey(key)) return res.status(400).json({ error: "Invalid image path" });
+
+  try {
+    const object = await getObject(key);
+    const contentType = object.contentType?.split(";")[0]?.trim().toLowerCase();
+    if (!contentType || !IMAGE_CONTENT_TYPES.has(contentType)) {
+      object.body.destroy();
+      return res.status(415).json({ error: "Unsupported image type" });
+    }
+
+    res.setHeader("Content-Type", contentType);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "public, max-age=86400, immutable");
+    if (object.contentLength !== undefined) res.setHeader("Content-Length", String(object.contentLength));
+    object.body.on("error", () => {
+      if (!res.headersSent) res.status(502);
+      res.end();
+    });
+    return object.body.pipe(res);
+  } catch (err) {
+    req.log?.error?.({ err }, "Image proxy failed");
+    return res.status(404).json({ error: "Image not found" });
+  }
+});
 
 router.get("/hls/:sourceId/:asset", async (req, res) => {
   const sourceId = typeof req.params.sourceId === "string" ? req.params.sourceId : "";
