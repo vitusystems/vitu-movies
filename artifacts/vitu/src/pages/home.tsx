@@ -8,13 +8,7 @@ import {
 } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { MovieCard } from "@/components/movie-card";
-import { MovieCardLayoutToggle } from "@/components/movie-card-layout-toggle";
-import {
-  getMovieCardListClass,
-  getSavedMovieCardLayout,
-  saveMovieCardLayout,
-  type MovieCardLayout,
-} from "@/components/movie-card-layout";
+import { getMovieCardListClass } from "@/components/movie-card-layout";
 import { useNewMoviesBadge } from "@/components/install-banner";
 // VJ filter buttons removed — VJ search is via the search input
 
@@ -39,7 +33,6 @@ export default function Home() {
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [cardLayout, setCardLayout] = useState<MovieCardLayout>(getSavedMovieCardLayout);
   const [heroIndex, setHeroIndex] = useState(0);
   const heroTimerRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
@@ -98,10 +91,6 @@ export default function Home() {
     const t = setTimeout(() => setDebouncedSearch(searchInput), 400);
     return () => clearTimeout(t);
   }, [searchInput]);
-
-  useEffect(() => {
-    saveMovieCardLayout(cardLayout);
-  }, [cardLayout]);
 
   const goToPage = (p: number) => {
     const next = Math.min(Math.max(1, p), totalPages);
@@ -258,14 +247,11 @@ export default function Home() {
       </section>
 
       {/* Main Content */}
-      <div className="container mx-auto px-4 md:px-8 py-12 space-y-16">
+      <div className="container mx-auto px-4 md:px-8 pt-0 pb-12 space-y-16">
         <section ref={browseRef} className="scroll-mt-20">
           <div className="flex flex-col gap-5 mb-8">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="text-xl md:text-3xl font-bold tracking-tight">Browse Library</h2>
-                <MovieCardLayoutToggle value={cardLayout} onChange={setCardLayout} />
-              </div>
+              <h2 className="text-xl md:text-3xl font-bold tracking-tight">Browse Library</h2>
               {/* Search */}
               <div className="relative w-full sm:w-72">
                 <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -320,23 +306,16 @@ export default function Home() {
           </div>
 
           {isLoadingMovies ? (
-            <div className={getMovieCardListClass(cardLayout)}>
+            <div className={getMovieCardListClass("grid")}>
               {Array.from({ length: 10 }).map((_, i) => (
-                <Skeleton
-                  key={i}
-                  className={
-                    cardLayout === "horizontal"
-                      ? "h-36 rounded-xl"
-                      : "aspect-[2/3] rounded-xl"
-                  }
-                />
+                <Skeleton key={i} className="aspect-[2/3] rounded-xl" />
               ))}
             </div>
           ) : moviesData?.movies && moviesData.movies.length > 0 ? (
             <>
-              <div className={getMovieCardListClass(cardLayout)}>
+              <div className={getMovieCardListClass("grid")}>
                 {moviesData.movies.map((movie, index) => (
-                  <MovieCard key={movie.id} movie={movie} index={index} layout={cardLayout} />
+                  <MovieCard key={movie.id} movie={movie} index={index} />
                 ))}
               </div>
 

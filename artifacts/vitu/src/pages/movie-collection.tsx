@@ -3,13 +3,7 @@ import { ChevronLeft, ChevronRight, Film, Languages, Search, X } from "lucide-re
 import { useListMovies } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { MovieCard } from "@/components/movie-card";
-import { MovieCardLayoutToggle } from "@/components/movie-card-layout-toggle";
-import {
-  getMovieCardListClass,
-  getSavedMovieCardLayout,
-  saveMovieCardLayout,
-  type MovieCardLayout,
-} from "@/components/movie-card-layout";
+import { getMovieCardListClass } from "@/components/movie-card-layout";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -19,13 +13,8 @@ const PAGE_SIZE = 50;
 export default function MovieCollectionPage({ kind }: { kind: CollectionKind }) {
   const isClearCopy = kind === "clear-copies";
   const [page, setPage] = useState(1);
-  const [cardLayout, setCardLayout] = useState<MovieCardLayout>(getSavedMovieCardLayout);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-
-  useEffect(() => {
-    saveMovieCardLayout(cardLayout);
-  }, [cardLayout]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300);
@@ -51,17 +40,14 @@ export default function MovieCollectionPage({ kind }: { kind: CollectionKind }) 
   return (
     <Layout>
       <section className="container mx-auto w-full max-w-screen-2xl px-4 py-8 md:px-8 md:py-12">
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-primary/30 bg-primary/10">
-              <CategoryIcon size={21} className="text-primary" aria-hidden="true" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight md:text-3xl">{title}</h1>
-              <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-            </div>
+        <div className="mb-8 flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-primary/30 bg-primary/10">
+            <CategoryIcon size={21} className="text-primary" aria-hidden="true" />
           </div>
-          <MovieCardLayoutToggle value={cardLayout} onChange={setCardLayout} />
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight md:text-3xl">{title}</h1>
+            <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+          </div>
         </div>
 
         <div className="relative mb-6 max-w-xl">
@@ -99,12 +85,9 @@ export default function MovieCollectionPage({ kind }: { kind: CollectionKind }) 
         </div>
 
         {isLoading ? (
-          <div className={getMovieCardListClass(cardLayout)}>
+          <div className={getMovieCardListClass("grid")}>
             {Array.from({ length: 10 }).map((_, index) => (
-              <Skeleton
-                key={index}
-                className={cardLayout === "horizontal" ? "h-36 rounded-xl" : "aspect-[2/3] rounded-xl"}
-              />
+              <Skeleton key={index} className="aspect-[2/3] rounded-xl" />
             ))}
           </div>
         ) : isError ? (
@@ -114,9 +97,9 @@ export default function MovieCollectionPage({ kind }: { kind: CollectionKind }) 
           </div>
         ) : movies.length > 0 ? (
           <>
-            <div className={getMovieCardListClass(cardLayout)}>
+            <div className={getMovieCardListClass("grid")}>
               {movies.map((movie, index) => (
-                <MovieCard key={movie.id} movie={movie} index={index} layout={cardLayout} />
+                <MovieCard key={movie.id} movie={movie} index={index} />
               ))}
             </div>
             {totalPages > 1 && (
