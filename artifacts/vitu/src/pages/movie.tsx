@@ -459,7 +459,7 @@ export default function MovieDetail() {
                 ) : isRelatedMoviesError ? (
                   <p className="text-sm text-muted-foreground">Related movies couldn’t be loaded.</p>
                 ) : relatedMovies.length > 0 ? (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 xl:gap-4">
                     {relatedMovies.map((relatedMovie, index) => (
                       <MovieCard key={relatedMovie.id} movie={relatedMovie} index={index} />
                     ))}
