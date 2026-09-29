@@ -29,6 +29,7 @@ const MAX_CONCURRENT = 1;
 const MAX_RETAINED_COMPLETED = 128;
 const WORKER_LEASE_MS = 2 * 60 * 1000;
 const WORKER_HEARTBEAT_MS = 30 * 1000;
+const SEGMENT_UPLOAD_CONCURRENCY = 4;
 let active = 0;
 
 export function sourceIdForVideoKey(key: string): string {
@@ -218,13 +219,35 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string): Prom
     const sourcePath = join(workDir, "source.mp4");
     const source = await getObject(key);
     await pipeline(source.body, createWriteStream(sourcePath));
-    await runFfmpeg(sourcePath, workDir);
-    const assets = (await readdir(workDir)).filter((asset) => asset !== "source.mp4");
-    // Publish segments before the manifest: a manifest is the atomic readiness marker.
-    for (const asset of assets.filter((name) => name.endsWith(".ts")).sort()) {
-      await putObject(`hls/${job.sourceId}/${asset}`, await readFile(join(workDir, asset)), "video/mp2t");
+    const streams = await probeMedia(sourcePath);
+    const video = streams.find((stream) => stream.codec_type === "video");
+    const audio = streams.find((stream) => stream.codec_type === "audio");
+    if (!video) throw new Error("Uploaded file contains no video stream");
+
+    const outputDir = join(workDir, "hls");
+    await mkdir(outputDir, { recursive: true });
+    if (video.codec_name === "h264" && ["yuv420p", "yuvj420p"].includes(video.pix_fmt ?? "")) {
+      try {
+        await runFfmpeg(sourcePath, outputDir, "copy", audio);
+        logger.info({ sourceId: job.sourceId, videoCodec: video.codec_name }, "Created HLS using stream copy");
+      } catch (error) {
+        logger.warn({ err: error, sourceId: job.sourceId }, "Stream copy failed; retrying with fast encoding");
+        await rm(outputDir, { recursive: true, force: true });
+        await mkdir(outputDir, { recursive: true });
+        await runFfmpeg(sourcePath, outputDir, "encode", audio);
+      }
+    } else {
+      logger.info(
+        { sourceId: job.sourceId, videoCodec: video.codec_name, pixelFormat: video.pix_fmt },
+        "Re-encoding video for HLS compatibility",
+      );
+      await runFfmpeg(sourcePath, outputDir, "encode", audio);
     }
-    const playlist = await readFile(join(workDir, "index.m3u8"));
+
+    const assets = (await readdir(outputDir)).filter((asset) => asset.endsWith(".ts")).sort();
+    // Publish segments before the manifest: a manifest is the atomic readiness marker.
+    await uploadSegments(outputDir, job.sourceId, assets);
+    const playlist = await readFile(join(outputDir, "index.m3u8"));
     await putObject(`hls/${job.sourceId}/index.m3u8`, playlist, "application/vnd.apple.mpegurl");
     const [ready] = await db.update(mediaTranscodeJobsTable)
       .set({
@@ -264,26 +287,104 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string): Prom
   }
 }
 
-function runFfmpeg(input: string, outputDir: string): Promise<void> {
+interface ProbeStream {
+  codec_type?: string;
+  codec_name?: string;
+  pix_fmt?: string;
+}
+
+async function probeMedia(input: string): Promise<ProbeStream[]> {
   return new Promise((resolve, reject) => {
-    const child = spawn("ffmpeg", [
-      "-y", "-i", input,
-      "-c:v", "libx264", "-preset", "veryfast", "-threads", "2", "-sc_threshold", "0",
-      "-force_key_frames", "expr:gte(t,n_forced*10)",
-      "-c:a", "aac",
+    const child = spawn("ffprobe", [
+      "-v", "error",
+      "-show_entries", "stream=codec_type,codec_name,pix_fmt",
+      "-of", "json",
+      input,
+    ], { stdio: ["ignore", "pipe", "ignore"] });
+    const chunks: Buffer[] = [];
+    child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+    child.once("error", reject);
+    child.once("close", (code) => {
+      if (code !== 0) {
+        reject(new Error(`ffprobe exited with ${code}`));
+        return;
+      }
+      try {
+        const result = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { streams?: ProbeStream[] };
+        resolve(result.streams ?? []);
+      } catch (error) {
+        reject(error);
+      }
+    });
+  });
+}
+
+async function uploadSegments(outputDir: string, sourceId: string, assets: string[]): Promise<void> {
+  let nextIndex = 0;
+  const workers = Array.from(
+    { length: Math.min(SEGMENT_UPLOAD_CONCURRENCY, assets.length) },
+    async () => {
+      while (nextIndex < assets.length) {
+        const asset = assets[nextIndex++];
+        await putObject(
+          `hls/${sourceId}/${asset}`,
+          await readFile(join(outputDir, asset)),
+          "video/mp2t",
+        );
+      }
+    },
+  );
+  const results = await Promise.allSettled(workers);
+  const failed = results.find((result) => result.status === "rejected");
+  if (failed?.status === "rejected") throw failed.reason;
+}
+
+function runFfmpeg(
+  input: string,
+  outputDir: string,
+  mode: "copy" | "encode",
+  audio?: ProbeStream,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const args = ["-y", "-i", input, "-map", "0:v:0"];
+    if (audio) args.push("-map", "0:a:0");
+    if (mode === "copy") {
+      args.push("-c:v", "copy", "-bsf:v", "h264_mp4toannexb");
+    } else {
+      args.push(
+        "-c:v", "libx264",
+        "-preset", "ultrafast",
+        "-threads", "0",
+        "-sc_threshold", "0",
+        "-force_key_frames", "expr:gte(t,n_forced*10)",
+      );
+    }
+    if (audio?.codec_name === "aac") {
+      args.push("-c:a", "copy");
+    } else if (audio) {
+      args.push("-c:a", "aac", "-b:a", "128k");
+    } else {
+      args.push("-an");
+    }
+    args.push(
       "-f", "hls", "-hls_time", "10", "-hls_list_size", "0",
-      "-hls_playlist_type", "vod", "-hls_flags", "independent_segments",
+      "-hls_playlist_type", "vod",
       "-hls_segment_filename", join(outputDir, "segment-%05d.ts"),
       join(outputDir, "index.m3u8"),
-    ], { stdio: ["ignore", "ignore", "ignore"] });
+    );
+    if (mode === "encode") args.splice(-4, 0, "-hls_flags", "independent_segments");
+    const child = spawn("ffmpeg", args, { stdio: ["ignore", "ignore", "ignore"] });
     child.once("error", reject);
     child.once("exit", async (code) => {
       if (code !== 0) return reject(new Error(`ffmpeg exited with ${code}`));
       try {
         const playlist = await readFile(join(outputDir, "index.m3u8"), "utf8");
         const durations = [...playlist.matchAll(/#EXTINF:([0-9.]+)/g)].map((match) => Number(match[1]));
-        if (!durations.length || durations.slice(0, -1).some((duration) => duration < 9 || duration > 11)) {
-          return reject(new Error("HLS segments are not approximately ten seconds"));
+        const invalidDuration = durations.some((duration) => !Number.isFinite(duration) || duration <= 0);
+        const badEncodedSegments = mode === "encode"
+          && durations.slice(0, -1).some((duration) => duration < 9 || duration > 11);
+        if (!durations.length || invalidDuration || badEncodedSegments) {
+          return reject(new Error("HLS playlist does not contain valid segment durations"));
         }
         resolve();
       } catch (error) {
