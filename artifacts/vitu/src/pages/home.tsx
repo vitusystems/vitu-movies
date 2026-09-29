@@ -124,7 +124,7 @@ export default function Home() {
   return (
     <Layout>
       {/* Hero Section */}
-      <section className="relative w-full h-[72vh] min-h-[520px] flex items-end overflow-hidden">
+      <section className="relative w-full h-[50svh] min-h-[320px] md:h-[72vh] md:min-h-[520px] flex items-end overflow-hidden">
         {isLoadingFeatured ? (
           <Skeleton className="absolute inset-0 w-full h-full bg-muted" />
         ) : heroMovie ? (
@@ -141,15 +141,15 @@ export default function Home() {
                 <img
                   src={heroMovie.imageUrl}
                   alt={heroMovie.title}
-                  className="w-full h-full object-cover object-top"
-                  style={{ opacity: 0.75 }}
+                  className="w-full h-full object-cover object-top opacity-100 md:opacity-75"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-background via-background/50 to-transparent" />
-                <div className="absolute inset-0 bg-gradient-to-r from-background/70 via-background/20 to-transparent" />
+                <div className="absolute inset-0 hidden bg-gradient-to-t from-background via-background/50 to-transparent md:block" />
+                <div className="absolute inset-0 hidden bg-gradient-to-r from-background/70 via-background/20 to-transparent md:block" />
+                <div className="mobile-hero-blur pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[55%] md:hidden" />
               </motion.div>
             </AnimatePresence>
 
-            <div className="container relative z-10 mx-auto px-4 md:px-8 pb-16">
+            <div className="container relative z-10 mx-auto px-4 md:px-8 pb-10 md:pb-16">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={heroMovie.id}
@@ -157,43 +157,43 @@ export default function Home() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -10 }}
                   transition={{ duration: 0.5 }}
-                  className="max-w-2xl"
+                  className="w-full max-w-2xl"
                 >
-                  <div className="flex gap-2 mb-4 text-sm font-medium">
-                    <span className="bg-primary/20 text-primary px-2 py-1 rounded">{heroMovie.year}</span>
-                    <span className="bg-primary/20 text-primary px-2 py-1 rounded">{heroMovie.rating}</span>
-                    <span className="bg-primary/20 text-primary px-2 py-1 rounded">{heroMovie.duration}</span>
+                  <div className="flex flex-wrap gap-1.5 mb-2 text-[11px] md:gap-2 md:mb-4 md:text-sm font-medium">
+                    <span className="bg-primary/20 text-primary px-1.5 py-0.5 rounded md:px-2 md:py-1">{heroMovie.year}</span>
+                    <span className="bg-primary/20 text-primary px-1.5 py-0.5 rounded md:px-2 md:py-1">{heroMovie.rating}</span>
+                    <span className="bg-primary/20 text-primary px-1.5 py-0.5 rounded md:px-2 md:py-1">{heroMovie.duration}</span>
                     {(heroMovie as any).vj && (
-                      <span className="bg-white/10 text-white/80 px-2 py-1 rounded text-xs">VJ: {(heroMovie as any).vj}</span>
+                      <span className="bg-white/10 text-white/80 px-1.5 py-0.5 rounded text-[10px] md:px-2 md:py-1 md:text-xs">VJ: {(heroMovie as any).vj}</span>
                     )}
                   </div>
-                  <h1 className="text-5xl md:text-7xl font-bold tracking-tighter mb-4 text-white drop-shadow-lg">
+                  <h1 className="text-2xl leading-tight sm:text-3xl md:text-7xl font-bold tracking-tighter mb-1 md:mb-4 text-white drop-shadow-lg line-clamp-2 md:line-clamp-none">
                     {heroMovie.title}
                   </h1>
-                  <p className="text-lg md:text-xl text-gray-200 mb-8 line-clamp-3 drop-shadow">
+                  <p className="text-sm leading-snug md:text-xl text-gray-200 mb-3 md:mb-8 line-clamp-2 md:line-clamp-3 drop-shadow">
                     {heroMovie.description}
                   </p>
-                  <div className="flex gap-4">
+                  <div className="flex gap-2 md:gap-4">
                     <Link href={`/movie/${heroMovie.id}`}>
                       <Button
                         size="lg"
                         aria-label={`${heroMovie.viewCount.toLocaleString()} views, ${heroMovie.likeCount.toLocaleString()} likes`}
-                        className="gap-5 text-sm shadow-[0_0_20px_rgba(74,222,128,0.3)]"
+                        className="h-10 px-3 md:h-11 md:px-8 gap-2 md:gap-5 text-xs md:text-sm shadow-[0_0_20px_rgba(74,222,128,0.3)]"
                       >
                         <span className="inline-flex items-center gap-1.5">
-                          <Eye size={17} aria-hidden="true" />
+                          <Eye size={17} className="h-3.5 w-3.5 md:h-[17px] md:w-[17px]" aria-hidden="true" />
                           {heroMovie.viewCount.toLocaleString()}
                         </span>
                         <span className="inline-flex items-center gap-1.5">
-                          <Heart size={17} aria-hidden="true" />
+                          <Heart size={17} className="h-3.5 w-3.5 md:h-[17px] md:w-[17px]" aria-hidden="true" />
                           {heroMovie.likeCount.toLocaleString()}
                         </span>
                       </Button>
                     </Link>
                     {!heroMovie.isFree && (
                       <Link href="/subscribe">
-                        <Button size="lg" variant="outline" className="gap-2 border-white/30 text-white hover:bg-white/10">
-                          <CreditCard size={20} />
+                        <Button size="lg" variant="outline" className="h-10 px-3 md:h-11 md:px-8 gap-1.5 md:gap-2 border-white/30 text-xs md:text-sm text-white hover:bg-white/10">
+                          <CreditCard size={20} className="h-4 w-4 md:h-5 md:w-5" />
                           Subscribe
                         </Button>
                       </Link>
@@ -225,13 +225,13 @@ export default function Home() {
               <>
                 <button
                   onClick={() => goHero((heroIndex - 1 + heroMovies.length) % heroMovies.length)}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/40 flex items-center justify-center text-white hover:bg-black/60 transition-colors"
+                  className="absolute left-3 top-[38%] md:top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/40 flex items-center justify-center text-white hover:bg-black/60 transition-colors"
                 >
                   <ChevronLeft size={20} />
                 </button>
                 <button
                   onClick={() => goHero((heroIndex + 1) % heroMovies.length)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/40 flex items-center justify-center text-white hover:bg-black/60 transition-colors"
+                  className="absolute right-3 top-[38%] md:top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/40 flex items-center justify-center text-white hover:bg-black/60 transition-colors"
                 >
                   <ChevronRight size={20} />
                 </button>
