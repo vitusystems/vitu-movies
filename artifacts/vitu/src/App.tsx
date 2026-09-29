@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/reac
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ClerkProvider, SignIn, SignUp, useClerk, useUser, useAuth } from "@clerk/react";
-import { ThemeProvider } from "next-themes";
+import { ThemeProvider, useTheme } from "next-themes";
 import { setAdminTokenGetter } from "@workspace/api-client-react";
 
 setAdminTokenGetter(() => {
@@ -356,8 +356,20 @@ function ClerkProviderWithRoutes() {
 // to receive a server-minted, expiring token. There is no client-side auto-grant.
 
 function PwaBootstrap() {
-  useEffect(() => { registerServiceWorker(); }, []);
+  useEffect(() => { void registerServiceWorker(); }, []);
   useNewMoviesBadge();
+  return null;
+}
+
+function SystemDarkPalette() {
+  const { theme, resolvedTheme } = useTheme();
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("system-dark", theme === "system" && resolvedTheme === "dark");
+    return () => root.classList.remove("system-dark");
+  }, [theme, resolvedTheme]);
+
   return null;
 }
 
@@ -371,6 +383,7 @@ function App() {
       disableTransitionOnChange
     >
       <WouterRouter base={basePath}>
+        <SystemDarkPalette />
         <PwaBootstrap />
         <ClerkProviderWithRoutes />
         <InstallBanner />

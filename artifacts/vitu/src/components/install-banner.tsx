@@ -14,8 +14,12 @@ const PERMISSION_TIMEOUT_MS = 45_000;
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
+export function deferPushPromptForAWeek(): void {
+  try { localStorage.setItem(PUSH_DISMISSED_KEY, String(Date.now())); } catch {}
+}
+
 function withTimeout<T>(operation: Promise<T>, label: string, timeoutMs = PUSH_OPERATION_TIMEOUT_MS): Promise<T> {
-  let timeoutId: ReturnType<typeof window.setTimeout> | undefined;
+  let timeoutId: number | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timeoutId = window.setTimeout(
       () => reject(new Error(`${label} timed out. Please try again.`)),
@@ -81,7 +85,7 @@ export async function subscribeToPush(): Promise<{ ok: boolean; reason?: string 
     const vapidKey = await getVapidPublicKey();
     if (!vapidKey) return { ok: false, reason: "Could not load VAPID key from server." };
 
-    let subscription = await reg.pushManager.getSubscription();
+    let subscription = await withTimeout(reg.pushManager.getSubscription(), "Push subscription lookup");
     if (!subscription) {
       subscription = await withTimeout(
         reg.pushManager.subscribe({
@@ -109,7 +113,7 @@ export async function unsubscribeFromPush(): Promise<boolean> {
   if (!("serviceWorker" in navigator)) return false;
   try {
     const reg = await withTimeout(navigator.serviceWorker.ready, "Service worker startup");
-    const sub = await reg.pushManager.getSubscription();
+    const sub = await withTimeout(reg.pushManager.getSubscription(), "Push subscription lookup");
     if (!sub) return true;
     const res = await fetchWithTimeout(`${basePath}/api/push/unsubscribe`, {
       method: "DELETE",
@@ -227,51 +231,74 @@ export function PushNotificationPrompt() {
 
   useEffect(() => {
     if (!("Notification" in window) || !("PushManager" in window)) return;
-    let timer: ReturnType<typeof window.setTimeout> | undefined;
+    let timer: number | undefined;
     let mounted = true;
+    let checking = false;
 
     const isInstalled = () =>
       window.matchMedia("(display-mode: standalone)").matches ||
       (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
 
-    const promptIfInstalled = (installed = isInstalled()) => {
+    const promptIfInstalled = async (installed = isInstalled()) => {
       if (!installed) return;
-      if (Notification.permission === "granted") {
-        setSubscribed(true);
-        return;
-      }
       if (Notification.permission === "denied") return;
+      if (checking) return;
+      checking = true;
 
-      let dismissedAt = 0;
       try {
-        dismissedAt = Number(localStorage.getItem(PUSH_DISMISSED_KEY) ?? 0);
-      } catch {
-        // Continue without the dismissal preference when storage is unavailable.
+        if (Notification.permission === "granted") {
+          try {
+            const registration = await registerServiceWorker();
+            if (registration) {
+              const active = await withTimeout(navigator.serviceWorker.ready, "Service worker startup");
+              const subscription = await withTimeout(active.pushManager.getSubscription(), "Push subscription lookup");
+              if (subscription) {
+                setSubscribed(true);
+                return;
+              }
+            }
+          } catch {
+            // Keep the enable prompt available when an earlier registration is incomplete.
+          }
+        }
+
+        let dismissedAt = 0;
+        try {
+          dismissedAt = Number(localStorage.getItem(PUSH_DISMISSED_KEY) ?? 0);
+        } catch {
+          // Continue without the dismissal preference when storage is unavailable.
+        }
+        const sevenDays = 7 * 24 * 60 * 60 * 1000;
+        if (dismissedAt && Date.now() - dismissedAt < sevenDays) return;
+
+        if (timer !== undefined) window.clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          if (mounted) setVisible(true);
+        }, 700);
+      } finally {
+        checking = false;
       }
-      const sevenDays = 7 * 24 * 60 * 60 * 1000;
-      if (dismissedAt && Date.now() - dismissedAt < sevenDays) return;
-
-      if (timer !== undefined) window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        if (mounted) setVisible(true);
-      }, 700);
     };
 
-    const onInstalled = () => promptIfInstalled(true);
+    const onInstalled = () => { void promptIfInstalled(true); };
     const onDisplayModeChange = (event: MediaQueryListEvent) => {
-      if (event.matches) promptIfInstalled(true);
+      if (event.matches) void promptIfInstalled(true);
     };
+    const checkInstalledMode = () => { void promptIfInstalled(); };
     const displayMode = window.matchMedia("(display-mode: standalone)");
 
-    promptIfInstalled();
+    void promptIfInstalled();
     window.addEventListener("appinstalled", onInstalled);
-    window.addEventListener("pageshow", () => promptIfInstalled());
+    window.addEventListener("pageshow", checkInstalledMode);
+    document.addEventListener("visibilitychange", checkInstalledMode);
     displayMode.addEventListener?.("change", onDisplayModeChange);
 
     return () => {
       mounted = false;
       if (timer !== undefined) window.clearTimeout(timer);
       window.removeEventListener("appinstalled", onInstalled);
+      window.removeEventListener("pageshow", checkInstalledMode);
+      document.removeEventListener("visibilitychange", checkInstalledMode);
       displayMode.removeEventListener?.("change", onDisplayModeChange);
     };
   }, []);
@@ -301,7 +328,7 @@ export function PushNotificationPrompt() {
 
   const handleDismiss = () => {
     setVisible(false);
-    try { localStorage.setItem(PUSH_DISMISSED_KEY, String(Date.now())); } catch {}
+    deferPushPromptForAWeek();
   };
 
   if (!visible || subscribed) return null;

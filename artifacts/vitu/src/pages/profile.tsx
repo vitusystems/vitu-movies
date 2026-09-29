@@ -13,7 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { Crown, Camera, Save, Mail, Loader2, Phone, Bell, BellOff, CheckCircle2, Gift, Copy, Share2, Check, Download, ReceiptText, Clock3, RefreshCw, RotateCcw, ShieldAlert } from "lucide-react";
 import { motion } from "framer-motion";
-import { subscribeToPush, unsubscribeFromPush } from "@/components/install-banner";
+import { deferPushPromptForAWeek, subscribeToPush, unsubscribeFromPush } from "@/components/install-banner";
 import { DeviceSessionsCard } from "@/components/device-sessions-card";
 import { DownloadHistoryCard } from "@/components/download-history-card";
 import { ThemePreferenceCard } from "@/components/theme-preference-card";
@@ -496,10 +496,19 @@ function ProfileContent() {
           toast({ title: result.reason ?? "Could not enable notifications", variant: "destructive" });
         }
       } else {
-        await unsubscribeFromPush();
+        const removed = await unsubscribeFromPush();
+        if (!removed) throw new Error("Could not disable notifications. Please try again.");
         setPushSubscribed(false);
+        deferPushPromptForAWeek();
         toast({ title: "Notifications disabled on this device" });
       }
+    } catch (err) {
+      toast({
+        title: "Could not update notifications",
+        description: err instanceof Error ? err.message : "Please try again.",
+        variant: "destructive",
+      });
+      if ("Notification" in window) setPushPermission(Notification.permission);
     } finally {
       setPushBusy(false);
     }

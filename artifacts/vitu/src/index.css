@@ -185,6 +185,33 @@
   --chart-5: 170 55% 38%;
 }
 
+.system-dark {
+  --background: 155 18% 13%;
+  --foreground: 140 20% 92%;
+  --border: 150 14% 23%;
+  --card: 152 20% 17%;
+  --card-foreground: 140 20% 92%;
+  --card-border: 150 15% 24%;
+  --sidebar: 152 22% 14%;
+  --sidebar-foreground: 140 20% 90%;
+  --sidebar-border: 150 14% 22%;
+  --sidebar-primary: 142 70% 45%;
+  --sidebar-primary-foreground: 155 25% 12%;
+  --sidebar-accent: 150 16% 21%;
+  --sidebar-accent-foreground: 140 20% 90%;
+  --sidebar-ring: 142 70% 45%;
+  --popover: 152 20% 17%;
+  --popover-foreground: 140 20% 92%;
+  --popover-border: 150 15% 24%;
+  --secondary: 150 16% 23%;
+  --secondary-foreground: 140 20% 91%;
+  --muted: 150 16% 21%;
+  --muted-foreground: 140 12% 65%;
+  --accent: 150 16% 23%;
+  --accent-foreground: 140 20% 90%;
+  --input: 150 15% 27%;
+}
+
 @layer base {
   * {
     @apply border-border;
