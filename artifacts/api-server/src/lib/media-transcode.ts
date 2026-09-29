@@ -172,7 +172,8 @@ async function claimJob(sourceId: string): Promise<void> {
   active += 1;
   const job = toTranscodeJob(row);
   jobs.set(sourceId, job);
-  void runTranscode(row.sourceKey, job, owner)
+  const queueWaitMs = Math.max(0, Date.now() - row.createdAt.getTime());
+  void runTranscode(row.sourceKey, job, owner, queueWaitMs)
     .catch((error) => logger.error({ err: error, sourceId }, "Transcode worker failed unexpectedly"))
     .finally(async () => {
       active -= 1;
@@ -198,7 +199,7 @@ async function pumpPendingJobs(): Promise<void> {
   }
 }
 
-async function runTranscode(key: string, job: TranscodeJob, owner: string): Promise<void> {
+async function runTranscode(key: string, job: TranscodeJob, owner: string, queueWaitMs: number): Promise<void> {
   const workDir = join("/tmp", `vitu-hls-${randomUUID()}`);
   const startedAt = performance.now();
   const stageDurationsMs: Record<string, number> = {};
@@ -297,8 +298,15 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string): Prom
       .returning();
     if (ready) Object.assign(job, toTranscodeJob(ready));
     const totalDurationMs = Math.round(performance.now() - startedAt);
-    const timing = { sourceId: job.sourceId, ...stageDurationsMs, totalDurationMs };
-    if (totalDurationMs > 180_000) {
+    const endToEndMs = queueWaitMs + totalDurationMs;
+    const timing = {
+      sourceId: job.sourceId,
+      queueWaitMs,
+      ...stageDurationsMs,
+      totalDurationMs,
+      endToEndMs,
+    };
+    if (endToEndMs > 180_000) {
       logger.warn(timing, "HLS preparation exceeded the three-minute target");
     } else {
       logger.info(timing, "HLS preparation met the three-minute target");
