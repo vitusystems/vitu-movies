@@ -107,18 +107,18 @@ export default function UnifiedSignInForm({ onMoreOptions }: UnifiedSignInFormPr
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
-      <Card className="w-full max-w-md border-[#1e3a24] bg-[#0d1f11] shadow-2xl">
+      <Card className="w-full max-w-md border-border bg-card shadow-2xl">
         <CardHeader className="space-y-2 text-center">
-          <div className="text-xl font-black tracking-tight text-[#4ade80]">VITU</div>
-          <CardTitle className="text-2xl font-bold text-[#e8f5e2]">Welcome back to Vitu</CardTitle>
-          <CardDescription className="text-[#7aad82]">
+          <div className="text-xl font-black tracking-tight text-primary">VITU</div>
+          <CardTitle className="text-2xl font-bold text-foreground">Welcome back to Vitu</CardTitle>
+          <CardDescription className="text-muted-foreground">
             Sign in to access your account.
           </CardDescription>
         </CardHeader>
         <form onSubmit={submit}>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="sign-in-identifier" className="text-[#b3d9bc]">
+              <Label htmlFor="sign-in-identifier" className="text-muted-foreground">
                 Email or username
               </Label>
               <Input
@@ -130,11 +130,11 @@ export default function UnifiedSignInForm({ onMoreOptions }: UnifiedSignInFormPr
                 placeholder="you@example.com or username"
                 required
                 disabled={!isLoaded || busy}
-                className="border-[#1e3a24] bg-[#16291a] text-[#e8f5e2]"
+                className="border-input bg-background text-foreground"
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="sign-in-password" className="text-[#b3d9bc]">
+              <Label htmlFor="sign-in-password" className="text-muted-foreground">
                 Password
               </Label>
               <Input
@@ -145,7 +145,7 @@ export default function UnifiedSignInForm({ onMoreOptions }: UnifiedSignInFormPr
                 autoComplete="current-password"
                 required
                 disabled={!isLoaded || busy}
-                className="border-[#1e3a24] bg-[#16291a] text-[#e8f5e2]"
+                className="border-input bg-background text-foreground"
               />
             </div>
             {errorMessage && (
@@ -155,7 +155,7 @@ export default function UnifiedSignInForm({ onMoreOptions }: UnifiedSignInFormPr
             )}
             <Button
               type="submit"
-              className="w-full bg-[#4ade80] font-semibold text-[#0d1f11] hover:bg-[#6ee78a]"
+              className="w-full bg-primary font-semibold text-primary-foreground hover:opacity-90"
               disabled={!isLoaded || busy || !identifier.trim() || !password}
             >
               {busy ? "Signing in..." : "Sign In"}
@@ -163,14 +163,14 @@ export default function UnifiedSignInForm({ onMoreOptions }: UnifiedSignInFormPr
             <Button
               type="button"
               variant="outline"
-              className="w-full border-[#1e3a24] bg-[#16291a] text-[#e8f5e2] hover:bg-[#1e3a24]"
+              className="w-full border-border bg-background text-foreground hover:bg-muted"
               onClick={onMoreOptions}
             >
               Use Google or another sign-in method
             </Button>
-            <p className="text-center text-sm text-[#7aad82]">
+            <p className="text-center text-sm text-muted-foreground">
               Don&apos;t have an account?{" "}
-              <Link href="/sign-up" className="font-medium text-[#4ade80] hover:underline">
+              <Link href="/sign-up" className="font-medium text-primary hover:underline">
                 Sign up
               </Link>
             </p>

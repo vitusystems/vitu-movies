@@ -10,9 +10,10 @@ import { tokenCache } from "@clerk/expo/token-cache";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import * as SystemUI from "expo-system-ui";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -20,7 +21,9 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { customFetch, setAuthTokenGetter, setBaseUrl } from "@workspace/api-client-react";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { useColors } from "@/hooks/useColors";
 import { DownloadsProvider } from "@/lib/downloads";
+import { ThemeProvider, useThemePreference } from "@/lib/theme";
 import { AuthTokenReadyContext, UserProvider, useUser } from "@/lib/user";
 
 SplashScreen.preventAutoHideAsync();
@@ -44,14 +47,35 @@ if (!publishableKey) {
 const proxyUrl = process.env.EXPO_PUBLIC_CLERK_PROXY_URL || undefined;
 
 function RootLayoutNav() {
+  const colors = useColors();
   return (
-    <Stack screenOptions={{ headerBackTitle: "Back", headerShown: false, contentStyle: { backgroundColor: "#0a0f0a" } }}>
+    <Stack screenOptions={{ headerBackTitle: "Back", headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="movie/[id]" options={{ animation: "fade_from_bottom" }} />
       <Stack.Screen name="downloads" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="sign-in" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
       <Stack.Screen name="vj" />
     </Stack>
+  );
+}
+
+function ThemedAppShell() {
+  const colors = useColors();
+  const { resolvedColorScheme } = useThemePreference();
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    void SystemUI.setBackgroundColorAsync(colors.background).catch((error) => {
+      console.warn("Unable to sync the system UI background with the selected theme.", error);
+    });
+  }, [colors.background]);
+
+  return (
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
+      <KeyboardProvider>
+        <StatusBar style={resolvedColorScheme === "dark" ? "light" : "dark"} />
+        <RootLayoutNav />
+      </KeyboardProvider>
+    </GestureHandlerRootView>
   );
 }
 
@@ -125,23 +149,20 @@ export default function RootLayout() {
     <ClerkProvider publishableKey={publishableKey!} tokenCache={tokenCache} proxyUrl={proxyUrl}>
       <ClerkLoaded>
         <SafeAreaProvider>
-          <ErrorBoundary>
-            <AuthTokenBridge>
-              <QueryClientProvider client={queryClient}>
-                <UserProvider>
-                  <PresenceHeartbeat />
-                  <DownloadsProvider>
-                    <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#0a0f0a" }}>
-                      <KeyboardProvider>
-                        <StatusBar style="light" />
-                        <RootLayoutNav />
-                      </KeyboardProvider>
-                    </GestureHandlerRootView>
-                  </DownloadsProvider>
-                </UserProvider>
-              </QueryClientProvider>
-            </AuthTokenBridge>
-          </ErrorBoundary>
+          <ThemeProvider>
+            <ErrorBoundary>
+              <AuthTokenBridge>
+                <QueryClientProvider client={queryClient}>
+                  <UserProvider>
+                    <PresenceHeartbeat />
+                    <DownloadsProvider>
+                      <ThemedAppShell />
+                    </DownloadsProvider>
+                  </UserProvider>
+                </QueryClientProvider>
+              </AuthTokenBridge>
+            </ErrorBoundary>
+          </ThemeProvider>
         </SafeAreaProvider>
       </ClerkLoaded>
     </ClerkProvider>

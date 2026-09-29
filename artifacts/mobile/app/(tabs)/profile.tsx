@@ -17,9 +17,21 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { DeviceSessionsPanel } from "@/components/DeviceSessionsPanel";
 import { formatBytes, useDownloads } from "@/lib/downloads";
+import { type ThemeMode, useThemePreference } from "@/lib/theme";
 import { useUser } from "@/lib/user";
-import { customFetch } from "@workspace/api-client-react";
-import { useGetCurrentUser, useGetUserSubscription } from "@workspace/api-client-react";
+import {
+  customFetch,
+  getGetMyDownloadHistoryQueryKey,
+  useGetCurrentUser,
+  useGetMyDownloadHistory,
+  useGetUserSubscription,
+} from "@workspace/api-client-react";
+
+const themeOptions: { mode: ThemeMode; label: string; icon: "sun" | "monitor" | "moon" }[] = [
+  { mode: "light", label: "Light", icon: "sun" },
+  { mode: "system", label: "System", icon: "monitor" },
+  { mode: "dark", label: "Dark", icon: "moon" },
+];
 
 export default function ProfileScreen() {
   const colors = useColors();
@@ -28,7 +40,17 @@ export default function ProfileScreen() {
   const { user, loading } = useUser();
   const { signOut } = useClerk();
   const dls = useDownloads();
+  const { mode: themeMode, ready: themeReady, setMode: setThemeMode } = useThemePreference();
+  const [themeSaving, setThemeSaving] = React.useState(false);
   const downloadCount = Object.keys(dls.downloads).length;
+  const downloadHistory = useGetMyDownloadHistory({
+    query: {
+      queryKey: getGetMyDownloadHistoryQueryKey(),
+      enabled: !!user?.id,
+      staleTime: 0,
+      refetchOnWindowFocus: true,
+    },
+  });
   const currentUserQuery = useGetCurrentUser({
     query: { enabled: !!user?.id, refetchInterval: 15_000 } as never,
   });
@@ -38,6 +60,16 @@ export default function ProfileScreen() {
   const isAccountRestricted = moderationStatus === "suspended" || moderationStatus === "banned";
 
   const sub = useGetUserSubscription(user?.id ?? 0, { query: { enabled: !!user?.id && !isAccountRestricted } as never });
+  const saveThemeMode = async (mode: ThemeMode) => {
+    setThemeSaving(true);
+    try {
+      await setThemeMode(mode);
+    } catch {
+      Alert.alert("Theme not saved", "Vitu couldn't save this preference. Please try again.");
+    } finally {
+      setThemeSaving(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -209,6 +241,85 @@ export default function ProfileScreen() {
           <DeviceSessionsPanel />
         </>
       )}
+
+      <Section title="Download history" colors={colors}>
+        {downloadHistory.isLoading ? (
+          <View style={{ padding: 16, alignItems: "center" }}>
+            <ActivityIndicator color={colors.primary} />
+          </View>
+        ) : downloadHistory.isError ? (
+          <Pressable onPress={() => void downloadHistory.refetch()}>
+            <Row icon="refresh-cw" title="Couldn't load history" subtitle="Tap to try again" colors={colors} />
+          </Pressable>
+        ) : downloadHistory.data?.items.length ? (
+          downloadHistory.data.items.map((item) => (
+            <Pressable
+              key={item.id}
+              disabled={!item.movieAvailable}
+              onPress={() => router.push(`/movie/${item.movieId}`)}
+            >
+              <Row
+                icon={item.movieAvailable ? "download" : "file"}
+                title={item.title}
+                subtitle={new Date(item.downloadedAt).toLocaleString("en-UG", {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })}
+                colors={colors}
+                chevron={item.movieAvailable}
+              />
+            </Pressable>
+          ))
+        ) : (
+          <View style={{ paddingHorizontal: 14, paddingVertical: 16 }}>
+            <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 13 }}>
+              Movies you request to download will appear here.
+            </Text>
+          </View>
+        )}
+      </Section>
+
+      <Section title="Appearance" colors={colors}>
+        <View style={{ padding: 12, gap: 10 }}>
+          <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 12 }}>
+            Choose a theme or follow your device setting.
+          </Text>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {themeOptions.map((option) => {
+              const selected = themeMode === option.mode;
+              return (
+                <Pressable
+                  key={option.mode}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${option.label} theme`}
+                  accessibilityState={{ selected, disabled: !themeReady || themeSaving }}
+                  disabled={!themeReady || themeSaving}
+                  onPress={() => void saveThemeMode(option.mode)}
+                  style={{
+                    flex: 1,
+                    minHeight: 48,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 6,
+                    paddingHorizontal: 4,
+                    borderRadius: 10,
+                    borderWidth: 1,
+                    borderColor: selected ? colors.primary : colors.border,
+                    backgroundColor: selected ? colors.primary : colors.background,
+                    opacity: !themeReady || themeSaving ? 0.65 : 1,
+                  }}
+                >
+                  <Feather name={option.icon} size={15} color={selected ? colors.primaryForeground : colors.foreground} />
+                  <Text style={{ color: selected ? colors.primaryForeground : colors.foreground, fontFamily: "Inter_600SemiBold", fontSize: 12 }}>
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      </Section>
 
       <Section title="Account" colors={colors}>
         <Pressable

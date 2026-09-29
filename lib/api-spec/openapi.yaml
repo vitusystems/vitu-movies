@@ -548,6 +548,21 @@ paths:
         "401":
           description: Authentication required
 
+  /users/me/download-history:
+    get:
+      operationId: getMyDownloadHistory
+      tags: [users]
+      summary: List movies downloaded by the current user
+      responses:
+        "200":
+          description: Recent movie download history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserDownloadHistoryResponse"
+        "401":
+          description: Authentication required
+
   /users/me/devices:
     get:
       operationId: listMyDevices
@@ -2435,6 +2450,33 @@ components:
           type: string
           format: uri
       required: [success, message, downloadUrl]
+
+    UserDownloadHistoryItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        movieId:
+          type: integer
+        title:
+          type: string
+        posterUrl:
+          type: [string, "null"]
+        downloadedAt:
+          type: string
+          format: date-time
+        movieAvailable:
+          type: boolean
+      required: [id, movieId, title, posterUrl, downloadedAt, movieAvailable]
+
+    UserDownloadHistoryResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserDownloadHistoryItem"
+      required: [items]
 
     SuccessResponse:
       type: object

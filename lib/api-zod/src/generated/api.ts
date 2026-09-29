@@ -593,6 +593,22 @@ export const GetCurrentUserResponse = zod.object({
 });
 
 /**
+ * @summary List movies downloaded by the current user
+ */
+export const GetMyDownloadHistoryResponse = zod.object({
+  items: zod.array(
+    zod.object({
+      id: zod.number(),
+      movieId: zod.number(),
+      title: zod.string(),
+      posterUrl: zod.string().nullable(),
+      downloadedAt: zod.coerce.date(),
+      movieAvailable: zod.boolean(),
+    }),
+  ),
+});
+
+/**
  * @summary List sessions signed into the current account
  */
 export const ListMyDevicesResponse = zod.object({

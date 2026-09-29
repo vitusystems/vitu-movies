@@ -1,9 +1,9 @@
 import { Router } from "express";
 import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
-import { usersTable, signinEventsTable, deviceSessionsTable } from "@workspace/db";
-import { and, desc, eq, sql } from "drizzle-orm";
-import { CreateUserBody, GetUserSubscriptionParams, GrantUserSubscriptionParams, GrantUserSubscriptionBody } from "@workspace/api-zod";
+import { usersTable, signinEventsTable, deviceSessionsTable, downloadsTable, moviesTable } from "@workspace/db";
+import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { CreateUserBody, GetMyDownloadHistoryResponse, GetUserSubscriptionParams, GrantUserSubscriptionParams, GrantUserSubscriptionBody } from "@workspace/api-zod";
 import { requireAdmin } from "../lib/admin-auth";
 import { touchDeviceSession } from "../lib/device-sessions";
 import { deviceLimitForUser, getPlanDurationDays, normalizePlanDuration, isSubscriptionActive } from "../lib/subscription-entitlements";
@@ -171,6 +171,52 @@ router.get("/me", async (req, res) => {
   }
 
   return res.json(formatUser(user));
+});
+
+router.get("/me/download-history", async (req, res): Promise<void> => {
+  const auth = getAuth(req);
+  if (!auth?.userId) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+
+  const [user] = await db
+    .select({ id: usersTable.id })
+    .from(usersTable)
+    .where(eq(usersTable.clerkUserId, auth.userId))
+    .limit(1);
+
+  if (!user) {
+    res.json(GetMyDownloadHistoryResponse.parse({ items: [] }));
+    return;
+  }
+
+  const rows = await db
+    .select({
+      id: downloadsTable.id,
+      movieId: downloadsTable.movieId,
+      title: moviesTable.title,
+      posterUrl: moviesTable.imageUrl,
+      downloadedAt: downloadsTable.createdAt,
+    })
+    .from(downloadsTable)
+    .leftJoin(moviesTable, eq(downloadsTable.movieId, moviesTable.id))
+    .where(and(
+      eq(downloadsTable.userId, user.id),
+      or(eq(downloadsTable.clerkUserId, auth.userId), isNull(downloadsTable.clerkUserId)),
+    ))
+    .orderBy(desc(downloadsTable.createdAt))
+    .limit(100);
+
+  res.json(GetMyDownloadHistoryResponse.parse({
+    items: rows.map((row) => ({
+      ...row,
+      title: row.title ?? "Movie no longer available",
+      posterUrl: row.posterUrl,
+      downloadedAt: row.downloadedAt.toISOString(),
+      movieAvailable: row.title !== null,
+    })),
+  }));
 });
 
 router.get("/me/referral", async (req, res) => {

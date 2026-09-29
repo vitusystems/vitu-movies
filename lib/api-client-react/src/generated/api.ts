@@ -74,6 +74,7 @@ import type {
   UpdateVjMeBody,
   UpdateWithdrawalStatusBody,
   User,
+  UserDownloadHistoryResponse,
   UserModerationInput,
   VjAnalytics,
   VjEarnings,
@@ -1945,6 +1946,84 @@ export function useGetCurrentUser<
   request?: SecondParameter<typeof customFetch>;
 }): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetCurrentUserQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary List movies downloaded by the current user
+ */
+export const getGetMyDownloadHistoryUrl = () => {
+  return `/api/users/me/download-history`;
+};
+
+export const getMyDownloadHistory = async (
+  options?: RequestInit,
+): Promise<UserDownloadHistoryResponse> => {
+  return customFetch<UserDownloadHistoryResponse>(
+    getGetMyDownloadHistoryUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetMyDownloadHistoryQueryKey = () => {
+  return [`/api/users/me/download-history`] as const;
+};
+
+export const getGetMyDownloadHistoryQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMyDownloadHistory>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMyDownloadHistory>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetMyDownloadHistoryQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getMyDownloadHistory>>
+  > = ({ signal }) => getMyDownloadHistory({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMyDownloadHistory>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetMyDownloadHistoryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getMyDownloadHistory>>
+>;
+export type GetMyDownloadHistoryQueryError = ErrorType<void>;
+
+/**
+ * @summary List movies downloaded by the current user
+ */
+
+export function useGetMyDownloadHistory<
+  TData = Awaited<ReturnType<typeof getMyDownloadHistory>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMyDownloadHistory>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetMyDownloadHistoryQueryOptions(options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

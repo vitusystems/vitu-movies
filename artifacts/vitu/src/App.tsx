@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/reac
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ClerkProvider, SignIn, SignUp, useClerk, useUser, useAuth } from "@clerk/react";
+import { ThemeProvider } from "next-themes";
 import { setAdminTokenGetter } from "@workspace/api-client-react";
 
 setAdminTokenGetter(() => {
@@ -59,41 +60,41 @@ const clerkAppearance = {
     logoImageUrl: `${window.location.origin}${basePath}/logo.svg`,
   },
   variables: {
-    colorPrimary: "#4ade80",
-    colorForeground: "#e8f5e2",
-    colorMutedForeground: "#7aad82",
-    colorDanger: "#ef4444",
-    colorBackground: "#0d1f11",
-    colorInput: "#16291a",
-    colorInputForeground: "#e8f5e2",
-    colorNeutral: "#1e3a24",
+    colorPrimary: "hsl(var(--primary))",
+    colorForeground: "hsl(var(--foreground))",
+    colorMutedForeground: "hsl(var(--muted-foreground))",
+    colorDanger: "hsl(var(--destructive))",
+    colorBackground: "hsl(var(--background))",
+    colorInput: "hsl(var(--input))",
+    colorInputForeground: "hsl(var(--foreground))",
+    colorNeutral: "hsl(var(--secondary))",
     fontFamily: "Inter, sans-serif",
-    borderRadius: "0.5rem",
+    borderRadius: "var(--radius)",
   },
   elements: {
     rootBox: "w-full flex justify-center",
-    cardBox: "bg-[#0d1f11] border border-[#1e3a24] rounded-2xl w-[440px] max-w-full overflow-hidden shadow-[0_0_40px_rgba(74,222,128,0.1)]",
+    cardBox: "bg-card border border-border rounded-2xl w-[440px] max-w-full overflow-hidden shadow-xl",
     card: "!shadow-none !border-0 !bg-transparent !rounded-none",
     footer: "!shadow-none !border-0 !bg-transparent !rounded-none",
-    headerTitle: "text-[#e8f5e2] font-bold",
-    headerSubtitle: "text-[#7aad82]",
-    socialButtonsBlockButtonText: "text-[#e8f5e2]",
-    socialButtonsBlockButton: "border-[#1e3a24] bg-[#16291a] hover:bg-[#1e3a24]",
-    formFieldLabel: "text-[#b3d9bc]",
-    formFieldInput: "bg-[#16291a] border-[#1e3a24] text-[#e8f5e2]",
-    footerActionLink: "text-[#4ade80] hover:text-[#6ee78a]",
-    footerActionText: "text-[#7aad82]",
-    dividerText: "text-[#7aad82]",
-    dividerLine: "bg-[#1e3a24]",
-    identityPreviewEditButton: "text-[#4ade80]",
-    formFieldSuccessText: "text-[#4ade80]",
-    alertText: "text-[#e8f5e2]",
-    alert: "border-[#1e3a24] bg-[#16291a]",
+    headerTitle: "text-foreground font-bold",
+    headerSubtitle: "text-muted-foreground",
+    socialButtonsBlockButtonText: "text-foreground",
+    socialButtonsBlockButton: "border-border bg-background hover:bg-muted",
+    formFieldLabel: "text-muted-foreground",
+    formFieldInput: "bg-background border-border text-foreground",
+    footerActionLink: "text-primary hover:opacity-80",
+    footerActionText: "text-muted-foreground",
+    dividerText: "text-muted-foreground",
+    dividerLine: "bg-border",
+    identityPreviewEditButton: "text-primary",
+    formFieldSuccessText: "text-primary",
+    alertText: "text-foreground",
+    alert: "border-border bg-muted",
     logoBox: "mb-2",
     logoImage: "h-8",
-    formButtonPrimary: "bg-[#4ade80] text-[#0d1f11] hover:bg-[#6ee78a] font-semibold",
+    formButtonPrimary: "bg-primary text-primary-foreground hover:opacity-90 font-semibold",
     footerAction: "bg-transparent",
-    otpCodeFieldInput: "bg-[#16291a] border-[#1e3a24] text-[#e8f5e2]",
+    otpCodeFieldInput: "bg-background border-border text-foreground",
     formFieldRow: "",
     main: "",
   },
@@ -362,12 +363,20 @@ function PwaBootstrap() {
 
 function App() {
   return (
-    <WouterRouter base={basePath}>
-      <PwaBootstrap />
-      <ClerkProviderWithRoutes />
-      <InstallBanner />
-      <PushNotificationPrompt />
-    </WouterRouter>
+    <ThemeProvider
+      attribute="class"
+      defaultTheme="system"
+      enableSystem
+      storageKey="vitu-theme-preference"
+      disableTransitionOnChange
+    >
+      <WouterRouter base={basePath}>
+        <PwaBootstrap />
+        <ClerkProviderWithRoutes />
+        <InstallBanner />
+        <PushNotificationPrompt />
+      </WouterRouter>
+    </ThemeProvider>
   );
 }
 

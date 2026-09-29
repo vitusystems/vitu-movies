@@ -643,6 +643,20 @@ export interface MovieDownloadResponse {
   downloadUrl: string;
 }
 
+export interface UserDownloadHistoryItem {
+  id: number;
+  movieId: number;
+  title: string;
+  /** @nullable */
+  posterUrl: string | null;
+  downloadedAt: string;
+  movieAvailable: boolean;
+}
+
+export interface UserDownloadHistoryResponse {
+  items: UserDownloadHistoryItem[];
+}
+
 export interface SuccessResponse {
   success: boolean;
   message: string;
