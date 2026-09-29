@@ -26,6 +26,10 @@ interface Season { season: number; episodes: Episode[]; }
 
 const defaultEpisode = (ep: number): Episode => ({ ep, title: "", url: "" });
 const defaultSeason = (season: number): Season => ({ season, episodes: [defaultEpisode(1)] });
+const hasCompleteSeriesEpisodes = (seasons: Season[]) =>
+  seasons.length > 0 && seasons.every((season) =>
+    season.episodes.length > 0 && season.episodes.every((episode) => episode.title.trim() && episode.url.trim()),
+  );
 
 export default function AdminMovies() {
   const [search, setSearch] = useState("");
@@ -116,13 +120,21 @@ export default function AdminMovies() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (formData.isSeries && !hasCompleteSeriesEpisodes(formData.seasons)) {
+      toast({ title: "Complete every series episode title and video URL", variant: "destructive" });
+      return;
+    }
     setIsSaving(true);
     try {
       const payload: any = {
         ...formData,
         vj: formData.isClearCopy ? null : (formData.vj.trim() || null),
       };
-      if (!formData.isSeries) { payload.seasons = null; }
+      if (formData.isSeries) {
+        payload.videoUrl = formData.seasons[0]?.episodes[0]?.url.trim() ?? "";
+      } else {
+        payload.seasons = null;
+      }
       await adminJson("/api/movies", { method: "POST", body: JSON.stringify(payload) });
       setIsCreateOpen(false);
       setFormData(defaultMovieForm);
@@ -155,13 +167,21 @@ export default function AdminMovies() {
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingId) return;
+    if (formData.isSeries && !hasCompleteSeriesEpisodes(formData.seasons)) {
+      toast({ title: "Complete every series episode title and video URL", variant: "destructive" });
+      return;
+    }
     setIsSaving(true);
     try {
       const payload: any = {
         ...formData,
         vj: formData.isClearCopy ? null : (formData.vj.trim() || null),
       };
-      if (!formData.isSeries) { payload.seasons = null; }
+      if (formData.isSeries) {
+        payload.videoUrl = formData.seasons[0]?.episodes[0]?.url.trim() ?? "";
+      } else {
+        payload.seasons = null;
+      }
       await adminJson(`/api/movies/${editingId}`, { method: "PUT", body: JSON.stringify(payload) });
       setIsEditOpen(false);
       setEditingId(null);
@@ -188,7 +208,7 @@ export default function AdminMovies() {
 
   const renderForm = (onSubmit: (e: React.FormEvent) => void, submitText: string, isPending: boolean) => (
     <form onSubmit={onSubmit} className="space-y-4">
-      <div className="grid grid-cols-2 gap-4">
+      <div className={formData.isSeries ? "grid grid-cols-1 gap-4" : "grid grid-cols-2 gap-4"}>
         <div className="space-y-2">
           <Label>Title</Label>
           <Input required value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} />
@@ -210,20 +230,18 @@ export default function AdminMovies() {
           <Input required value={formData.imageUrl} onChange={e => setFormData({ ...formData, imageUrl: e.target.value })} placeholder="paste URL or upload below" />
           <MediaUploader kind="image" authMode="admin" onUploaded={(url) => setFormData(f => ({ ...f, imageUrl: url }))} label="Upload Poster to Wasabi" />
         </div>
-        <div className="space-y-2">
-          <Label>
-            {formData.isSeries
-              ? "Trailer / Preview URL"
-              : formData.isClearCopy ? "Clear-Copy Video URL" : "Video URL"}
-          </Label>
-          <Input required value={formData.videoUrl} onChange={e => setFormData({ ...formData, videoUrl: e.target.value })} placeholder="paste URL or upload below" />
-          <MediaUploader
-            kind="video"
-            authMode="admin"
-            onUploaded={(url) => setFormData(f => ({ ...f, videoUrl: url }))}
-            label={formData.isClearCopy && !formData.isSeries ? "Upload Clear-Copy Video to Wasabi" : "Upload Video to Wasabi"}
-          />
-        </div>
+        {!formData.isSeries && (
+          <div className="space-y-2">
+            <Label>{formData.isClearCopy ? "Clear-Copy Video URL" : "Video URL"}</Label>
+            <Input required value={formData.videoUrl} onChange={e => setFormData({ ...formData, videoUrl: e.target.value })} placeholder="paste URL or upload below" />
+            <MediaUploader
+              kind="video"
+              authMode="admin"
+              onUploaded={(url) => setFormData(f => ({ ...f, videoUrl: url }))}
+              label={formData.isClearCopy ? "Upload Clear-Copy Video to Wasabi" : "Upload Video to Wasabi"}
+            />
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-3 gap-4">

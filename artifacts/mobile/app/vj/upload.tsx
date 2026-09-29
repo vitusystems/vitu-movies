@@ -273,17 +273,21 @@ export default function VjUploadScreen() {
 
   const submit = async () => {
     const finalPosterUrl = posterUrl || poster.publicUrl;
-    const finalVideoUrl = videoUrl || video.publicUrl;
     if (!finalPosterUrl) { Alert.alert("Missing poster", "Enter or upload a poster image first."); return; }
-    if (!finalVideoUrl) { Alert.alert("Missing video", "Enter or upload a video file first."); return; }
     if (!title.trim() || !genre.trim() || !description.trim()) {
       Alert.alert("Missing info", "Title, genre, and description are required.");
       return;
     }
-    if (isSeries && seasons.some((season) => season.episodes.some((episode) => !episode.title.trim() || !episode.url.trim()))) {
+    if (isSeries && (!seasons.length || seasons.some((season) =>
+      !season.episodes.length || season.episodes.some((episode) => !episode.title.trim() || !episode.url.trim()),
+    ))) {
       Alert.alert("Incomplete series", "Enter a title and video URL for every episode.");
       return;
     }
+    const finalVideoUrl = isSeries
+      ? seasons[0]?.episodes[0]?.url.trim() ?? ""
+      : videoUrl.trim() || video.publicUrl || "";
+    if (!finalVideoUrl) { Alert.alert("Missing video", "Enter or upload a video file first."); return; }
     setSubmitting(true);
     try {
       await vjJson("/api/sub-admins/me/movies", {
@@ -334,26 +338,30 @@ export default function VjUploadScreen() {
             onPick={() => pickAndUpload("image")}
             colors={colors}
           />
-          <UploaderTile
-            label={isSeries ? "Trailer / preview" : isClearCopy ? "Clear-copy video" : "Video"}
-            kind="video"
-            state={video}
-            onPick={() => pickAndUpload("video")}
-            colors={colors}
-          />
+          {!isSeries && (
+            <UploaderTile
+              label={isClearCopy ? "Clear-copy video" : "Video"}
+              kind="video"
+              state={video}
+              onPick={() => pickAndUpload("video")}
+              colors={colors}
+            />
+          )}
         </View>
 
         {/* Form */}
         <View style={{ marginTop: 24, gap: 14 }}>
           <Field label="Poster image URL (or use picker)" value={posterUrl} onChangeText={setPosterUrl} autoCapitalize="none" keyboardType="url" colors={colors} />
-          <Field
-            label={isSeries ? "Trailer / preview URL" : isClearCopy ? "Clear-copy video URL" : "Video URL"}
-            value={videoUrl}
-            onChangeText={setVideoUrl}
-            autoCapitalize="none"
-            keyboardType="url"
-            colors={colors}
-          />
+          {!isSeries && (
+            <Field
+              label={isClearCopy ? "Clear-copy video URL" : "Video URL"}
+              value={videoUrl}
+              onChangeText={setVideoUrl}
+              autoCapitalize="none"
+              keyboardType="url"
+              colors={colors}
+            />
+          )}
           <Field label="Title" value={title} onChangeText={setTitle} colors={colors} />
           <Field label="Genre" value={genre} onChangeText={setGenre} colors={colors} />
           <Field label="Description" value={description} onChangeText={setDescription} multiline numberOfLines={3} colors={colors} />
@@ -399,10 +407,10 @@ export default function VjUploadScreen() {
 
         <Pressable
           onPress={submit}
-          disabled={submitting || poster.uploading || video.uploading || !!uploadingEpisodeKey}
+          disabled={submitting || poster.uploading || (!isSeries && video.uploading) || !!uploadingEpisodeKey}
           style={({ pressed }) => [
             styles.publishBtn,
-            { backgroundColor: colors.primary, marginTop: 24, opacity: pressed || submitting || poster.uploading || video.uploading || uploadingEpisodeKey ? 0.7 : 1 },
+            { backgroundColor: colors.primary, marginTop: 24, opacity: pressed || submitting || poster.uploading || (!isSeries && video.uploading) || uploadingEpisodeKey ? 0.7 : 1 },
           ]}
         >
           {submitting

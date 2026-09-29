@@ -55,15 +55,21 @@ export default function VjUpload() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.imageUrl) { toast({ title: "Please enter or upload a poster URL", variant: "destructive" }); return; }
-    if (!form.videoUrl) { toast({ title: "Please enter or upload a video URL", variant: "destructive" }); return; }
-    if (form.isSeries && form.seasons.some((season) => season.episodes.some((episode) => !episode.title.trim() || !episode.url.trim()))) {
+    if (!form.isSeries && !form.videoUrl) { toast({ title: "Please enter or upload a video URL", variant: "destructive" }); return; }
+    if (form.isSeries && (!form.seasons.length || form.seasons.some((season) =>
+      !season.episodes.length || season.episodes.some((episode) => !episode.title.trim() || !episode.url.trim()),
+    ))) {
       toast({ title: "Complete every series episode title and video URL", variant: "destructive" }); return;
     }
     setBusy(true);
     try {
       await vjJson("/api/sub-admins/me/movies", {
         method: "POST",
-        body: JSON.stringify({ ...form, seasons: form.isSeries ? form.seasons : null }),
+        body: JSON.stringify({
+          ...form,
+          videoUrl: form.isSeries ? form.seasons[0]?.episodes[0]?.url.trim() : form.videoUrl,
+          seasons: form.isSeries ? form.seasons : null,
+        }),
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: getListMoviesQueryKey() }),
@@ -97,7 +103,9 @@ export default function VjUpload() {
           <Field label="Actors / Cast" value={form.actors} onChange={(e) => update("actors", e.target.value)} placeholder="e.g. Kansiime Anne, Salvado..." />
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <MediaField label="Poster Image URL" value={form.imageUrl} onChange={(value) => update("imageUrl", value)} kind="image" />
-            <MediaField label={form.isSeries ? "Trailer / Preview Video URL" : form.isClearCopy ? "Clear-Copy Video URL" : "Video URL"} value={form.videoUrl} onChange={(value) => update("videoUrl", value)} kind="video" />
+            {!form.isSeries && (
+              <MediaField label={form.isClearCopy ? "Clear-Copy Video URL" : "Video URL"} value={form.videoUrl} onChange={(value) => update("videoUrl", value)} kind="video" />
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-6 border-y border-border/50 py-3">
             <Check id="vj-is-free" checked={form.isFree} onChange={(value) => update("isFree", value)} label="Free movie" />
