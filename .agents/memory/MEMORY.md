@@ -3,7 +3,7 @@
 - [MarzPay subscription activation](marzpay-webhooks.md) — preserve strict callback checks while accepting a verified success after Vitu locally expires a request.
 - [Drizzle analytics grouping](analytics-grouping.md) — repeated bound date-bucket intervals can produce non-equivalent GROUP BY expressions in PostgreSQL.
 - [Date-only analytics keys](analytics-date-only-keys.md) — keep calendar bucket values as strings; OpenAPI date format can turn them into timestamps.
-- [Progressive video buffering](progressive-video-buffering.md) — native MP4 buffering is best-effort; strict startup and forward-buffer targets need segmented streaming.
+- [HLS codec compatibility](progressive-video-buffering.md) — remux only broadly compatible H.264 4:2:0; transcode other inputs unless playback support is verified.
 - [Monorepo package installs](pnpm-package-installs.md) — target the owning workspace package when the package helper attempts to add dependencies at the root.
 - [VJ views and payout rules](vj-view-payout-rules.md) — preserve lifetime device-per-movie views and pool only qualified paid-title watch time per VJ.
 - [Wasabi public vs. server access](wasabi-public-vs-api-access.md) — a public object URL returning 403 does not prove credentialed API reads will fail.

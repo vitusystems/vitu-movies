@@ -1,10 +1,10 @@
 ---
-name: Progressive video buffering
-description: Why MP4 playback tuning is best-effort and when to move to HLS or DASH.
+name: HLS codec compatibility
+description: Preserve browser HLS playback while avoiding unnecessary video re-encoding.
 ---
 
-For Wasabi-hosted progressive MP4 playback, browsers control buffering based on the network and media stack. `preload="metadata"` avoids eager whole-file loading but cannot guarantee exact startup or forward-buffer durations. Expo player buffer options can express targets, but device and platform behavior still varies.
+For web HLS playback, stream-copy only broadly compatible H.264 4:2:0 video. Other codecs should be transcoded unless support is verified across the app's playback clients. Keep the original MP4 available as the playback fallback.
 
-**Why:** Vitu needs faster starts without introducing a media transcoding and segmented-storage pipeline just to tune playback.
+**Why:** HLS remuxing avoids expensive video encoding for common uploads, but unsupported codecs can fail in browser players such as hls.js.
 
-**How to apply:** Keep progressive-MP4 buffering claims approximate. If strict startup and ahead-buffer guarantees become a requirement, add HLS/DASH segmentation and playback while preserving the original MP4 download path.
+**How to apply:** Before expanding stream-copy eligibility, verify the codec on web and mobile clients and confirm generated playlists and segments still play correctly.

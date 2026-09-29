@@ -220,7 +220,9 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string): Prom
     const source = await getObject(key);
     await pipeline(source.body, createWriteStream(sourcePath));
     const streams = await probeMedia(sourcePath);
-    const video = streams.find((stream) => stream.codec_type === "video");
+    const video = streams.find(
+      (stream) => stream.codec_type === "video" && !stream.disposition?.attached_pic,
+    );
     const audio = streams.find((stream) => stream.codec_type === "audio");
     if (!video) throw new Error("Uploaded file contains no video stream");
 
@@ -291,13 +293,14 @@ interface ProbeStream {
   codec_type?: string;
   codec_name?: string;
   pix_fmt?: string;
+  disposition?: { attached_pic?: number };
 }
 
 async function probeMedia(input: string): Promise<ProbeStream[]> {
   return new Promise((resolve, reject) => {
     const child = spawn("ffprobe", [
       "-v", "error",
-      "-show_entries", "stream=codec_type,codec_name,pix_fmt",
+      "-show_entries", "stream=codec_type,codec_name,pix_fmt:stream_disposition=attached_pic",
       "-of", "json",
       input,
     ], { stdio: ["ignore", "pipe", "ignore"] });
@@ -346,7 +349,7 @@ function runFfmpeg(
   audio?: ProbeStream,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
-    const args = ["-y", "-i", input, "-map", "0:v:0"];
+    const args = ["-y", "-i", input, "-map", "0:V:0"];
     if (audio) args.push("-map", "0:a:0");
     if (mode === "copy") {
       args.push("-c:v", "copy", "-bsf:v", "h264_mp4toannexb");
@@ -369,10 +372,12 @@ function runFfmpeg(
     args.push(
       "-f", "hls", "-hls_time", "10", "-hls_list_size", "0",
       "-hls_playlist_type", "vod",
+    );
+    if (mode === "encode") args.push("-hls_flags", "independent_segments");
+    args.push(
       "-hls_segment_filename", join(outputDir, "segment-%05d.ts"),
       join(outputDir, "index.m3u8"),
     );
-    if (mode === "encode") args.splice(-4, 0, "-hls_flags", "independent_segments");
     const child = spawn("ffmpeg", args, { stdio: ["ignore", "ignore", "ignore"] });
     child.once("error", reject);
     child.once("exit", async (code) => {
