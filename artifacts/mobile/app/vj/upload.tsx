@@ -49,11 +49,20 @@ interface UploadState {
   uploading: boolean;
   progress: number;
   publicUrl: string | null;
+  processing: boolean;
+  processingFailed: boolean;
 }
 interface Episode { ep: number; title: string; url: string; }
 interface Season { season: number; episodes: Episode[]; }
 
-const initial: UploadState = { picked: null, uploading: false, progress: 0, publicUrl: null };
+const initial: UploadState = {
+  picked: null,
+  uploading: false,
+  progress: 0,
+  publicUrl: null,
+  processing: false,
+  processingFailed: false,
+};
 
 async function waitForTranscode(key: string): Promise<void> {
   const started = Date.now();
@@ -133,7 +142,14 @@ export default function VjUploadScreen() {
     const mime = asset.mimeType ?? (kind === "image" ? "image/jpeg" : "video/mp4");
 
     const setter = kind === "image" ? setPoster : setVideo;
-    setter({ picked: { uri, name: fname, mime }, uploading: true, progress: 0, publicUrl: null });
+    setter({
+      picked: { uri, name: fname, mime },
+      uploading: true,
+      progress: 0,
+      publicUrl: null,
+      processing: false,
+      processingFailed: false,
+    });
 
     try {
       const token = await getVjToken();
@@ -163,10 +179,29 @@ export default function VjUploadScreen() {
       if (!res || res.status < 200 || res.status >= 300) {
         throw new Error(`Upload failed (${res?.status ?? "?"})`);
       }
-      if (kind === "video") await waitForTranscode(presign.key);
-      setter({ picked: { uri, name: fname, mime }, uploading: false, progress: 1, publicUrl: presign.publicUrl });
-      if (kind === "image") setPosterUrl(presign.publicUrl);
-      else setVideoUrl(presign.publicUrl);
+      setter({
+        picked: { uri, name: fname, mime },
+        uploading: false,
+        progress: 1,
+        publicUrl: presign.publicUrl,
+        processing: kind === "video",
+        processingFailed: false,
+      });
+      if (kind === "image") {
+        setPosterUrl(presign.publicUrl);
+      } else {
+        setVideoUrl(presign.publicUrl);
+        void waitForTranscode(presign.key)
+          .then(() => setter((current) => current.publicUrl === presign.publicUrl
+            ? { ...current, processing: false }
+            : current))
+          .catch((error) => {
+            console.warn("Video uploaded, but background streaming preparation failed", error);
+            setter((current) => current.publicUrl === presign.publicUrl
+              ? { ...current, processing: false, processingFailed: true }
+              : current);
+          });
+      }
     } catch (err) {
       setter(initial);
       Alert.alert(`${kind === "image" ? "Poster" : "Video"} upload failed`, err instanceof Error ? err.message : "Unknown error");
@@ -217,7 +252,6 @@ export default function VjUploadScreen() {
       if (!response || response.status < 200 || response.status >= 300) {
         throw new Error(`Upload failed (${response?.status ?? "?"})`);
       }
-      await waitForTranscode(presign.key);
       setSeasons((current) => current.map((season) => season.season === seasonNumber
         ? {
           ...season,
@@ -226,6 +260,9 @@ export default function VjUploadScreen() {
             : episode),
         }
         : season));
+      void waitForTranscode(presign.key).catch((error) => {
+        console.warn(`Episode ${episodeKey} uploaded, but background streaming preparation failed`, error);
+      });
     } catch (err) {
       Alert.alert("Episode upload failed", err instanceof Error ? err.message : "Unknown error");
     } finally {
@@ -362,10 +399,10 @@ export default function VjUploadScreen() {
 
         <Pressable
           onPress={submit}
-          disabled={submitting || !!uploadingEpisodeKey}
+          disabled={submitting || poster.uploading || video.uploading || !!uploadingEpisodeKey}
           style={({ pressed }) => [
             styles.publishBtn,
-            { backgroundColor: colors.primary, marginTop: 24, opacity: pressed || submitting || uploadingEpisodeKey ? 0.7 : 1 },
+            { backgroundColor: colors.primary, marginTop: 24, opacity: pressed || submitting || poster.uploading || video.uploading || uploadingEpisodeKey ? 0.7 : 1 },
           ]}
         >
           {submitting
@@ -407,7 +444,11 @@ function UploaderTile({
       </Text>
       <Text style={{ color: done ? colors.primary : colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 11, marginTop: 2 }}>
         {state.uploading
-          ? state.progress >= 1 ? "Processing video…" : `Uploading ${Math.round(state.progress * 100)}%`
+          ? state.progress >= 1 ? "Finishing upload…" : `Uploading ${Math.round(state.progress * 100)}%`
+          : state.processing
+            ? "Uploaded · preparing chunks…"
+            : state.processingFailed
+              ? "Uploaded ✓ · streaming prep failed"
           : done ? "Uploaded ✓" : "Tap to choose"}
       </Text>
       {state.uploading ? (
