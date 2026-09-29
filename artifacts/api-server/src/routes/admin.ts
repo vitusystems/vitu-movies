@@ -60,12 +60,12 @@ router.post("/login", async (req, res) => {
     return res.status(401).json({ error: "Invalid credentials" });
   }
 
-  const { token, expiresAt } = issueAdminToken();
+  const { token, expiresAt } = await issueAdminToken();
   return res.json({ success: true, token, expiresAt });
 });
 
 router.post("/logout", async (req, res) => {
-  revokeAdminToken(req.header("x-admin-token"));
+  await revokeAdminToken(req.header("x-admin-token"));
   return res.json({ success: true });
 });
 

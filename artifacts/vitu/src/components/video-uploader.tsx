@@ -81,15 +81,18 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, accept, la
         if (!transcodeRes.ok || !transcode.sourceId) {
           throw new Error(transcode.error || "Failed to start video processing");
         }
-        const deadline = Date.now() + 60 * 60 * 1000;
+        const deadline = Date.now() + 12 * 60 * 60 * 1000;
         let sourceId = transcode.sourceId as string;
         let status = transcode.status;
+        let pollDelay = 2000;
         while (status !== "ready" && Date.now() < deadline) {
-          await new Promise((resolve) => window.setTimeout(resolve, 2000));
+          await new Promise((resolve) => window.setTimeout(resolve, pollDelay));
+          pollDelay = Math.min(10_000, pollDelay + 1000);
           const statusRes = await fetch(
             `${basePath}/api/uploads/transcode/${encodeURIComponent(sourceId)}`,
-            { headers: presignHeaders() },
+            { headers: presignHeaders(), cache: "no-store" },
           );
+          if (statusRes.status === 304) continue;
           const statusBody = await statusRes.json().catch(() => ({}));
           if (statusRes.status === 404) {
             const retryRes = await fetch(`${basePath}/api/uploads/transcode`, {

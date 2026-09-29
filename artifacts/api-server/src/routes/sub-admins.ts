@@ -56,12 +56,12 @@ router.post("/login", async (req, res) => {
   if (!row || !row.isActive) return res.status(401).json({ error: "Invalid credentials" });
   const ok = await bcrypt.compare(password, row.passwordHash);
   if (!ok) return res.status(401).json({ error: "Invalid credentials" });
-  const { token, expiresAt } = issueSubAdminToken(row.id, row.role);
+  const { token, expiresAt } = await issueSubAdminToken(row.id);
   return res.json({ success: true, token, expiresAt, subAdmin: publicSubAdmin(row) });
 });
 
 router.post("/logout", async (req, res) => {
-  revokeSubAdminToken(req.header("x-vj-token"));
+  await revokeSubAdminToken(req.header("x-vj-token"));
   return res.json({ success: true, message: "Logged out" });
 });
 

@@ -16,3 +16,5 @@ export * from "./two_factor_codes";
 export * from "./vj_daily_views";
 export * from "./movie_watch_sessions";
 export * from "./movie_device_views";
+export * from "./admin_auth_sessions";
+export * from "./media_transcode_jobs";

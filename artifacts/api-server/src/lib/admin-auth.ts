@@ -1,54 +1,56 @@
-import { randomBytes, timingSafeEqual } from "crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { Request, Response, NextFunction } from "express";
+import { and, eq, gt, lt } from "drizzle-orm";
+import { adminAuthSessionsTable, db } from "@workspace/db";
 
-// In-memory session store for admin tokens. Each successful login mints
-// a fresh, unguessable token with a TTL. Tokens are revoked on logout
-// or when they expire. The store resets on server restart, which is fine —
-// the admin will simply need to log in again.
 const TOKEN_TTL_MS = Number(process.env.ADMIN_TOKEN_TTL_HOURS ?? 12) * 60 * 60 * 1000;
 
-const tokens = new Map<string, number>(); // token -> expiresAtMs
-
-function sweep() {
-  const now = Date.now();
-  for (const [token, exp] of tokens) {
-    if (exp <= now) tokens.delete(token);
-  }
+function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
 }
 
-export function issueAdminToken(): { token: string; expiresAt: number } {
-  sweep();
+export async function issueAdminToken(): Promise<{ token: string; expiresAt: number }> {
   const token = randomBytes(32).toString("hex");
   const expiresAt = Date.now() + TOKEN_TTL_MS;
-  tokens.set(token, expiresAt);
+  await db.delete(adminAuthSessionsTable).where(lt(adminAuthSessionsTable.expiresAt, new Date()));
+  await db.insert(adminAuthSessionsTable).values({
+    tokenHash: hashToken(token),
+    kind: "admin",
+    expiresAt: new Date(expiresAt),
+  });
   return { token, expiresAt };
 }
 
-export function revokeAdminToken(token: string | undefined | null): void {
+export async function revokeAdminToken(token: string | undefined | null): Promise<void> {
   if (!token) return;
-  tokens.delete(token);
+  await db.delete(adminAuthSessionsTable).where(and(
+    eq(adminAuthSessionsTable.tokenHash, hashToken(token)),
+    eq(adminAuthSessionsTable.kind, "admin"),
+  ));
 }
 
-function isValidToken(provided: string | undefined): boolean {
-  if (!provided) return false;
-  sweep();
-  // Constant-time comparison against every active token to avoid leaking
-  // information through string-comparison timing.
-  let match = false;
-  const provBuf = Buffer.from(provided);
-  for (const [token, exp] of tokens) {
-    if (exp <= Date.now()) continue;
-    const tokBuf = Buffer.from(token);
-    if (tokBuf.length !== provBuf.length) continue;
-    if (timingSafeEqual(tokBuf, provBuf)) match = true;
-  }
-  return match;
-}
-
-export function requireAdmin(req: Request, res: Response, next: NextFunction) {
+export async function requireAdmin(req: Request, res: Response, next: NextFunction): Promise<void> {
   const header = req.header("x-admin-token");
-  if (!isValidToken(header ?? undefined)) {
-    return res.status(401).json({ error: "Unauthorized" });
+  if (!header || header.length > 256) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
   }
-  return next();
+  try {
+    const [session] = await db
+      .select({ tokenHash: adminAuthSessionsTable.tokenHash })
+      .from(adminAuthSessionsTable)
+      .where(and(
+        eq(adminAuthSessionsTable.tokenHash, hashToken(header)),
+        eq(adminAuthSessionsTable.kind, "admin"),
+        gt(adminAuthSessionsTable.expiresAt, new Date()),
+      ))
+      .limit(1);
+    if (!session) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+    next();
+  } catch (error) {
+    next(error);
+  }
 }

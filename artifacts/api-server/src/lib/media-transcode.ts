@@ -4,6 +4,8 @@ import { pipeline } from "node:stream/promises";
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { and, asc, eq, isNull, lt, or } from "drizzle-orm";
+import { db, mediaTranscodeJobsTable } from "@workspace/db";
 import {
   getObject,
   headObject,
@@ -12,6 +14,7 @@ import {
   putObject,
   sourceIdForKey,
 } from "./wasabi";
+import { logger } from "./logger";
 
 export type TranscodeStatus = "pending" | "processing" | "ready" | "failed";
 export interface TranscodeJob {
@@ -22,10 +25,10 @@ export interface TranscodeJob {
 }
 
 const jobs = new Map<string, TranscodeJob>();
-const queue: Array<{ key: string; job: TranscodeJob }> = [];
 const MAX_CONCURRENT = 1;
-const MAX_PENDING = 128;
 const MAX_RETAINED_COMPLETED = 128;
+const WORKER_LEASE_MS = 2 * 60 * 1000;
+const WORKER_HEARTBEAT_MS = 30 * 1000;
 let active = 0;
 
 export function sourceIdForVideoKey(key: string): string {
@@ -38,25 +41,46 @@ export function getTranscodeStatus(sourceId: string): TranscodeJob | null {
   return jobs.get(sourceId) ?? null;
 }
 
-/** Recover ready state after a process restart by checking the private manifest. */
+function toTranscodeJob(row: typeof mediaTranscodeJobsTable.$inferSelect): TranscodeJob {
+  return {
+    sourceId: row.sourceId,
+    status: row.status,
+    playbackUrl: row.playbackUrl,
+    error: row.error,
+  };
+}
+
+async function readTranscodeJob(sourceId: string): Promise<TranscodeJob | null> {
+  const [row] = await db
+    .select()
+    .from(mediaTranscodeJobsTable)
+    .where(eq(mediaTranscodeJobsTable.sourceId, sourceId))
+    .limit(1);
+  if (!row) return null;
+  const job = toTranscodeJob(row);
+  jobs.set(sourceId, job);
+  evictCompleted();
+  return job;
+}
+
+/** Recover a ready job left by an earlier deployment before the shared job table existed. */
 export async function lookupTranscodeStatus(sourceId: string): Promise<TranscodeJob | null> {
   if (!/^[a-f0-9]{64}$/.test(sourceId)) return null;
-  const cached = jobs.get(sourceId);
-  if (cached && (cached.status === "pending" || cached.status === "processing")) return cached;
+  const existing = await readTranscodeJob(sourceId);
+  if (existing) return existing;
   try {
     await headObject(`hls/${sourceId}/index.m3u8`);
-    const ready: TranscodeJob = {
-      sourceId,
-      status: "ready",
-      playbackUrl: hlsPublicUrl(sourceId),
-      error: null,
-    };
-    jobs.set(sourceId, ready);
-    evictCompleted();
-    return ready;
   } catch {
-    return cached?.status === "failed" ? cached : null;
+    return null;
   }
+  await db.insert(mediaTranscodeJobsTable).values({
+    sourceId,
+    sourceKey: null,
+    status: "ready",
+    playbackUrl: hlsPublicUrl(sourceId),
+    error: null,
+  }).onConflictDoNothing();
+  return readTranscodeJob(sourceId);
 }
 
 function evictCompleted(): void {
@@ -71,43 +95,125 @@ export async function startTranscode(key: string): Promise<TranscodeJob> {
   const sourceId = sourceIdForVideoKey(key);
   const existing = await lookupTranscodeStatus(sourceId);
   if (existing?.status === "ready") return existing;
-  if (existing && (existing.status === "pending" || existing.status === "processing")) return existing;
-  const raced = jobs.get(sourceId);
-  if (raced && (raced.status === "pending" || raced.status === "processing" || raced.status === "ready")) {
-    return raced;
-  }
-  evictCompleted();
-  if (queue.length >= MAX_PENDING) throw new Error("Transcode queue is full");
-  const job: TranscodeJob = { sourceId, status: "pending", playbackUrl: null, error: null };
-  jobs.set(sourceId, job);
-  // Reserve the source before awaiting S3 so concurrent requests cannot enqueue it twice.
-  try {
+
+  if (!existing || existing.status === "failed") {
     await headObject(key);
-  } catch (error) {
-    job.status = "failed";
-    job.error = "Source video is not available";
-    throw error;
+    if (existing?.status === "failed") {
+      await db.update(mediaTranscodeJobsTable)
+        .set({
+          sourceKey: key,
+          status: "pending",
+          playbackUrl: null,
+          error: null,
+          leaseOwner: null,
+          leaseExpiresAt: null,
+          updatedAt: new Date(),
+        })
+        .where(and(
+          eq(mediaTranscodeJobsTable.sourceId, sourceId),
+          eq(mediaTranscodeJobsTable.status, "failed"),
+        ));
+    } else {
+      await db.insert(mediaTranscodeJobsTable).values({
+        sourceId,
+        sourceKey: key,
+        status: "pending",
+        playbackUrl: null,
+        error: null,
+      }).onConflictDoNothing();
+    }
   }
-  queue.push({ key, job });
-  pump();
+
+  await claimJob(sourceId);
+  const job = await lookupTranscodeStatus(sourceId);
+  if (!job) throw new Error("Transcode job could not be created");
   return job;
 }
 
-function pump(): void {
-  while (active < MAX_CONCURRENT && queue.length) {
-    const next = queue.shift()!;
-    active += 1;
-    void runTranscode(next.key, next.job).finally(() => {
+/** A poll on any API instance can claim a pending or abandoned job. */
+export async function getTranscodeStatusForApi(sourceId: string): Promise<TranscodeJob | null> {
+  const job = await lookupTranscodeStatus(sourceId);
+  if (job?.status === "pending" || job?.status === "processing") {
+    await claimJob(sourceId);
+  }
+  return lookupTranscodeStatus(sourceId);
+}
+
+async function claimJob(sourceId: string): Promise<void> {
+  if (active >= MAX_CONCURRENT) return;
+  const now = new Date();
+  const owner = randomUUID();
+  const [row] = await db
+    .update(mediaTranscodeJobsTable)
+    .set({
+      status: "processing",
+      leaseOwner: owner,
+      leaseExpiresAt: new Date(now.getTime() + WORKER_LEASE_MS),
+      updatedAt: now,
+    })
+    .where(and(
+      eq(mediaTranscodeJobsTable.sourceId, sourceId),
+      or(
+        eq(mediaTranscodeJobsTable.status, "pending"),
+        and(
+          eq(mediaTranscodeJobsTable.status, "processing"),
+          or(
+            isNull(mediaTranscodeJobsTable.leaseExpiresAt),
+            lt(mediaTranscodeJobsTable.leaseExpiresAt, now),
+          ),
+        ),
+      ),
+    ))
+    .returning();
+  if (!row?.sourceKey) return;
+
+  active += 1;
+  const job = toTranscodeJob(row);
+  jobs.set(sourceId, job);
+  void runTranscode(row.sourceKey, job, owner)
+    .catch((error) => logger.error({ err: error, sourceId }, "Transcode worker failed unexpectedly"))
+    .finally(async () => {
       active -= 1;
-      pump();
+      try {
+        await pumpPendingJobs();
+      } catch (error) {
+        logger.error({ err: error }, "Could not resume pending transcode jobs");
+      }
     });
+}
+
+async function pumpPendingJobs(): Promise<void> {
+  if (active >= MAX_CONCURRENT) return;
+  const pending = await db
+    .select({ sourceId: mediaTranscodeJobsTable.sourceId })
+    .from(mediaTranscodeJobsTable)
+    .where(eq(mediaTranscodeJobsTable.status, "pending"))
+    .orderBy(asc(mediaTranscodeJobsTable.createdAt))
+    .limit(8);
+  for (const job of pending) {
+    if (active >= MAX_CONCURRENT) break;
+    await claimJob(job.sourceId);
   }
 }
 
-async function runTranscode(key: string, job: TranscodeJob): Promise<void> {
+async function runTranscode(key: string, job: TranscodeJob, owner: string): Promise<void> {
   const workDir = join("/tmp", `vitu-hls-${randomUUID()}`);
+  const heartbeat = setInterval(() => {
+    const now = new Date();
+    void db.update(mediaTranscodeJobsTable)
+      .set({
+        leaseExpiresAt: new Date(now.getTime() + WORKER_LEASE_MS),
+        updatedAt: now,
+      })
+      .where(and(
+        eq(mediaTranscodeJobsTable.sourceId, job.sourceId),
+        eq(mediaTranscodeJobsTable.leaseOwner, owner),
+        eq(mediaTranscodeJobsTable.status, "processing"),
+      ))
+      .catch((error) => logger.error({ err: error, sourceId: job.sourceId }, "Could not renew transcode worker lease"));
+  }, WORKER_HEARTBEAT_MS);
+
   try {
-    job.status = "processing";
     await mkdir(workDir, { recursive: true });
     const sourcePath = join(workDir, "source.mp4");
     const source = await getObject(key);
@@ -120,14 +226,40 @@ async function runTranscode(key: string, job: TranscodeJob): Promise<void> {
     }
     const playlist = await readFile(join(workDir, "index.m3u8"));
     await putObject(`hls/${job.sourceId}/index.m3u8`, playlist, "application/vnd.apple.mpegurl");
-    job.playbackUrl = hlsPublicUrl(job.sourceId);
-    job.status = "ready";
-    job.error = null;
-  } catch {
-    job.status = "failed";
-    job.playbackUrl = null;
-    job.error = "Media transcoding failed";
+    const [ready] = await db.update(mediaTranscodeJobsTable)
+      .set({
+        status: "ready",
+        playbackUrl: hlsPublicUrl(job.sourceId),
+        error: null,
+        leaseOwner: null,
+        leaseExpiresAt: null,
+        updatedAt: new Date(),
+      })
+      .where(and(
+        eq(mediaTranscodeJobsTable.sourceId, job.sourceId),
+        eq(mediaTranscodeJobsTable.leaseOwner, owner),
+      ))
+      .returning();
+    if (ready) Object.assign(job, toTranscodeJob(ready));
+  } catch (error) {
+    logger.error({ err: error, sourceId: job.sourceId }, "Media transcoding failed");
+    const [failed] = await db.update(mediaTranscodeJobsTable)
+      .set({
+        status: "failed",
+        playbackUrl: null,
+        error: "Media transcoding failed",
+        leaseOwner: null,
+        leaseExpiresAt: null,
+        updatedAt: new Date(),
+      })
+      .where(and(
+        eq(mediaTranscodeJobsTable.sourceId, job.sourceId),
+        eq(mediaTranscodeJobsTable.leaseOwner, owner),
+      ))
+      .returning();
+    if (failed) Object.assign(job, toTranscodeJob(failed));
   } finally {
+    clearInterval(heartbeat);
     await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
   }
 }

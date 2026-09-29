@@ -2,7 +2,7 @@ import { Router } from "express";
 import { isWasabiConfigured, makeKey, presignPutUrl, publicUrlFor } from "../lib/wasabi";
 import { requireAdmin } from "../lib/admin-auth";
 import { requireSubAdmin, type SubAdminAuthedRequest } from "../lib/sub-admin-auth";
-import { startTranscode, lookupTranscodeStatus } from "../lib/media-transcode";
+import { startTranscode, getTranscodeStatusForApi } from "../lib/media-transcode";
 
 const router = Router();
 
@@ -54,7 +54,8 @@ router.get("/transcode/:sourceId", requireAdminOrSubAdmin, async (req, res) => {
   if (!/^[a-f0-9]{64}$/.test(sourceId)) {
     return res.status(400).json({ error: "Invalid sourceId" });
   }
-  const job = await lookupTranscodeStatus(sourceId);
+  res.setHeader("Cache-Control", "no-store");
+  const job = await getTranscodeStatusForApi(sourceId);
   if (!job) return res.status(404).json({ error: "Transcode job not found" });
   return res.json({
     sourceId: job.sourceId,
