@@ -4,6 +4,7 @@ import { pipeline } from "node:stream/promises";
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { performance } from "node:perf_hooks";
 import { and, asc, eq, isNull, lt, or } from "drizzle-orm";
 import { db, mediaTranscodeJobsTable } from "@workspace/db";
 import {
@@ -29,7 +30,7 @@ const MAX_CONCURRENT = 1;
 const MAX_RETAINED_COMPLETED = 128;
 const WORKER_LEASE_MS = 2 * 60 * 1000;
 const WORKER_HEARTBEAT_MS = 30 * 1000;
-const SEGMENT_UPLOAD_CONCURRENCY = 4;
+const SEGMENT_UPLOAD_CONCURRENCY = 8;
 let active = 0;
 
 export function sourceIdForVideoKey(key: string): string {
@@ -199,6 +200,10 @@ async function pumpPendingJobs(): Promise<void> {
 
 async function runTranscode(key: string, job: TranscodeJob, owner: string): Promise<void> {
   const workDir = join("/tmp", `vitu-hls-${randomUUID()}`);
+  const startedAt = performance.now();
+  const stageDurationsMs: Record<string, number> = {};
+  let stage = "download";
+  let stageStartedAt = performance.now();
   const heartbeat = setInterval(() => {
     const now = new Date();
     void db.update(mediaTranscodeJobsTable)
@@ -219,6 +224,9 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string): Prom
     const sourcePath = join(workDir, "source.mp4");
     const source = await getObject(key);
     await pipeline(source.body, createWriteStream(sourcePath));
+    stageDurationsMs.download = Math.round(performance.now() - stageStartedAt);
+    stage = "probe";
+    stageStartedAt = performance.now();
     const streams = await probeMedia(sourcePath);
     const video = streams.find(
       (stream) => stream.codec_type === "video" && !stream.disposition?.attached_pic,
@@ -226,9 +234,17 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string): Prom
     const audio = streams.find((stream) => stream.codec_type === "audio");
     if (!video) throw new Error("Uploaded file contains no video stream");
 
+    stageDurationsMs.probe = Math.round(performance.now() - stageStartedAt);
+    const scaleFilter = scaleFilterFor1080p(video);
     const outputDir = join(workDir, "hls");
     await mkdir(outputDir, { recursive: true });
-    if (video.codec_name === "h264" && ["yuv420p", "yuvj420p"].includes(video.pix_fmt ?? "")) {
+    stage = "ffmpeg";
+    stageStartedAt = performance.now();
+    if (
+      !scaleFilter &&
+      video.codec_name === "h264" &&
+      ["yuv420p", "yuvj420p"].includes(video.pix_fmt ?? "")
+    ) {
       try {
         await runFfmpeg(sourcePath, outputDir, "copy", audio);
         logger.info({ sourceId: job.sourceId, videoCodec: video.codec_name }, "Created HLS using stream copy");
@@ -236,21 +252,35 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string): Prom
         logger.warn({ err: error, sourceId: job.sourceId }, "Stream copy failed; retrying with fast encoding");
         await rm(outputDir, { recursive: true, force: true });
         await mkdir(outputDir, { recursive: true });
-        await runFfmpeg(sourcePath, outputDir, "encode", audio);
+        await runFfmpeg(sourcePath, outputDir, "encode", audio, scaleFilter);
       }
     } else {
       logger.info(
-        { sourceId: job.sourceId, videoCodec: video.codec_name, pixelFormat: video.pix_fmt },
+        {
+          sourceId: job.sourceId,
+          videoCodec: video.codec_name,
+          pixelFormat: video.pix_fmt,
+          width: video.width,
+          height: video.height,
+          scaledTo1080p: Boolean(scaleFilter),
+        },
         "Re-encoding video for HLS compatibility",
       );
-      await runFfmpeg(sourcePath, outputDir, "encode", audio);
+      await runFfmpeg(sourcePath, outputDir, "encode", audio, scaleFilter);
     }
 
+    stageDurationsMs.ffmpeg = Math.round(performance.now() - stageStartedAt);
+    stage = "segment-upload";
+    stageStartedAt = performance.now();
     const assets = (await readdir(outputDir)).filter((asset) => asset.endsWith(".ts")).sort();
     // Publish segments before the manifest: a manifest is the atomic readiness marker.
     await uploadSegments(outputDir, job.sourceId, assets);
+    stageDurationsMs.segmentUpload = Math.round(performance.now() - stageStartedAt);
+    stage = "manifest-upload";
+    stageStartedAt = performance.now();
     const playlist = await readFile(join(outputDir, "index.m3u8"));
     await putObject(`hls/${job.sourceId}/index.m3u8`, playlist, "application/vnd.apple.mpegurl");
+    stageDurationsMs.manifestUpload = Math.round(performance.now() - stageStartedAt);
     const [ready] = await db.update(mediaTranscodeJobsTable)
       .set({
         status: "ready",
@@ -266,8 +296,22 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string): Prom
       ))
       .returning();
     if (ready) Object.assign(job, toTranscodeJob(ready));
+    const totalDurationMs = Math.round(performance.now() - startedAt);
+    const timing = { sourceId: job.sourceId, ...stageDurationsMs, totalDurationMs };
+    if (totalDurationMs > 180_000) {
+      logger.warn(timing, "HLS preparation exceeded the three-minute target");
+    } else {
+      logger.info(timing, "HLS preparation met the three-minute target");
+    }
   } catch (error) {
-    logger.error({ err: error, sourceId: job.sourceId }, "Media transcoding failed");
+    logger.error({
+      err: error,
+      sourceId: job.sourceId,
+      stage,
+      stageElapsedMs: Math.round(performance.now() - stageStartedAt),
+      totalElapsedMs: Math.round(performance.now() - startedAt),
+      stageDurationsMs,
+    }, "Media transcoding failed");
     const [failed] = await db.update(mediaTranscodeJobsTable)
       .set({
         status: "failed",
@@ -293,14 +337,26 @@ interface ProbeStream {
   codec_type?: string;
   codec_name?: string;
   pix_fmt?: string;
+  width?: number;
+  height?: number;
   disposition?: { attached_pic?: number };
+}
+
+function scaleFilterFor1080p(video: ProbeStream): string | undefined {
+  const { width, height } = video;
+  if (!width || !height) return undefined;
+  const landscape = width >= height;
+  const maxWidth = landscape ? 1920 : 1080;
+  const maxHeight = landscape ? 1080 : 1920;
+  if (width <= maxWidth && height <= maxHeight) return undefined;
+  return `scale=${maxWidth}:${maxHeight}:force_original_aspect_ratio=decrease:force_divisible_by=2`;
 }
 
 async function probeMedia(input: string): Promise<ProbeStream[]> {
   return new Promise((resolve, reject) => {
     const child = spawn("ffprobe", [
       "-v", "error",
-      "-show_entries", "stream=codec_type,codec_name,pix_fmt:stream_disposition=attached_pic",
+      "-show_entries", "stream=codec_type,codec_name,pix_fmt,width,height:stream_disposition=attached_pic",
       "-of", "json",
       input,
     ], { stdio: ["ignore", "pipe", "ignore"] });
@@ -347,6 +403,7 @@ function runFfmpeg(
   outputDir: string,
   mode: "copy" | "encode",
   audio?: ProbeStream,
+  scaleFilter?: string,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const args = ["-y", "-i", input, "-map", "0:V:0"];
@@ -354,10 +411,12 @@ function runFfmpeg(
     if (mode === "copy") {
       args.push("-c:v", "copy", "-bsf:v", "h264_mp4toannexb");
     } else {
+      if (scaleFilter) args.push("-vf", scaleFilter);
       args.push(
         "-c:v", "libx264",
         "-preset", "ultrafast",
         "-threads", "0",
+        "-pix_fmt", "yuv420p",
         "-sc_threshold", "0",
         "-force_key_frames", "expr:gte(t,n_forced*10)",
       );
