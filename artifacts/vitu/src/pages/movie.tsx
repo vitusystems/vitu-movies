@@ -255,7 +255,7 @@ export default function MovieDetail() {
 
   return (
     <Layout>
-      <div className="tv-movie-page container mx-auto px-4 md:px-8 py-6 md:py-10 max-w-6xl">
+      <div className="container mx-auto px-4 md:px-8 py-6 md:py-10 max-w-6xl">
 
         {/* Episode label */}
         {isSeries && canWatch && isSignedIn && activeUrl && (

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import Hls from "hls.js";
 import { useAuth } from "@clerk/react";
 import { Play, Pause, Volume2, VolumeX, Maximize, Minimize, SkipForward, SkipBack, Download, RotateCcw, RotateCw } from "lucide-react";
@@ -37,7 +37,6 @@ export function VideoPlayer({
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
-  const playPauseButtonRef = useRef<HTMLButtonElement>(null);
   const watchUpdateQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [isPlaying, setIsPlaying] = useState(false);
   const [isPreparingPlayback, setIsPreparingPlayback] = useState(true);
@@ -271,57 +270,6 @@ export function VideoPlayer({
     }
   };
 
-  const handleVideoKeyDown = (event: ReactKeyboardEvent<HTMLVideoElement>) => {
-    if (
-      event.defaultPrevented ||
-      document.documentElement.dataset.tvMode !== "true"
-    ) {
-      return;
-    }
-
-    const legacyKeyByCode: Record<number, string> = {
-      13: "Enter",
-      32: " ",
-      37: "ArrowLeft",
-      38: "ArrowUp",
-      39: "ArrowRight",
-      40: "ArrowDown",
-      24: "AudioVolumeUp",
-      25: "AudioVolumeDown",
-      179: "MediaPlayPause",
-      412: "MediaRewind",
-      415: "MediaPlay",
-      417: "MediaFastForward",
-    };
-    const key = legacyKeyByCode[event.keyCode] ?? event.key;
-    if (key === "Enter" || key === " " || key === "MediaPlayPause" || key === "PlayPause") {
-      event.preventDefault();
-      togglePlay();
-    } else if (key === "MediaPlay") {
-      event.preventDefault();
-      void videoRef.current?.play().catch(() => setIsPlaying(false));
-    } else if (key === "MediaPause") {
-      event.preventDefault();
-      videoRef.current?.pause();
-    } else if (key === "ArrowLeft" || key === "MediaRewind") {
-      event.preventDefault();
-      skipBack();
-    } else if (key === "ArrowRight" || key === "MediaFastForward") {
-      event.preventDefault();
-      skipForward();
-    } else if (key === "ArrowUp" || key === "ArrowDown") {
-      event.preventDefault();
-      setShowControls(true);
-      if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
-      window.requestAnimationFrame(() => playPauseButtonRef.current?.focus());
-    } else {
-      return;
-    }
-
-    setShowControls(true);
-    scheduleHideControls();
-  };
-
   const toggleFullscreen = async () => {
     if (!containerRef.current) return;
     try {
@@ -352,72 +300,6 @@ export function VideoPlayer({
     document.addEventListener("fullscreenchange", handleFullscreenChange);
     return () => document.removeEventListener("fullscreenchange", handleFullscreenChange);
   }, []);
-
-  useEffect(() => {
-    const handleRemoteMediaKey = (event: KeyboardEvent) => {
-      if (document.documentElement.dataset.tvMode !== "true") return;
-
-      const legacyKeyByCode: Record<number, string> = {
-        179: "MediaPlayPause",
-        412: "MediaRewind",
-        413: "MediaStop",
-        415: "MediaPlay",
-        417: "MediaFastForward",
-        24: "AudioVolumeUp",
-        25: "AudioVolumeDown",
-      };
-      const key = legacyKeyByCode[event.keyCode] ?? event.key;
-      if (
-        ![
-          "MediaPlay",
-          "MediaPause",
-          "MediaPlayPause",
-          "PlayPause",
-          "MediaFastForward",
-          "MediaRewind",
-          "MediaStop",
-          "AudioVolumeUp",
-          "AudioVolumeDown",
-        ].includes(key)
-      ) {
-        return;
-      }
-
-      const video = videoRef.current;
-      if (!video) return;
-      event.preventDefault();
-
-      if (key === "MediaPlay" && video.paused) {
-        void video.play().catch(() => setIsPlaying(false));
-      } else if (key === "MediaPause" && !video.paused) {
-        video.pause();
-      } else if ((key === "MediaPlayPause" || key === "PlayPause") && video.paused) {
-        void video.play().catch(() => setIsPlaying(false));
-      } else if ((key === "MediaPlayPause" || key === "PlayPause") && !video.paused) {
-        video.pause();
-      } else if (key === "MediaFastForward") {
-        video.currentTime = Math.min(duration, video.currentTime + 10);
-      } else if (key === "MediaRewind") {
-        video.currentTime = Math.max(0, video.currentTime - 10);
-      } else if (key === "MediaStop") {
-        video.pause();
-        video.currentTime = 0;
-      } else {
-        const delta = key === "AudioVolumeUp" ? 0.05 : -0.05;
-        const nextVolume = Math.min(1, Math.max(0, video.volume + delta));
-        video.volume = nextVolume;
-        video.muted = nextVolume === 0;
-        setVolume(nextVolume);
-        setIsMuted(nextVolume === 0);
-      }
-
-      setShowControls(true);
-      scheduleHideControls();
-    };
-
-    window.addEventListener("keydown", handleRemoteMediaKey, true);
-    return () => window.removeEventListener("keydown", handleRemoteMediaKey, true);
-  }, [duration, scheduleHideControls]);
 
   const handleMouseMove = () => {
     setShowControls(true);
@@ -532,7 +414,6 @@ export function VideoPlayer({
         onPause={() => setIsPlaying(false)}
         onEnded={handleEnded}
         onClick={togglePlay}
-        onKeyDown={handleVideoKeyDown}
         onContextMenu={(e) => e.preventDefault()}
         controlsList="nodownload"
         disablePictureInPicture
@@ -612,7 +493,7 @@ export function VideoPlayer({
       <div
         ref={controlsRef}
         className={cn(
-          "tv-video-controls absolute bottom-0 left-0 right-0 px-4 pb-4 pt-10 bg-gradient-to-t from-black/95 via-black/60 to-transparent transition-opacity duration-300 flex flex-col gap-3",
+          "absolute bottom-0 left-0 right-0 px-4 pb-4 pt-10 bg-gradient-to-t from-black/95 via-black/60 to-transparent transition-opacity duration-300 flex flex-col gap-3",
           showControls ? "opacity-100" : "opacity-0 pointer-events-none"
         )}
         aria-hidden={!showControls}
@@ -650,7 +531,6 @@ export function VideoPlayer({
           <div className="flex items-center gap-4">
             {/* Play/Pause */}
             <button
-              ref={playPauseButtonRef}
               onClick={togglePlay}
               className="text-white hover:text-primary transition-colors outline-none"
               aria-label={isPlaying ? "Pause playback" : "Start playback"}

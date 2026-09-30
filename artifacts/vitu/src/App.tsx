@@ -12,7 +12,6 @@ setAdminTokenGetter(() => {
 });
 import { shadcn } from "@clerk/themes";
 import { InstallBanner, PushNotificationPrompt, registerServiceWorker, useNewMoviesBadge } from "@/components/install-banner";
-import { TvModeProvider } from "@/components/tv-mode-provider";
 import NotFound from "@/pages/not-found";
 
 import Home from "@/pages/home";
@@ -384,13 +383,11 @@ function App() {
       disableTransitionOnChange
     >
       <WouterRouter base={basePath}>
-        <TvModeProvider>
-          <SystemDarkPalette />
-          <PwaBootstrap />
-          <ClerkProviderWithRoutes />
-          <InstallBanner />
-          <PushNotificationPrompt />
-        </TvModeProvider>
+        <SystemDarkPalette />
+        <PwaBootstrap />
+        <ClerkProviderWithRoutes />
+        <InstallBanner />
+        <PushNotificationPrompt />
       </WouterRouter>
     </ThemeProvider>
   );
