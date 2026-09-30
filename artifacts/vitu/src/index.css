@@ -234,6 +234,67 @@
   }
 }
 
+html[data-tv-mode="true"] {
+  font-size: clamp(17px, 1.05vw, 20px);
+  scroll-behavior: smooth;
+}
+
+@media (min-width: 768px) {
+  html[data-tv-mode="true"] body {
+    padding-inline: clamp(20px, 3vw, 56px);
+  }
+}
+
+html[data-tv-mode="true"] :focus-visible {
+  outline: 4px solid hsl(var(--primary)) !important;
+  outline-offset: 5px !important;
+  box-shadow:
+    0 0 0 4px hsl(var(--background) / 0.95),
+    0 0 26px hsl(var(--primary) / 0.55) !important;
+}
+
+html[data-tv-mode="true"] :is(button, a, [role="button"], [role="slider"], video) {
+  scroll-margin-block: 12vh;
+}
+
+html[data-tv-mode="true"] :is(button, [role="button"]) {
+  min-width: 48px;
+  min-height: 48px;
+}
+
+html[data-tv-mode="true"] .movie-card-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: clamp(1rem, 1.5vw, 1.75rem) !important;
+  margin-inline: 0 !important;
+}
+
+html[data-tv-mode="true"] .movie-card-grid article {
+  border-radius: 0.75rem;
+}
+
+html[data-tv-mode="true"] .movie-card-grid a:focus-visible {
+  outline-offset: -8px !important;
+}
+
+html[data-tv-mode="true"] .tv-movie-page {
+  max-width: min(100%, 1440px);
+}
+
+html[data-tv-mode="true"] .tv-video-controls {
+  padding: 1.5rem;
+  gap: 1.25rem;
+}
+
+html[data-tv-mode="true"] .tv-video-controls button {
+  min-width: 52px;
+  min-height: 52px;
+}
+
+html[data-tv-mode="true"] .tv-video-controls [role="slider"] {
+  width: 1.5rem !important;
+  height: 1.5rem !important;
+}
+
 /* Clerk field colors follow the active theme. */
 .cl-formFieldInput::placeholder {
   color: hsl(var(--muted-foreground));

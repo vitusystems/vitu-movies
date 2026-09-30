@@ -5,5 +5,6 @@
 - [Date-only analytics keys](analytics-date-only-keys.md) — keep calendar bucket values as strings; OpenAPI date format can turn them into timestamps.
 - [HLS codec compatibility](progressive-video-buffering.md) — remux only broadly compatible H.264 4:2:0; transcode other inputs unless playback support is verified.
 - [Monorepo package installs](pnpm-package-installs.md) — target the owning workspace package when the package helper attempts to add dependencies at the root.
+- [Smart-TV browser support](tv-browser-support.md) — keep Vitu TV support browser-based with a manual fallback; verify playback on real devices separately.
 - [VJ views and payout rules](vj-view-payout-rules.md) — preserve lifetime device-per-movie views and pool only qualified paid-title watch time per VJ.
 - [Wasabi public vs. server access](wasabi-public-vs-api-access.md) — a public object URL returning 403 does not prove credentialed API reads will fail.
