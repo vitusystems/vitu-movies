@@ -47,12 +47,18 @@ function ClassicTabLayout() {
         tabBarInactiveTintColor: colors.mutedForeground,
         headerShown: false,
         sceneStyle: { backgroundColor: colors.background },
+        tabBarPosition: Platform.isTV ? "left" : "bottom",
+        tabBarLabelPosition: Platform.isTV ? "beside-icon" : "below-icon",
+        tabBarItemStyle: Platform.isTV ? { minHeight: 64 } : undefined,
         tabBarStyle: {
-          position: "absolute",
+          position: Platform.isTV ? "relative" : "absolute",
           backgroundColor: isIOS ? "transparent" : colors.background,
-          borderTopWidth: 1,
-          borderTopColor: colors.border,
+          borderTopWidth: Platform.isTV ? 0 : 1,
+          borderTopColor: Platform.isTV ? "transparent" : colors.border,
+          borderRightWidth: Platform.isTV ? 1 : 0,
+          borderRightColor: colors.border,
           elevation: 0,
+          ...(Platform.isTV ? { width: 208, paddingHorizontal: 10, paddingVertical: 20 } : {}),
           ...(isWeb ? { height: 84 } : {}),
         },
         tabBarBackground: () =>
@@ -61,7 +67,10 @@ function ClassicTabLayout() {
           ) : (
             <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} />
           ),
-        tabBarLabelStyle: { fontFamily: "Inter_500Medium", fontSize: 10 },
+        tabBarLabelStyle: {
+          fontFamily: "Inter_500Medium",
+          fontSize: Platform.isTV ? 15 : 10,
+        },
       }}
     >
       <Tabs.Screen

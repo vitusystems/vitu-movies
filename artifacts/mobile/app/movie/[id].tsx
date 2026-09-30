@@ -8,17 +8,19 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   ActivityIndicator,
   Alert,
+  BackHandler,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
 import { MovieCard } from "@/components/MovieCard";
+import { RemotePressable } from "@/components/RemotePressable";
 import { isDownloadEligible, useDownloads } from "@/lib/downloads";
 import { useUser } from "@/lib/user";
 import { getOrCreateDeviceId } from "@/lib/device-id";
@@ -38,6 +40,8 @@ export default function MovieDetailsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { height: screenHeight } = useWindowDimensions();
+  const isTV = Platform.isTV;
   const params = useLocalSearchParams<{ id: string; autoplay?: string }>();
   const id = Number(params.id);
   const { user } = useUser();
@@ -174,9 +178,9 @@ export default function MovieDetailsScreen() {
       <View style={[styles.center, { backgroundColor: colors.background, padding: 24 }]}>
         <Feather name="alert-circle" size={36} color={colors.mutedForeground} />
         <Text style={{ color: colors.foreground, marginTop: 12, fontFamily: "Inter_600SemiBold" }}>Movie not found</Text>
-        <Pressable onPress={() => router.back()} style={[styles.btn, { backgroundColor: colors.primary, marginTop: 16 }]}>
+        <RemotePressable onPress={() => router.back()} style={[styles.btn, { backgroundColor: colors.primary, marginTop: 16 }]}>
           <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_600SemiBold" }}>Go back</Text>
-        </Pressable>
+        </RemotePressable>
       </View>
     );
   }
@@ -195,10 +199,10 @@ export default function MovieDetailsScreen() {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + (isTV ? 48 : 32) }}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.hero}>
+        <View style={[styles.hero, isTV && { height: Math.round(screenHeight * 0.56) }]}>
           {playing && (episode?.url || playableUri) ? (
             <PlayerView
               url={episode?.playbackUrl || episode?.url || playableUri!}
@@ -216,19 +220,32 @@ export default function MovieDetailsScreen() {
                 colors={["rgba(10,15,10,0.4)", "transparent", colors.background]}
                 style={StyleSheet.absoluteFill}
               />
-              <Pressable onPress={() => router.back()} style={[styles.backBtn, { top: insets.top + 8 }]} hitSlop={8}>
+              <RemotePressable
+                onPress={() => router.back()}
+                style={[styles.backBtn, { top: insets.top + 8 }, isTV && styles.tvBackBtn]}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Go back"
+              >
                 <Feather name="arrow-left" size={22} color="#fff" />
-              </Pressable>
-              <Pressable onPress={onPlay} style={styles.playOverlay}>
-                <View style={[styles.playCircle, { backgroundColor: colors.primary }]}>
+              </RemotePressable>
+              <View style={styles.playOverlay}>
+                <RemotePressable
+                  onPress={onPlay}
+                  style={[styles.playCircle, { backgroundColor: colors.primary }, isTV && styles.tvPlayCircle]}
+                  focusedStyle={{ borderRadius: 44 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Play movie"
+                  hasTVPreferredFocus={isTV}
+                >
                   <Feather name="play" size={28} color={colors.primaryForeground} style={{ marginLeft: 3 }} />
-                </View>
-              </Pressable>
+                </RemotePressable>
+              </View>
             </>
           )}
         </View>
 
-        <View style={{ paddingHorizontal: 20, marginTop: 16 }}>
+        <View style={{ paddingHorizontal: isTV ? 48 : 20, marginTop: isTV ? 28 : 16 }}>
           <View style={styles.titleRow}>
             {m.isFree ? (
               <View style={[styles.badge, { backgroundColor: colors.primary }]}>
@@ -242,29 +259,31 @@ export default function MovieDetailsScreen() {
               </View>
             ) : null}
           </View>
-          <Text style={[styles.title, { color: colors.foreground }]}>{m.title}</Text>
+          <Text style={[styles.title, { color: colors.foreground, fontSize: isTV ? 40 : 26, lineHeight: isTV ? 48 : 30 }]}>{m.title}</Text>
           <Text style={[styles.meta, { color: colors.mutedForeground }]}>
             {[m.year, m.genre, m.rating, m.duration].filter(Boolean).join("  ·  ")}
           </Text>
           {m.vj ? <Text style={[styles.meta, { color: colors.primary, marginTop: 4 }]}>VJ {m.vj}</Text> : null}
 
           <View style={styles.actionRow}>
-            <Pressable onPress={onPlay} style={[styles.actionBtn, { backgroundColor: colors.primary }]}>
+            <RemotePressable onPress={onPlay} style={[styles.actionBtn, { backgroundColor: colors.primary }]}>
               <Feather name="play" size={18} color={colors.primaryForeground} />
               <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_600SemiBold", marginLeft: 8 }}>
                 {playing ? "Restart" : "Watch"}
               </Text>
-            </Pressable>
-            <Pressable
+            </RemotePressable>
+            <RemotePressable
               onPress={onDownload}
-              style={[styles.actionBtnSec, { backgroundColor: colors.card, borderColor: colors.border }]}
+              style={[styles.actionBtnSec, { backgroundColor: colors.card, borderColor: colors.border }, isTV && styles.tvDownloadBtn]}
+              accessibilityRole="button"
+              accessibilityLabel={dlStatus.state === "done" ? "Remove download" : "Download movie"}
             >
               {dlStatus.state === "downloading" ? (
                 <ActivityIndicator color={colors.primary} size="small" />
               ) : (
                 <Feather name={downloadIcon} size={18} color={downloadColor} />
               )}
-            </Pressable>
+            </RemotePressable>
           </View>
 
           {dlStatus.state === "downloading" ? (
@@ -303,10 +322,10 @@ export default function MovieDetailsScreen() {
                 horizontal
                 nestedScrollEnabled
                 showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{ paddingRight: 20, columnGap: 12 }}
+                contentContainerStyle={{ paddingRight: isTV ? 48 : 20, columnGap: isTV ? 20 : 12 }}
               >
                 {relatedMovies.data.map((relatedMovie) => (
-                  <MovieCard key={relatedMovie.id} movie={relatedMovie} width={132} />
+                  <MovieCard key={relatedMovie.id} movie={relatedMovie} width={isTV ? 190 : 132} />
                 ))}
               </ScrollView>
             ) : (
@@ -330,7 +349,7 @@ export default function MovieDetailsScreen() {
                     Season {s.season}
                   </Text>
                   {s.episodes.map((e) => (
-                    <Pressable key={e.ep} onPress={() => {
+                    <RemotePressable key={e.ep} onPress={() => {
                       if (!m.isFree && !sub.data?.isSubscribed) {
                         Alert.alert("Subscription required", "This series requires an active subscription.", [
                           { text: "Cancel", style: "cancel" },
@@ -345,10 +364,10 @@ export default function MovieDetailsScreen() {
                         playbackUrl: (e as { playbackUrl?: string | null }).playbackUrl,
                       });
                       setPlaying(true);
-                    }} style={[styles.episodeRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    }} style={[styles.episodeRow, { backgroundColor: colors.card, borderColor: colors.border }, isTV && styles.tvEpisodeRow]}>
                       <Text style={{ color: colors.primary, fontFamily: "Inter_700Bold", width: 26 }}>{e.ep}</Text>
                       <Text style={{ color: colors.foreground, fontFamily: "Inter_500Medium", flex: 1 }}>{e.title}</Text>
-                    </Pressable>
+                    </RemotePressable>
                   ))}
                 </View>
               ))}
@@ -385,6 +404,14 @@ function PlayerView({
   onClose: () => void;
 }) {
   const colors = useColors();
+  useEffect(() => {
+    if (Platform.OS !== "android" || !Platform.isTV) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      onClose();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [onClose]);
   const [startupRemaining, setStartupRemaining] = useState(30);
   const [startupDone, setStartupDone] = useState(false);
   const sourceUrl = Platform.OS === "web" && url.includes(".m3u8") ? fallbackUrl : resolvePlaybackUrl(url);
@@ -529,9 +556,15 @@ function PlayerView({
           </Text>
         </View>
       ) : null}
-      <Pressable onPress={onClose} style={styles.closeBtn} hitSlop={8}>
+      <RemotePressable
+        onPress={onClose}
+        style={[styles.closeBtn, Platform.isTV && styles.tvCloseBtn]}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel="Close player"
+      >
         <Feather name="x" size={22} color="#fff" />
-      </Pressable>
+      </RemotePressable>
     </View>
   );
 }
@@ -545,10 +578,12 @@ const styles = StyleSheet.create({
     position: "absolute", left: 12, width: 36, height: 36, borderRadius: 18,
     backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center", zIndex: 5,
   },
+  tvBackBtn: { left: 28, width: 52, height: 52, borderRadius: 26 },
   closeBtn: {
     position: "absolute", top: 16, right: 16, width: 36, height: 36, borderRadius: 18,
     backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center", zIndex: 10,
   },
+  tvCloseBtn: { top: 28, right: 28, width: 52, height: 52, borderRadius: 26 },
   bufferingOverlay: {
     alignItems: "center",
     justifyContent: "center",
@@ -557,6 +592,7 @@ const styles = StyleSheet.create({
   },
   playOverlay: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
   playCircle: { width: 70, height: 70, borderRadius: 35, alignItems: "center", justifyContent: "center" },
+  tvPlayCircle: { width: 96, height: 96, borderRadius: 48 },
   titleRow: { flexDirection: "row" },
   badge: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 4 },
   title: { fontSize: 26, fontFamily: "Inter_700Bold", marginTop: 8, lineHeight: 30 },
@@ -569,6 +605,7 @@ const styles = StyleSheet.create({
   actionBtnSec: {
     width: 52, alignItems: "center", justifyContent: "center", borderRadius: 10, borderWidth: 1,
   },
+  tvDownloadBtn: { width: 76, minHeight: 64 },
   sectionTitle: { fontSize: 15, fontFamily: "Inter_700Bold", marginTop: 24, marginBottom: 6 },
   body: { fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 21 },
   btn: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: 8 },
@@ -577,4 +614,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14, paddingVertical: 12,
     borderRadius: 8, borderWidth: 1, marginBottom: 6,
   },
+  tvEpisodeRow: { minHeight: 64, paddingHorizontal: 20, paddingVertical: 16, marginBottom: 10 },
 });

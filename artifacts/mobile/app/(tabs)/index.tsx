@@ -5,19 +5,20 @@ import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Dimensions,
   FlatList,
-  Pressable,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
 import { formatMovieCount, MovieCard } from "@/components/MovieCard";
+import { RemotePressable } from "@/components/RemotePressable";
 import {
   getGetFeaturedMoviesQueryKey,
   getListMoviesQueryKey,
@@ -27,13 +28,14 @@ import {
   type Movie,
 } from "@workspace/api-client-react";
 
-const { width: SCREEN_W } = Dimensions.get("window");
 const heroPlaceholder = require("@/assets/images/hero-placeholder.png");
 
 export default function HomeScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const isTV = Platform.isTV;
 
   const featured = useGetFeaturedMovies({
     query: {
@@ -92,12 +94,12 @@ export default function HomeScreen() {
         <Text style={{ color: colors.mutedForeground, marginTop: 4, textAlign: "center", fontFamily: "Inter_400Regular" }}>
           Check your connection and try again.
         </Text>
-        <Pressable
+        <RemotePressable
           onPress={onRefresh}
           style={[styles.btn, { backgroundColor: colors.primary, marginTop: 16 }]}
         >
           <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_600SemiBold" }}>Retry</Text>
-        </Pressable>
+        </RemotePressable>
       </View>
     );
   }
@@ -108,50 +110,54 @@ export default function HomeScreen() {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom + 100 }}
+      contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom + (isTV ? 40 : 100) }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
       showsVerticalScrollIndicator={false}
     >
       {/* Header */}
-      <View style={styles.headerRow}>
-        <Text style={[styles.brand, { color: colors.primary }]}>VITU</Text>
-        <Pressable
+      <View style={[styles.headerRow, isTV && styles.headerRowTV]}>
+        <Text style={[styles.brand, { color: colors.primary, fontSize: isTV ? 32 : 24 }]}>VITU</Text>
+        <RemotePressable
           onPress={() => router.push("/search")}
           style={[styles.iconBtn, { backgroundColor: colors.card }]}
+          accessibilityRole="button"
+          accessibilityLabel="Search movies"
         >
           <Feather name="search" size={18} color={colors.foreground} />
-        </Pressable>
+        </RemotePressable>
       </View>
 
       {/* Featured Hero */}
       {featuredList.length > 0 ? (
-        <FeaturedHero movies={featuredList} />
+        <FeaturedHero movies={featuredList} screenWidth={screenWidth} screenHeight={screenHeight} isTV={isTV} />
       ) : null}
 
       {/* Genre rails */}
-      <View style={styles.browseHeader}>
+      <View style={[styles.browseHeader, isTV && styles.browseHeaderTV]}>
         <View>
-          <Text style={[styles.browseTitle, { color: colors.foreground }]}>Browse Library</Text>
+          <Text style={[styles.browseTitle, { color: colors.foreground, fontSize: isTV ? 32 : 23 }]}>Browse Library</Text>
           <Text style={[styles.browseSubtitle, { color: colors.mutedForeground }]}>
             Stories worth staying up for
           </Text>
         </View>
-        <Pressable
+        <RemotePressable
           onPress={() => router.push("/search")}
           style={[styles.browseSearch, { backgroundColor: colors.card, borderColor: colors.border }]}
+          accessibilityRole="button"
+          accessibilityLabel="Search movies"
         >
           <Feather name="search" size={15} color={colors.mutedForeground} />
           <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 11 }}>
             Search
           </Text>
-        </Pressable>
+        </RemotePressable>
       </View>
 
       {genreList.map((g) => (
-        <View key={g} style={{ marginTop: 28 }}>
-          <View style={styles.railHeader}>
-            <Text style={[styles.railTitle, { color: colors.foreground }]}>{g}</Text>
-            <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 12 }}>
+        <View key={g} style={{ marginTop: isTV ? 36 : 28 }}>
+          <View style={[styles.railHeader, isTV && styles.railHeaderTV]}>
+            <Text style={[styles.railTitle, { color: colors.foreground, fontSize: isTV ? 24 : 17 }]}>{g}</Text>
+            <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: isTV ? 16 : 12 }}>
               {moviesByGenre[g]!.length}
             </Text>
           </View>
@@ -159,9 +165,9 @@ export default function HomeScreen() {
             horizontal
             data={moviesByGenre[g]!}
             keyExtractor={(m) => String(m.id)}
-            renderItem={({ item }) => <MovieCard movie={item} />}
-            ItemSeparatorComponent={() => <View style={{ width: 12 }} />}
-            contentContainerStyle={{ paddingHorizontal: 16 }}
+            renderItem={({ item }) => <MovieCard movie={item} width={isTV ? 190 : 130} />}
+            ItemSeparatorComponent={() => <View style={{ width: isTV ? 22 : 12 }} />}
+            contentContainerStyle={{ paddingHorizontal: isTV ? 40 : 16 }}
             showsHorizontalScrollIndicator={false}
           />
         </View>
@@ -179,14 +185,24 @@ export default function HomeScreen() {
   );
 }
 
-function FeaturedHero({ movies }: { movies: Movie[] }) {
+function FeaturedHero({
+  movies,
+  screenWidth,
+  screenHeight,
+  isTV,
+}: {
+  movies: Movie[];
+  screenWidth: number;
+  screenHeight: number;
+  isTV: boolean;
+}) {
   const colors = useColors();
   const router = useRouter();
   const [index, setIndex] = useState(0);
-  const heroH = Math.round(SCREEN_W * 1.1);
+  const heroH = isTV ? Math.round(screenHeight * 0.68) : Math.round(screenWidth * 1.1);
 
   return (
-    <View style={{ marginTop: 12, height: heroH }}>
+    <View style={{ marginTop: isTV ? 12 : 12, height: heroH }}>
       <FlatList
         horizontal
         pagingEnabled
@@ -194,13 +210,17 @@ function FeaturedHero({ movies }: { movies: Movie[] }) {
         keyExtractor={(m) => String(m.id)}
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={(e) => {
-          const i = Math.round(e.nativeEvent.contentOffset.x / SCREEN_W);
+          const i = Math.round(e.nativeEvent.contentOffset.x / screenWidth);
           setIndex(i);
         }}
-        renderItem={({ item }) => (
-          <Pressable
+          renderItem={({ item, index: movieIndex }) => (
+          <RemotePressable
             onPress={() => router.push(`/movie/${item.id}?autoplay=1`)}
-            style={{ width: SCREEN_W, height: heroH }}
+            hasTVPreferredFocus={isTV && movieIndex === 0}
+            style={({ pressed }) => [
+              { width: screenWidth, height: heroH, opacity: pressed ? 0.96 : 1 },
+              isTV ? { paddingHorizontal: 32 } : null,
+            ]}
           >
             <Image
               source={item.imageUrl}
@@ -213,7 +233,7 @@ function FeaturedHero({ movies }: { movies: Movie[] }) {
               colors={["transparent", "rgba(10,15,10,0.5)", colors.background]}
               style={[StyleSheet.absoluteFill]}
             />
-            <View style={styles.heroFooter}>
+            <View style={[styles.heroFooter, isTV && styles.heroFooterTV]}>
               {item.isFree ? (
                 <View style={[styles.heroBadge, { backgroundColor: colors.primary }]}>
                   <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_700Bold", fontSize: 10 }}>
@@ -235,10 +255,10 @@ function FeaturedHero({ movies }: { movies: Movie[] }) {
                   </View>
                 ) : null}
               </View>
-              <Text numberOfLines={2} style={[styles.heroTitle, { color: "#fff" }]}>
+              <Text numberOfLines={2} style={[styles.heroTitle, { color: "#fff", fontSize: isTV ? 42 : 26, lineHeight: isTV ? 48 : 30 }]}>
                 {item.title}
               </Text>
-              <Text numberOfLines={2} style={[styles.heroDesc, { color: "#d4d4d4" }]}>
+              <Text numberOfLines={2} style={[styles.heroDesc, { color: "#d4d4d4", fontSize: isTV ? 17 : 13, lineHeight: isTV ? 24 : 18 }]}>
                 {item.description}
               </Text>
               <View style={styles.heroActions}>
@@ -267,7 +287,7 @@ function FeaturedHero({ movies }: { movies: Movie[] }) {
                   </View>
                 </View>
                 {!item.isFree ? (
-                  <Pressable
+                  <RemotePressable
                     onPress={() => router.push("/subscribe")}
                     style={[styles.playBtn, { backgroundColor: "rgba(255,255,255,0.15)" }]}
                   >
@@ -275,11 +295,11 @@ function FeaturedHero({ movies }: { movies: Movie[] }) {
                     <Text style={{ color: "#fff", fontFamily: "Inter_600SemiBold", marginLeft: 6 }}>
                       Subscribe
                     </Text>
-                  </Pressable>
+                  </RemotePressable>
                 ) : null}
               </View>
             </View>
-          </Pressable>
+          </RemotePressable>
         )}
       />
       <View style={styles.dots}>
@@ -306,6 +326,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
+  headerRowTV: { paddingHorizontal: 40, paddingVertical: 20 },
   brand: { fontSize: 24, fontFamily: "Inter_700Bold", letterSpacing: 2 },
   iconBtn: {
     width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center",
@@ -316,6 +337,7 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingBottom: 28,
   },
+  heroFooterTV: { paddingHorizontal: 56, paddingBottom: 44 },
   heroMeta: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 10 },
   heroMetaPill: { paddingHorizontal: 7, paddingVertical: 4, borderRadius: 4 },
   heroBadge: {
@@ -351,6 +373,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     marginBottom: 12,
   },
+  railHeaderTV: { paddingHorizontal: 40, marginBottom: 18 },
   railTitle: { fontSize: 17, fontFamily: "Inter_700Bold" },
   browseHeader: {
     flexDirection: "row",
@@ -360,6 +383,7 @@ const styles = StyleSheet.create({
     marginTop: 28,
     marginBottom: 4,
   },
+  browseHeaderTV: { paddingHorizontal: 40, marginTop: 36, marginBottom: 8 },
   browseTitle: { fontSize: 23, fontFamily: "Inter_700Bold", letterSpacing: -0.4 },
   browseSubtitle: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 3 },
   browseSearch: {

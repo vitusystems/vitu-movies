@@ -2,10 +2,11 @@ import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 
 import { useColors } from "@/hooks/useColors";
+import { RemotePressable } from "@/components/RemotePressable";
 import type { Movie } from "@workspace/api-client-react";
 
 const posterPlaceholder = require("@/assets/images/hero-placeholder.png");
@@ -34,8 +35,23 @@ export function MovieCard({ movie, width = 130 }: Props) {
   };
 
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [{ width, opacity: pressed ? 0.85 : 1 }]}>
-      <View style={[styles.imgWrap, { width, height, backgroundColor: colors.card, borderRadius: 10 }]}>
+    <RemotePressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${movie.title}, ${movie.genre}, ${movie.year}`}
+      style={({ pressed }) => [{ width, opacity: pressed ? 0.85 : 1 }]}
+    >
+      <View
+        style={[
+          styles.imgWrap,
+          {
+            width,
+            height,
+            backgroundColor: colors.card,
+            borderRadius: 10,
+          },
+        ]}
+      >
         <Image
           source={movie.imageUrl}
           placeholder={posterPlaceholder}
@@ -74,7 +90,7 @@ export function MovieCard({ movie, width = 130 }: Props) {
           </Text>
         </View>
       </View>
-    </Pressable>
+    </RemotePressable>
   );
 }
 

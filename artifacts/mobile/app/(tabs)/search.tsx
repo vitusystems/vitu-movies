@@ -3,22 +3,29 @@ import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  Pressable,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
 import { MovieCard } from "@/components/MovieCard";
+import { RemotePressable } from "@/components/RemotePressable";
 import { useListGenres, useListMovies } from "@workspace/api-client-react";
 
 export default function SearchScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
+  const isTV = Platform.isTV;
+  const columns = isTV ? 5 : 3;
+  const horizontalPadding = isTV ? 40 : 16;
+  const columnGap = isTV ? 20 : 12;
   const [query, setQuery] = useState("");
   const [genre, setGenre] = useState<string | null>(null);
 
@@ -29,13 +36,14 @@ export default function SearchScreen() {
   });
 
   const list = movies.data?.movies ?? [];
-  const cardWidth = useMemo(() => {
-    return Math.floor((require("react-native").Dimensions.get("window").width - 16 * 2 - 12 * 2) / 3);
-  }, []);
+  const cardWidth = useMemo(
+    () => Math.floor((screenWidth - horizontalPadding * 2 - columnGap * (columns - 1)) / columns),
+    [screenWidth, horizontalPadding, columnGap, columns],
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: insets.top }}>
-      <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4 }}>
+      <View style={{ paddingHorizontal: isTV ? 40 : 16, paddingTop: isTV ? 20 : 8, paddingBottom: 4 }}>
         <View style={[styles.searchBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Feather name="search" size={18} color={colors.mutedForeground} />
           <TextInput
@@ -47,11 +55,13 @@ export default function SearchScreen() {
             autoCorrect={false}
             autoCapitalize="none"
             returnKeyType="search"
+            autoFocus={isTV}
+            accessibilityLabel="Search movies"
           />
           {query ? (
-            <Pressable onPress={() => setQuery("")} hitSlop={8}>
+            <RemotePressable onPress={() => setQuery("")} hitSlop={8} accessibilityLabel="Clear search">
               <Feather name="x" size={18} color={colors.mutedForeground} />
-            </Pressable>
+            </RemotePressable>
           ) : null}
         </View>
       </View>
@@ -59,7 +69,7 @@ export default function SearchScreen() {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 12, gap: 8 }}
+        contentContainerStyle={{ paddingHorizontal: isTV ? 40 : 16, paddingVertical: isTV ? 20 : 12, gap: isTV ? 14 : 8 }}
       >
         <Chip label="All" active={genre === null} onPress={() => setGenre(null)} />
         {(genres.data ?? []).map((g) => (
@@ -82,11 +92,11 @@ export default function SearchScreen() {
         <FlatList
           data={list}
           keyExtractor={(m) => String(m.id)}
-          numColumns={3}
-          columnWrapperStyle={{ gap: 12, paddingHorizontal: 16 }}
-          ItemSeparatorComponent={() => <View style={{ height: 16 }} />}
-          contentContainerStyle={{ paddingBottom: insets.bottom + 100, paddingTop: 4 }}
+          columnWrapperStyle={{ gap: columnGap, paddingHorizontal: horizontalPadding }}
+          ItemSeparatorComponent={() => <View style={{ height: isTV ? 24 : 16 }} />}
+          contentContainerStyle={{ paddingBottom: insets.bottom + (isTV ? 40 : 100), paddingTop: 4 }}
           renderItem={({ item }) => <MovieCard movie={item} width={cardWidth} />}
+          numColumns={columns}
           keyboardShouldPersistTaps="handled"
         />
       )}
@@ -97,8 +107,10 @@ export default function SearchScreen() {
 function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
   const colors = useColors();
   return (
-    <Pressable
+    <RemotePressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Filter by ${label}`}
       style={[
         styles.chip,
         {
@@ -111,12 +123,12 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
         style={{
           color: active ? colors.primaryForeground : colors.foreground,
           fontFamily: "Inter_500Medium",
-          fontSize: 13,
+        fontSize: Platform.isTV ? 17 : 13,
         }}
       >
         {label}
       </Text>
-    </Pressable>
+    </RemotePressable>
   );
 }
 
