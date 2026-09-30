@@ -23,11 +23,9 @@ import {
   MessageCircle,
   Facebook,
   Instagram,
-  Tv,
 } from "lucide-react";
 import { useClerk } from "@clerk/react";
 import { useSiteSettings } from "@/hooks/use-settings";
-import { useTvMode } from "@/components/tv-mode-provider";
 
 const ADMIN_EMAIL = "bitbyte790@gmail.com";
 const mobileNavigation = [
@@ -43,7 +41,6 @@ export function Layout({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   const { signOut } = useClerk();
   const { getToken } = useAuth();
-  const { isTvMode, isTvDetected, toggleTvMode } = useTvMode();
   const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
   const isAdmin = user?.emailAddresses?.[0]?.emailAddress === ADMIN_EMAIL;
   const { data: settings } = useSiteSettings();
@@ -101,26 +98,6 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex items-center gap-3">
-            <Button
-              type="button"
-              variant={isTvMode ? "secondary" : "ghost"}
-              size="sm"
-              onClick={toggleTvMode}
-              aria-label={isTvMode ? "Disable TV mode" : "Enable TV mode"}
-              aria-pressed={isTvMode}
-              title={
-                isTvMode && isTvDetected
-                  ? "TV mode is on (detected automatically)"
-                  : isTvMode
-                    ? "TV mode is on"
-                    : "Enable TV mode for remote navigation"
-              }
-              data-testid="button-tv-mode-toggle"
-              className="gap-2 px-2.5"
-            >
-              <Tv size={18} aria-hidden="true" />
-              <span className="hidden sm:inline">TV</span>
-            </Button>
             <Show when="signed-out">
               <Link href="/sign-in">
                 <Button
