@@ -47,5 +47,10 @@
       "label": "Vitu Movies on desktop"
     }
   ],
-  "related_applications": []
+  "related_applications": [
+    {
+      "platform": "play",
+      "id": "com.vitu.movies"
+    }
+  ]
 }
