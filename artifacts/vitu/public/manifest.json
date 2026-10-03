@@ -8,10 +8,15 @@
   "start_url": "/",
   "scope": "/",
   "launch_handler": {
-    "client_mode": "navigate-existing"
+    "client_mode": "navigate-new"
   },
   "display": "standalone",
-  "display_override": ["standalone"],
+  "display_override": ["tabbed", "window-controls-overlay"],
+  "tab_strip": {
+    "new_tab_button": {
+      "url": "/"
+    }
+  },
   "prefer_related_applications": false,
   "background_color": "#0a0f0a",
   "theme_color": "#4ade80",
