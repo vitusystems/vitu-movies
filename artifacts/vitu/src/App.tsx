@@ -11,7 +11,7 @@ setAdminTokenGetter(() => {
   try { return localStorage.getItem("vitu_admin_token"); } catch { return null; }
 });
 import { shadcn } from "@clerk/themes";
-import { InstallBanner, PushNotificationPrompt, registerServiceWorker, useNewMoviesBadge } from "@/components/install-banner";
+import { InstallBanner, PushNotificationPrompt, useNewMoviesBadge } from "@/components/install-banner";
 import NotFound from "@/pages/not-found";
 
 import Home from "@/pages/home";
@@ -356,7 +356,6 @@ function ClerkProviderWithRoutes() {
 // to receive a server-minted, expiring token. There is no client-side auto-grant.
 
 function PwaBootstrap() {
-  useEffect(() => { void registerServiceWorker(); }, []);
   useNewMoviesBadge();
   return null;
 }

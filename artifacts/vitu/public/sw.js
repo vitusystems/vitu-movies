@@ -1,4 +1,4 @@
-const CACHE_NAME = "vitu-v2";
+const CACHE_NAME = "vitu-v3";
 const STATIC_ASSETS = [
   "/",
   "/favicon.png",
@@ -7,19 +7,26 @@ const STATIC_ASSETS = [
   "/icon-512.png",
   "/manifest.json",
   "/opengraph.jpg",
+  "/screenshots/vitu-mobile.jpg",
+  "/screenshots/vitu-desktop.jpg",
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS).catch(() => {}))
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(STATIC_ASSETS))
+      .then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(
+        keys
+          .filter((key) => key.startsWith("vitu-") && key !== CACHE_NAME)
+          .map((key) => caches.delete(key))
+      )
     )
   );
   self.clients.claim();
@@ -28,18 +35,35 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
-  if (url.pathname.startsWith("/api/")) return;
+  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
 
   event.respondWith(
-    fetch(event.request)
-      .then((res) => {
-        if (res && res.status === 200) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+    (async () => {
+      const cachedResponse = await caches.match(event.request);
+      const isHashedAsset = url.pathname.startsWith("/assets/");
+
+      if (isHashedAsset && cachedResponse) return cachedResponse;
+
+      try {
+        const response = await fetch(event.request);
+        if (response.status === 200) {
+          const cache = await caches.open(CACHE_NAME);
+          await cache.put(event.request, response.clone());
         }
-        return res;
-      })
-      .catch(() => caches.match(event.request))
+        return response;
+      } catch {
+        if (cachedResponse) return cachedResponse;
+        if (event.request.mode === "navigate") {
+          const appShell = await caches.match("/");
+          if (appShell) return appShell;
+        }
+        return new Response("You are offline. Please reconnect and try again.", {
+          status: 503,
+          statusText: "Service Unavailable",
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+        });
+      }
+    })()
   );
 });
 

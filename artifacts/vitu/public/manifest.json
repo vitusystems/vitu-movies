@@ -2,9 +2,11 @@
   "name": "Vitu Movies",
   "short_name": "Vitu",
   "description": "Premium African Cinema – stream and discover the best of African movies.",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "prefer_related_applications": false,
   "background_color": "#0a0f0a",
   "theme_color": "#4ade80",
   "orientation": "portrait-primary",
@@ -29,6 +31,21 @@
       "purpose": "any"
     }
   ],
-  "screenshots": [],
+  "screenshots": [
+    {
+      "src": "/screenshots/vitu-mobile.jpg",
+      "sizes": "402x874",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Vitu Movies on a mobile device"
+    },
+    {
+      "src": "/screenshots/vitu-desktop.jpg",
+      "sizes": "1280x860",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Vitu Movies on desktop"
+    }
+  ],
   "related_applications": []
 }
