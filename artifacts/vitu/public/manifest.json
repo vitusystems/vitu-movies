@@ -7,6 +7,9 @@
   "id": "/",
   "start_url": "/",
   "scope": "/",
+  "launch_handler": {
+    "client_mode": "navigate-existing"
+  },
   "display": "standalone",
   "display_override": ["standalone"],
   "prefer_related_applications": false,
@@ -104,6 +107,15 @@
       ]
     }
   ],
+  "share_target": {
+    "action": "/share-target",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
   "related_applications": [
     {
       "platform": "play",

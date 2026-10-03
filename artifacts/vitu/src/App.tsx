@@ -16,6 +16,7 @@ import NotFound from "@/pages/not-found";
 
 import Home from "@/pages/home";
 import MovieDetail from "@/pages/movie";
+import ShareTarget from "@/pages/share-target";
 import Subscribe from "@/pages/subscribe";
 import Profile from "@/pages/profile";
 import MovieCollectionPage from "@/pages/movie-collection";
@@ -277,6 +278,7 @@ function Router() {
   return (
     <Switch>
       <Route path="/" component={Home} />
+      <Route path="/share-target" component={ShareTarget} />
       <Route path="/sign-in/*?" component={SignInPage} />
       <Route path="/sign-up/*?" component={SignUpPage} />
       <Route path="/movie/:id" component={MovieDetail} />

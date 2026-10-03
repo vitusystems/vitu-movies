@@ -24,13 +24,14 @@ const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 export default function Home() {
   const { markAllSeen } = useNewMoviesBadge();
+  const sharedQuery = new URLSearchParams(window.location.search).get("q")?.trim() ?? "";
   useEffect(() => {
     const t = setTimeout(() => { markAllSeen(); }, 2000);
     return () => clearTimeout(t);
   }, [markAllSeen]);
 
   const [selectedGenre, setSelectedGenre] = useState<string | undefined>();
-  const [searchInput, setSearchInput] = useState("");
+  const [searchInput, setSearchInput] = useState(sharedQuery);
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
   const [heroIndex, setHeroIndex] = useState(0);
@@ -38,6 +39,9 @@ export default function Home() {
 
   const PAGE_SIZE = 50;
   const browseRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (sharedQuery) browseRef.current?.scrollIntoView({ behavior: "auto", block: "start" });
+  }, [sharedQuery]);
 
   const { data: featuredMovies, isLoading: isLoadingFeatured } = useGetFeaturedMovies({
     query: {
