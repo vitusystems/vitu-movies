@@ -21,6 +21,22 @@ import { setVjToken, vjFetch } from "@/lib/vj-fetch";
 
 WebBrowser.maybeCompleteAuthSession();
 
+const PASSWORD_POLICY_MESSAGE =
+  "Use at least 8 characters, including at least one letter, one number, and one symbol.";
+
+function getPasswordRequirements(password: string) {
+  return [
+    { key: "length", label: "At least 8 characters", met: password.length >= 8 },
+    { key: "letter", label: "At least one letter", met: /[A-Za-z]/.test(password) },
+    { key: "number", label: "At least one number", met: /\d/.test(password) },
+    {
+      key: "symbol",
+      label: "At least one symbol (such as ! or #)",
+      met: /[^A-Za-z0-9\s]/.test(password),
+    },
+  ];
+}
+
 export default function SignInScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -32,12 +48,15 @@ export default function SignInScreen() {
   const [mode, setMode] = useState<"sign-in" | "sign-up">("sign-in");
   const [emailAddress, setEmailAddress] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [code, setCode] = useState("");
   const [verificationSent, setVerificationSent] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isBusy = isSubmitting || signInFetchStatus === "fetching" || signUpFetchStatus === "fetching";
+  const passwordRequirements = getPasswordRequirements(password);
+  const passwordIsValid = passwordRequirements.every((requirement) => requirement.met);
 
   const finish = useCallback(() => {
     router.replace("/(tabs)/profile");
@@ -58,6 +77,20 @@ export default function SignInScreen() {
   const onSubmit = async () => {
     if (isBusy) return;
     setErrorMessage(null);
+    if (mode === "sign-up") {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailAddress.trim())) {
+        setErrorMessage("Enter a valid email address.");
+        return;
+      }
+      if (!passwordIsValid) {
+        setErrorMessage(PASSWORD_POLICY_MESSAGE);
+        return;
+      }
+      if (password !== confirmPassword) {
+        setErrorMessage("The passwords do not match.");
+        return;
+      }
+    }
     setIsSubmitting(true);
     try {
       if (mode === "sign-in") {
@@ -112,7 +145,11 @@ export default function SignInScreen() {
         setErrorMessage(result.error.message ?? "Could not create your account.");
         return;
       }
-      await signUp.verifications.sendEmailCode();
+      const codeResult = await signUp.verifications.sendEmailCode();
+      if (codeResult.error) {
+        setErrorMessage(codeResult.error.message ?? "Could not send the verification code.");
+        return;
+      }
       setVerificationSent(true);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Authentication failed. Please try again.");
@@ -122,9 +159,15 @@ export default function SignInScreen() {
   };
 
   const verifySignUp = async () => {
+    if (!code.trim() || isBusy) return;
     setErrorMessage(null);
+    setIsSubmitting(true);
     try {
-      await signUp.verifications.verifyEmailCode({ code: code.trim() });
+      const verificationResult = await signUp.verifications.verifyEmailCode({ code: code.trim() });
+      if (verificationResult.error) {
+        setErrorMessage(verificationResult.error.message ?? "That verification code is invalid.");
+        return;
+      }
       if (signUp.status !== "complete") {
         setErrorMessage("Your account needs one more step before it can be activated.");
         return;
@@ -133,6 +176,24 @@ export default function SignInScreen() {
       finish();
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "That verification code is invalid.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const resendSignUpCode = async () => {
+    if (isBusy) return;
+    setErrorMessage(null);
+    setIsSubmitting(true);
+    try {
+      const result = await signUp.verifications.sendEmailCode();
+      if (result.error) {
+        setErrorMessage(result.error.message ?? "Could not send a new verification code.");
+      }
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Could not send a new verification code.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -186,7 +247,10 @@ export default function SignInScreen() {
             <Field
               label="Verification code"
               value={code}
-              onChangeText={setCode}
+              onChangeText={(value) => {
+                setCode(value);
+                setErrorMessage(null);
+              }}
               placeholder="Enter the code from your email"
               keyboardType="number-pad"
               colors={colors}
@@ -205,8 +269,17 @@ export default function SignInScreen() {
                 </Text>
               )}
             </Pressable>
-            <Pressable onPress={() => void signUp.verifications.sendEmailCode()} style={{ alignItems: "center", marginTop: 16 }}>
-              <Text style={{ color: colors.primary, fontFamily: "Inter_500Medium", fontSize: 13 }}>Send a new code</Text>
+            {(errorMessage || clerkError) ? (
+              <Text style={[styles.error, { color: colors.destructive }]}>{errorMessage ?? clerkError}</Text>
+            ) : null}
+            <Pressable
+              onPress={resendSignUpCode}
+              disabled={isBusy}
+              style={{ alignItems: "center", marginTop: 16, opacity: isBusy ? 0.7 : 1 }}
+            >
+              <Text style={{ color: colors.primary, fontFamily: "Inter_500Medium", fontSize: 13 }}>
+                {isBusy ? "Sending..." : "Send a new code"}
+              </Text>
             </Pressable>
           </>
         ) : (
@@ -215,7 +288,10 @@ export default function SignInScreen() {
               <Field
                 label={mode === "sign-in" ? "Email or username" : "Email address"}
                 value={emailAddress}
-                onChangeText={setEmailAddress}
+                onChangeText={(value) => {
+                  setEmailAddress(value);
+                  setErrorMessage(null);
+                }}
                 placeholder={mode === "sign-in" ? "you@example.com or username" : "you@example.com"}
                 autoCapitalize="none"
                 keyboardType={mode === "sign-in" ? "default" : "email-address"}
@@ -224,11 +300,48 @@ export default function SignInScreen() {
               <Field
                 label="Password"
                 value={password}
-                onChangeText={setPassword}
-                placeholder={mode === "sign-up" ? "At least 8 characters" : "Enter your password"}
+                onChangeText={(value) => {
+                  setPassword(value);
+                  setErrorMessage(null);
+                }}
+                placeholder={mode === "sign-up" ? "Letter, number, and symbol required" : "Enter your password"}
                 secureTextEntry
+                autoComplete={mode === "sign-up" ? "new-password" : "current-password"}
                 colors={colors}
               />
+              {mode === "sign-up" && (
+                <>
+                  <View style={{ marginTop: -8, gap: 4 }}>
+                    {passwordRequirements.map((requirement) => (
+                      <Text
+                        key={requirement.key}
+                        style={{
+                          color: requirement.met ? colors.primary : colors.mutedForeground,
+                          fontFamily: "Inter_400Regular",
+                          fontSize: 12,
+                        }}
+                      >
+                        {requirement.met ? "✓" : "○"} {requirement.label}
+                      </Text>
+                    ))}
+                  </View>
+                  <Field
+                    label="Confirm password"
+                    value={confirmPassword}
+                    onChangeText={(value) => {
+                      setConfirmPassword(value);
+                      setErrorMessage(null);
+                    }}
+                    placeholder="Enter your password again"
+                    secureTextEntry
+                    autoComplete="new-password"
+                    colors={colors}
+                  />
+                  {confirmPassword.length > 0 && password !== confirmPassword && (
+                    <Text style={[styles.error, { color: colors.destructive }]}>The passwords do not match.</Text>
+                  )}
+                </>
+              )}
             </View>
 
             {(errorMessage || clerkError) ? (
@@ -268,6 +381,7 @@ export default function SignInScreen() {
           <Pressable
             onPress={() => {
               setMode(mode === "sign-in" ? "sign-up" : "sign-in");
+              setConfirmPassword("");
               setErrorMessage(null);
             }}
             style={{ alignItems: "center", marginTop: 20 }}

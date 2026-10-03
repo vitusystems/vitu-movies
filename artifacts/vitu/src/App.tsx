@@ -3,7 +3,7 @@ import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ClerkProvider, SignIn, SignUp, useClerk, useUser, useAuth } from "@clerk/react";
+import { ClerkProvider, SignIn, useClerk, useUser, useAuth } from "@clerk/react";
 import { ThemeProvider, useTheme } from "next-themes";
 import { setAdminTokenGetter } from "@workspace/api-client-react";
 
@@ -39,6 +39,7 @@ import VjUpload from "@/pages/vj/upload";
 import VjWithdrawals from "@/pages/vj/withdrawals";
 import LegalPage from "@/pages/legal";
 import UnifiedSignInForm from "@/pages/unified-sign-in";
+import SignUpPage from "@/pages/sign-up";
 
 const queryClient = new QueryClient();
 
@@ -122,14 +123,6 @@ function SignInPage() {
         </button>
       )}
       <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} />
-    </div>
-  );
-}
-
-function SignUpPage() {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
-      <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
     </div>
   );
 }

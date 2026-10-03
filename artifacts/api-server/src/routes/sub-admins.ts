@@ -7,6 +7,7 @@ import { issueSubAdminToken, revokeSubAdminToken, requireSubAdmin, type SubAdmin
 import { GetVjAnalyticsResponse, VjCreateMovieBody } from "@workspace/api-zod";
 import { getVjWatchStats, isVjWithdrawalUnlocked, VJ_PAYOUT_RATE_UGX } from "../lib/vj-earnings";
 import { imageUrlForClient } from "../lib/media-url";
+import { ACCOUNT_PASSWORD_POLICY_MESSAGE, isValidAccountPassword } from "../lib/password-policy";
 
 const router = Router();
 
@@ -99,7 +100,10 @@ router.put("/me", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
 router.post("/me/change-password", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
   const current = String(req.body?.currentPassword ?? "");
   const next = String(req.body?.newPassword ?? "");
-  if (next.length < 6) return res.status(400).json({ error: "New password must be at least 6 characters" });
+  if (!isValidAccountPassword(next)) {
+    res.status(400).json({ error: ACCOUNT_PASSWORD_POLICY_MESSAGE });
+    return;
+  }
   const [row] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.id, req.subAdmin!.id)).limit(1);
   if (!row) return res.status(404).json({ error: "Not found" });
   const ok = await bcrypt.compare(current, row.passwordHash);
@@ -327,8 +331,11 @@ router.post("/", requireAdmin, async (req, res) => {
   if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
     return res.status(400).json({ error: "A valid email is required" });
   }
-  if (!displayName || password.length < 6) {
-    return res.status(400).json({ error: "displayName and password (min 6 chars) are required" });
+  if (!displayName) {
+    return res.status(400).json({ error: "A display name is required" });
+  }
+  if (!isValidAccountPassword(password)) {
+    return res.status(400).json({ error: ACCOUNT_PASSWORD_POLICY_MESSAGE });
   }
   if (!["vj", "sub_admin"].includes(role)) return res.status(400).json({ error: "Invalid role" });
 
@@ -373,7 +380,11 @@ router.put("/:id", requireAdmin, async (req, res) => {
   if (typeof req.body?.mobileMoneyNumber === "string") updates.mobileMoneyNumber = req.body.mobileMoneyNumber.trim() || null;
   if (typeof req.body?.role === "string" && ["vj", "sub_admin"].includes(req.body.role)) updates.role = req.body.role;
   if (typeof req.body?.isActive === "boolean") updates.isActive = req.body.isActive;
-  if (typeof req.body?.password === "string" && req.body.password.length >= 6) {
+  if (typeof req.body?.password === "string" && req.body.password.length > 0) {
+    if (!isValidAccountPassword(req.body.password)) {
+      res.status(400).json({ error: ACCOUNT_PASSWORD_POLICY_MESSAGE });
+      return;
+    }
     updates.passwordHash = await bcrypt.hash(req.body.password, 10);
   }
   if (Object.keys(updates).length > 0) {

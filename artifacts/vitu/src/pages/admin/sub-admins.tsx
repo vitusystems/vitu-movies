@@ -8,6 +8,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { adminJson } from "@/lib/vj-fetch";
+import { PasswordRequirements } from "@/components/password-requirements";
+import { isValidAccountPassword, PASSWORD_POLICY_MESSAGE } from "@/lib/password-policy";
 import { VjPerformanceAnalytics } from "./vj-performance-analytics";
 import { Plus, Edit, Trash2, Eye, KeyRound } from "lucide-react";
 
@@ -177,6 +179,8 @@ function SubAdminForm({ initial, onSaved }: { initial?: SubAdmin; onSaved: () =>
   const [username, setUsername] = useState(initial?.username ?? "");
   const [displayName, setDisplayName] = useState(initial?.displayName ?? "");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [email, setEmail] = useState(initial?.email ?? "");
   const [phone, setPhone] = useState(initial?.phone ?? "");
   const [mobileMoneyNumber, setMm] = useState(initial?.mobileMoneyNumber ?? "");
@@ -187,6 +191,16 @@ function SubAdminForm({ initial, onSaved }: { initial?: SubAdmin; onSaved: () =>
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setPasswordError(null);
+    const shouldSetPassword = !initial || password.length > 0;
+    if (shouldSetPassword && !isValidAccountPassword(password)) {
+      setPasswordError(PASSWORD_POLICY_MESSAGE);
+      return;
+    }
+    if (shouldSetPassword && password !== confirmPassword) {
+      setPasswordError("The passwords do not match.");
+      return;
+    }
     setBusy(true);
     try {
       const body: any = { displayName, email, phone, mobileMoneyNumber, role, isActive };
@@ -245,8 +259,45 @@ function SubAdminForm({ initial, onSaved }: { initial?: SubAdmin; onSaved: () =>
         </div>
       </div>
       <div className="space-y-1">
-        <Label>{initial ? "New Password (leave blank to keep)" : "Password"}</Label>
-        <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required={!initial} minLength={6} />
+        <Label htmlFor="sub-admin-password">{initial ? "New Password (leave blank to keep)" : "Password"}</Label>
+        <Input
+          id="sub-admin-password"
+          type="password"
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            setPasswordError(null);
+            if (!e.target.value) setConfirmPassword("");
+          }}
+          autoComplete="new-password"
+          required={!initial}
+          aria-describedby="sub-admin-password-requirements"
+        />
+        {(!initial || password.length > 0) && (
+          <>
+            <div id="sub-admin-password-requirements">
+              <PasswordRequirements password={password} />
+            </div>
+            <div className="space-y-1 pt-2">
+              <Label htmlFor="sub-admin-confirm-password">Confirm Password</Label>
+              <Input
+                id="sub-admin-confirm-password"
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => {
+                  setConfirmPassword(e.target.value);
+                  setPasswordError(null);
+                }}
+                autoComplete="new-password"
+                required
+              />
+              {confirmPassword && password !== confirmPassword && (
+                <p className="text-xs text-destructive">The passwords do not match.</p>
+              )}
+            </div>
+          </>
+        )}
+        {passwordError && <p role="alert" className="text-xs text-destructive">{passwordError}</p>}
       </div>
       {initial && (
         <div className="flex items-center gap-2">
