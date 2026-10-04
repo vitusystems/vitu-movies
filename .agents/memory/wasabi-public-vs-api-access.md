@@ -13,4 +13,8 @@ Browser uploads also need bucket CORS rules matching the frontend origin, allowi
 
 **Why:** This bucket initially allowed only `GET`/`HEAD` and had a malformed allowed-header entry; after correcting the rules, preflight requests and a signed upload succeeded.
 
-**How to apply:** For app poster display, keep Wasabi reads on the credentialed API path rather than widening bucket-wide public access. For browser uploads, inspect the bucket CORS rule and test an `OPTIONS` preflight for each frontend origin before treating XHR's network error as connectivity loss.
+On Oct 4, 2026, production preflight checks returned 200 for `https://movies.vitusystems.com` and `https://vitu-movies.replit.app`, allowing `PUT` and exposing `ETag`. This confirms those origins and headers at the time checked, not that a large transfer or multipart completion succeeded.
+
+**Why:** The recent upload failures had no corresponding transcode request, while the direct browser PUT result was not logged. A passing preflight rules out a CORS-origin mismatch for the tested origins but does not identify the actual transfer failure.
+
+**How to apply:** For app poster display, keep Wasabi reads on the credentialed API path rather than widening bucket-wide public access. For browser uploads, inspect the bucket CORS rule and test an `OPTIONS` preflight for each frontend origin; multipart completion also depends on `ETag` being exposed.
