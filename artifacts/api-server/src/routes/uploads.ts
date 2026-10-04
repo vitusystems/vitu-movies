@@ -1,5 +1,27 @@
 import { Router } from "express";
-import { isWasabiConfigured, makeKey, presignPutUrl, publicUrlFor } from "../lib/wasabi";
+import {
+  AbortMultipartUploadBody,
+  AbortMultipartUploadResponse,
+  CompleteMultipartUploadBody,
+  CompleteMultipartUploadResponse,
+  PresignMultipartUploadPartBody,
+  PresignMultipartUploadPartResponse,
+  StartMultipartUploadBody,
+  StartMultipartUploadResponse,
+} from "@workspace/api-zod";
+import {
+  abortMultipartUpload,
+  completeMultipartUpload,
+  createMultipartUpload,
+  headObject,
+  isValidVideoKey,
+  isWasabiConfigured,
+  makeKey,
+  multipartVideoPartSizeForFile,
+  presignPutUrl,
+  presignUploadPartUrl,
+  publicUrlFor,
+} from "../lib/wasabi";
 import { requireAdmin } from "../lib/admin-auth";
 import { requireSubAdmin, type SubAdminAuthedRequest } from "../lib/sub-admin-auth";
 import {
@@ -31,6 +53,147 @@ router.post("/presign", requireAdminOrSubAdmin, async (req, res) => {
   } catch (err) {
     req.log?.error?.({ err }, "presign failed");
     return res.status(500).json({ error: "Failed to presign upload" });
+  }
+});
+
+router.post("/multipart/start", requireAdminOrSubAdmin, async (req: SubAdminAuthedRequest, res): Promise<void> => {
+  if (!isWasabiConfigured) {
+    res.status(503).json({ error: "Storage not configured" });
+    return;
+  }
+  const parsed = StartMultipartUploadBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  if (!Number.isSafeInteger(parsed.data.size)) {
+    res.status(400).json({ error: "Video size must be a valid integer" });
+    return;
+  }
+  const key = makeKey("videos", parsed.data.filename);
+  try {
+    const uploadId = await createMultipartUpload(key, parsed.data.contentType);
+    res.status(200).json(StartMultipartUploadResponse.parse({
+      uploadId,
+      key,
+      publicUrl: publicUrlFor(key),
+      partSize: multipartVideoPartSizeForFile(parsed.data.size),
+    }));
+  } catch (err) {
+    req.log?.error?.({ err }, "multipart upload start failed");
+    res.status(500).json({ error: "Failed to start video upload" });
+  }
+});
+
+router.post("/multipart/part-url", requireAdminOrSubAdmin, async (req: SubAdminAuthedRequest, res): Promise<void> => {
+  if (!isWasabiConfigured) {
+    res.status(503).json({ error: "Storage not configured" });
+    return;
+  }
+  const parsed = PresignMultipartUploadPartBody.safeParse(req.body);
+  if (!parsed.success || !isValidVideoKey(parsed.data?.key ?? "")) {
+    res.status(400).json({ error: parsed.success ? "Invalid video key" : parsed.error.message });
+    return;
+  }
+  if (!Number.isInteger(parsed.data.partNumber)) {
+    res.status(400).json({ error: "Part number must be a valid integer" });
+    return;
+  }
+  try {
+    const uploadUrl = await presignUploadPartUrl(
+      parsed.data.key,
+      parsed.data.uploadId,
+      parsed.data.partNumber,
+    );
+    res.json(PresignMultipartUploadPartResponse.parse({ uploadUrl }));
+  } catch (err) {
+    req.log?.error?.({ err }, "multipart part presign failed");
+    res.status(500).json({ error: "Failed to prepare video part upload" });
+  }
+});
+
+router.post("/multipart/complete", requireAdminOrSubAdmin, async (req: SubAdminAuthedRequest, res): Promise<void> => {
+  if (!isWasabiConfigured) {
+    res.status(503).json({ error: "Storage not configured" });
+    return;
+  }
+  const parsed = CompleteMultipartUploadBody.safeParse(req.body);
+  if (!parsed.success || !isValidVideoKey(parsed.data?.key ?? "")) {
+    res.status(400).json({ error: parsed.success ? "Invalid video key" : parsed.error.message });
+    return;
+  }
+  const { key, uploadId, expectedSize, parts } = parsed.data;
+  if (!Number.isSafeInteger(expectedSize) || parts.some((part) => !Number.isInteger(part.partNumber))) {
+    res.status(400).json({ error: "Video size and part numbers must be valid integers" });
+    return;
+  }
+  const expectedPartCount = Math.ceil(expectedSize / multipartVideoPartSizeForFile(expectedSize));
+  if (
+    parts.length !== expectedPartCount
+    || parts.some((part, index) => part.partNumber !== index + 1)
+  ) {
+    res.status(400).json({ error: "Uploaded video parts are incomplete or out of order" });
+    return;
+  }
+  try {
+    await completeMultipartUpload(
+      key,
+      uploadId,
+      parts.map((part) => ({ PartNumber: part.partNumber, ETag: part.etag })),
+    );
+  } catch (err) {
+    let alreadyCompleted = false;
+    try {
+      const existing = await headObject(key);
+      alreadyCompleted = existing.ContentLength === expectedSize;
+    } catch {
+      // The completion request itself is the authoritative failure if no object is present.
+    }
+    if (!alreadyCompleted) {
+      req.log?.error?.({ err }, "multipart upload completion failed");
+      res.status(500).json({ error: "Failed to complete video upload" });
+      return;
+    }
+  }
+
+  try {
+    const uploaded = await headObject(key);
+    if (uploaded.ContentLength !== expectedSize) {
+      res.status(409).json({ error: "Uploaded video size did not match" });
+      return;
+    }
+    res.json(CompleteMultipartUploadResponse.parse({
+      key,
+      publicUrl: publicUrlFor(key),
+      size: uploaded.ContentLength,
+    }));
+  } catch (err) {
+    req.log?.error?.({ err }, "completed video upload could not be verified");
+    res.status(500).json({ error: "Could not verify completed video upload" });
+  }
+});
+
+router.post("/multipart/abort", requireAdminOrSubAdmin, async (req: SubAdminAuthedRequest, res): Promise<void> => {
+  if (!isWasabiConfigured) {
+    res.status(503).json({ error: "Storage not configured" });
+    return;
+  }
+  const parsed = AbortMultipartUploadBody.safeParse(req.body);
+  if (!parsed.success || !isValidVideoKey(parsed.data?.key ?? "")) {
+    res.status(400).json({ error: parsed.success ? "Invalid video key" : parsed.error.message });
+    return;
+  }
+  try {
+    await abortMultipartUpload(parsed.data.key, parsed.data.uploadId);
+    res.json(AbortMultipartUploadResponse.parse({ aborted: true }));
+  } catch (err) {
+    const errorName = err && typeof err === "object" && "name" in err ? String(err.name) : "";
+    if (errorName === "NoSuchUpload") {
+      res.json(AbortMultipartUploadResponse.parse({ aborted: false }));
+      return;
+    }
+    req.log?.error?.({ err }, "multipart upload abort failed");
+    res.status(500).json({ error: "Failed to cancel video upload" });
   }
 });
 

@@ -121,6 +121,16 @@ export async function lookupTranscodeStatus(sourceId: string): Promise<Transcode
   return readTranscodeJob(sourceId);
 }
 
+export async function getTranscodeSourceKey(sourceId: string): Promise<string | null> {
+  if (!/^[a-f0-9]{64}$/.test(sourceId)) return null;
+  const [row] = await db
+    .select({ sourceKey: mediaTranscodeJobsTable.sourceKey })
+    .from(mediaTranscodeJobsTable)
+    .where(eq(mediaTranscodeJobsTable.sourceId, sourceId))
+    .limit(1);
+  return row?.sourceKey ?? null;
+}
+
 function evictCompleted(): void {
   const completed = [...jobs.values()].filter((job) => job.status === "ready" || job.status === "failed");
   while (completed.length > MAX_RETAINED_COMPLETED) {

@@ -4,6 +4,11 @@ import {
   GetObjectCommand,
   DeleteObjectCommand,
   HeadObjectCommand,
+  CreateMultipartUploadCommand,
+  UploadPartCommand,
+  CompleteMultipartUploadCommand,
+  AbortMultipartUploadCommand,
+  type CompletedPart,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { randomBytes } from "crypto";
@@ -86,10 +91,11 @@ export async function headObject(key: string) {
 export async function getObject(
   key: string,
   abortSignal?: AbortSignal,
-): Promise<{ body: Readable; contentType?: string; contentLength?: number }> {
+  range?: string,
+): Promise<{ body: Readable; contentType?: string; contentLength?: number; contentRange?: string }> {
   if (!isWasabiConfigured) throw new Error("Wasabi not configured");
   const result = await client().send(
-    new GetObjectCommand({ Bucket: BUCKET, Key: key }),
+    new GetObjectCommand({ Bucket: BUCKET, Key: key, Range: range }),
     abortSignal ? { abortSignal } : undefined,
   );
   if (!result.Body) throw new Error("Object has no body");
@@ -97,6 +103,7 @@ export async function getObject(
     body: result.Body as Readable,
     contentType: result.ContentType,
     contentLength: result.ContentLength,
+    contentRange: result.ContentRange,
   };
 }
 
@@ -130,6 +137,61 @@ export async function presignPutUrl(opts: {
     ACL: "public-read",
   });
   return await getSignedUrl(client(), cmd, { expiresIn: opts.expiresInSeconds ?? 60 * 60 });
+}
+
+export const MULTIPART_VIDEO_PART_SIZE = 32 * 1024 * 1024;
+const MULTIPART_VIDEO_MAX_PARTS = 1200;
+
+export function multipartVideoPartSizeForFile(fileSize: number): number {
+  return Math.max(MULTIPART_VIDEO_PART_SIZE, Math.ceil(fileSize / MULTIPART_VIDEO_MAX_PARTS));
+}
+
+export async function createMultipartUpload(key: string, contentType: string): Promise<string> {
+  if (!isWasabiConfigured) throw new Error("Wasabi not configured");
+  const result = await client().send(new CreateMultipartUploadCommand({
+    Bucket: BUCKET,
+    Key: key,
+    ContentType: contentType,
+    ACL: "public-read",
+  }));
+  if (!result.UploadId) throw new Error("Wasabi did not return a multipart upload ID");
+  return result.UploadId;
+}
+
+export async function presignUploadPartUrl(
+  key: string,
+  uploadId: string,
+  partNumber: number,
+): Promise<string> {
+  if (!isWasabiConfigured) throw new Error("Wasabi not configured");
+  return getSignedUrl(
+    client(),
+    new UploadPartCommand({ Bucket: BUCKET, Key: key, UploadId: uploadId, PartNumber: partNumber }),
+    { expiresIn: 60 * 60 },
+  );
+}
+
+export async function completeMultipartUpload(
+  key: string,
+  uploadId: string,
+  parts: CompletedPart[],
+): Promise<void> {
+  if (!isWasabiConfigured) throw new Error("Wasabi not configured");
+  await client().send(new CompleteMultipartUploadCommand({
+    Bucket: BUCKET,
+    Key: key,
+    UploadId: uploadId,
+    MultipartUpload: { Parts: parts },
+  }));
+}
+
+export async function abortMultipartUpload(key: string, uploadId: string): Promise<void> {
+  if (!isWasabiConfigured) throw new Error("Wasabi not configured");
+  await client().send(new AbortMultipartUploadCommand({
+    Bucket: BUCKET,
+    Key: key,
+    UploadId: uploadId,
+  }));
 }
 
 export async function presignDownloadUrl(publicUrl: string, title: string): Promise<string> {

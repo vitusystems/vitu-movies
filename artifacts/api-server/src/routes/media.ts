@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { getObject, isValidImageKey } from "../lib/wasabi";
+import { getTranscodeSourceKey } from "../lib/media-transcode";
+import { getObject, isValidImageKey, isValidVideoKey } from "../lib/wasabi";
 
 const router = Router();
 const SOURCE_ID = /^[a-f0-9]{64}$/;
@@ -12,6 +13,48 @@ const IMAGE_CONTENT_TYPES = new Set([
   "image/png",
   "image/webp",
 ]);
+
+router.get("/source/:sourceId", async (req, res): Promise<void> => {
+  const sourceId = typeof req.params.sourceId === "string" ? req.params.sourceId : "";
+  if (!SOURCE_ID.test(sourceId)) {
+    res.status(400).json({ error: "Invalid source ID" });
+    return;
+  }
+  const key = await getTranscodeSourceKey(sourceId);
+  if (!key || !isValidVideoKey(key)) {
+    res.status(404).json({ error: "Original video not found" });
+    return;
+  }
+
+  const abortController = new AbortController();
+  res.on("close", () => {
+    if (!res.writableEnded) abortController.abort();
+  });
+  try {
+    const object = await getObject(key, abortController.signal, req.header("range") ?? undefined);
+    const contentType = object.contentType?.split(";")[0]?.trim().toLowerCase()
+      || (key.toLowerCase().endsWith(".mp4") ? "video/mp4" : "application/octet-stream");
+    res.setHeader("Content-Type", contentType);
+    res.setHeader("Accept-Ranges", "bytes");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    if (object.contentLength !== undefined) res.setHeader("Content-Length", String(object.contentLength));
+    if (object.contentRange) {
+      res.status(206);
+      res.setHeader("Content-Range", object.contentRange);
+    }
+    object.body.on("error", (err) => {
+      req.log?.error?.({ err, sourceId }, "Original video proxy failed");
+      if (!res.headersSent) res.status(502);
+      res.end();
+    });
+    object.body.pipe(res);
+  } catch (err) {
+    if (abortController.signal.aborted) return;
+    req.log?.error?.({ err, sourceId }, "Original video proxy failed");
+    res.status(404).json({ error: "Original video not found" });
+  }
+});
 
 router.get("/image", async (req, res) => {
   const key = typeof req.query.key === "string" ? req.query.key : "";

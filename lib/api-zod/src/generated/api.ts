@@ -1243,6 +1243,94 @@ export const PresignUploadResponse = zod.object({
 });
 
 /**
+ * @summary Start a multipart Wasabi upload for a video
+ */
+
+export const startMultipartUploadBodySizeMax = 5497558138880;
+
+export const StartMultipartUploadBody = zod.object({
+  filename: zod.string().min(1),
+  contentType: zod.string().min(1),
+  size: zod.number().min(1).max(startMultipartUploadBodySizeMax),
+});
+
+export const StartMultipartUploadResponse = zod.object({
+  uploadId: zod.string(),
+  key: zod.string(),
+  publicUrl: zod.string(),
+  partSize: zod.number(),
+});
+
+/**
+ * @summary Presign one video part
+ */
+
+export const presignMultipartUploadPartBodyPartNumberMax = 1200;
+
+export const PresignMultipartUploadPartBody = zod.object({
+  uploadId: zod.string().min(1),
+  key: zod.string().min(1),
+  partNumber: zod
+    .number()
+    .min(1)
+    .max(presignMultipartUploadPartBodyPartNumberMax),
+});
+
+export const PresignMultipartUploadPartResponse = zod.object({
+  uploadUrl: zod.string(),
+});
+
+/**
+ * @summary Complete a multipart video upload
+ */
+
+export const completeMultipartUploadBodyExpectedSizeMax = 5497558138880;
+
+export const completeMultipartUploadBodyPartsItemPartNumberMax = 1200;
+
+export const completeMultipartUploadBodyPartsMax = 1200;
+
+export const CompleteMultipartUploadBody = zod.object({
+  uploadId: zod.string().min(1),
+  key: zod.string().min(1),
+  expectedSize: zod
+    .number()
+    .min(1)
+    .max(completeMultipartUploadBodyExpectedSizeMax),
+  parts: zod
+    .array(
+      zod.object({
+        partNumber: zod
+          .number()
+          .min(1)
+          .max(completeMultipartUploadBodyPartsItemPartNumberMax),
+        etag: zod.string().min(1),
+      }),
+    )
+    .min(1)
+    .max(completeMultipartUploadBodyPartsMax),
+});
+
+export const CompleteMultipartUploadResponse = zod.object({
+  key: zod.string(),
+  publicUrl: zod.string(),
+  size: zod.number(),
+});
+
+/**
+ * @summary Abort an incomplete multipart video upload
+ */
+
+export const AbortMultipartUploadBody = zod.object({
+  uploadId: zod.string().min(1),
+  key: zod.string().min(1),
+});
+
+export const AbortMultipartUploadResponse = zod.object({
+  aborted: zod.boolean(),
+});
+
+/**
  * @summary Start HLS transcoding for an uploaded video
  */
 export const TranscodeUploadBody = zod.object({
@@ -1269,6 +1357,21 @@ export const GetTranscodeStatusResponse = zod.object({
   stage: zod.string(),
   playbackUrl: zod.string().nullable(),
   error: zod.string().nullable(),
+});
+
+/**
+ * @summary Stream the stored source video with byte-range support
+ */
+export const getOriginalVideoSourcePathSourceIdRegExp = new RegExp(
+  "^[a-f0-9]{64}$",
+);
+
+export const GetOriginalVideoSourceParams = zod.object({
+  sourceId: zod.coerce.string().regex(getOriginalVideoSourcePathSourceIdRegExp),
+});
+
+export const GetOriginalVideoSourceHeader = zod.object({
+  Range: zod.string().optional(),
 });
 
 /**

@@ -1135,6 +1135,82 @@ paths:
               schema:
                 $ref: "#/components/schemas/PresignUploadResponse"
 
+  /uploads/multipart/start:
+    post:
+      operationId: startMultipartUpload
+      tags: [uploads]
+      summary: Start a multipart Wasabi upload for a video
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MultipartUploadStartBody"
+      responses:
+        "200":
+          description: Multipart upload started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MultipartUploadStartResponse"
+
+  /uploads/multipart/part-url:
+    post:
+      operationId: presignMultipartUploadPart
+      tags: [uploads]
+      summary: Presign one video part
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MultipartUploadPartUrlBody"
+      responses:
+        "200":
+          description: Presigned part URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MultipartUploadPartUrlResponse"
+
+  /uploads/multipart/complete:
+    post:
+      operationId: completeMultipartUpload
+      tags: [uploads]
+      summary: Complete a multipart video upload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MultipartUploadCompleteBody"
+      responses:
+        "200":
+          description: Uploaded video object
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MultipartUploadCompleteResponse"
+
+  /uploads/multipart/abort:
+    post:
+      operationId: abortMultipartUpload
+      tags: [uploads]
+      summary: Abort an incomplete multipart video upload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MultipartUploadAbortBody"
+      responses:
+        "200":
+          description: Abort result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MultipartUploadAbortResponse"
+
   /uploads/transcode:
     post:
       operationId: transcodeUpload
@@ -1171,6 +1247,39 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TranscodeStatus"
+
+  /media/source/{sourceId}:
+    get:
+      operationId: getOriginalVideoSource
+      tags: [media]
+      summary: Stream the stored source video with byte-range support
+      parameters:
+        - in: path
+          name: sourceId
+          required: true
+          schema:
+            type: string
+            pattern: "^[a-f0-9]{64}$"
+        - in: header
+          name: Range
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Original video stream
+          content:
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Partial original video stream
+          content:
+            video/mp4:
+              schema:
+                type: string
+                format: binary
 
   /sub-admins/login:
     post:
@@ -1763,6 +1872,118 @@ components:
         publicUrl:
           type: string
       required: [uploadUrl, key, publicUrl]
+
+    MultipartUploadStartBody:
+      type: object
+      properties:
+        filename:
+          type: string
+          minLength: 1
+        contentType:
+          type: string
+          minLength: 1
+        size:
+          type: integer
+          minimum: 1
+          maximum: 5497558138880
+      required: [filename, contentType, size]
+
+    MultipartUploadStartResponse:
+      type: object
+      properties:
+        uploadId:
+          type: string
+        key:
+          type: string
+        publicUrl:
+          type: string
+        partSize:
+          type: integer
+      required: [uploadId, key, publicUrl, partSize]
+
+    MultipartUploadPartUrlBody:
+      type: object
+      properties:
+        uploadId:
+          type: string
+          minLength: 1
+        key:
+          type: string
+          minLength: 1
+        partNumber:
+          type: integer
+          minimum: 1
+          maximum: 1200
+      required: [uploadId, key, partNumber]
+
+    MultipartUploadPartUrlResponse:
+      type: object
+      properties:
+        uploadUrl:
+          type: string
+      required: [uploadUrl]
+
+    MultipartUploadCompleteBody:
+      type: object
+      properties:
+        uploadId:
+          type: string
+          minLength: 1
+        key:
+          type: string
+          minLength: 1
+        expectedSize:
+          type: integer
+          minimum: 1
+          maximum: 5497558138880
+        parts:
+          type: array
+          minItems: 1
+          maxItems: 1200
+          items:
+            $ref: "#/components/schemas/MultipartUploadedPart"
+      required: [uploadId, key, expectedSize, parts]
+
+    MultipartUploadedPart:
+      type: object
+      properties:
+        partNumber:
+          type: integer
+          minimum: 1
+          maximum: 1200
+        etag:
+          type: string
+          minLength: 1
+      required: [partNumber, etag]
+
+    MultipartUploadCompleteResponse:
+      type: object
+      properties:
+        key:
+          type: string
+        publicUrl:
+          type: string
+        size:
+          type: integer
+      required: [key, publicUrl, size]
+
+    MultipartUploadAbortBody:
+      type: object
+      properties:
+        uploadId:
+          type: string
+          minLength: 1
+        key:
+          type: string
+          minLength: 1
+      required: [uploadId, key]
+
+    MultipartUploadAbortResponse:
+      type: object
+      properties:
+        aborted:
+          type: boolean
+      required: [aborted]
 
     TranscodeUploadBody:
       type: object

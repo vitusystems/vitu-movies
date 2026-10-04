@@ -55,6 +55,14 @@ import type {
   MovieDownloads,
   MovieStats,
   MovieViewBody,
+  MultipartUploadAbortBody,
+  MultipartUploadAbortResponse,
+  MultipartUploadCompleteBody,
+  MultipartUploadCompleteResponse,
+  MultipartUploadPartUrlBody,
+  MultipartUploadPartUrlResponse,
+  MultipartUploadStartBody,
+  MultipartUploadStartResponse,
   OnlineUsersResponse,
   PaymentAnalytics,
   PaymentHistoryItem,
@@ -4425,6 +4433,366 @@ export const usePresignUpload = <
 };
 
 /**
+ * @summary Start a multipart Wasabi upload for a video
+ */
+export const getStartMultipartUploadUrl = () => {
+  return `/api/uploads/multipart/start`;
+};
+
+export const startMultipartUpload = async (
+  multipartUploadStartBody: MultipartUploadStartBody,
+  options?: RequestInit,
+): Promise<MultipartUploadStartResponse> => {
+  return customFetch<MultipartUploadStartResponse>(
+    getStartMultipartUploadUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(multipartUploadStartBody),
+    },
+  );
+};
+
+export const getStartMultipartUploadMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof startMultipartUpload>>,
+    TError,
+    { data: BodyType<MultipartUploadStartBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof startMultipartUpload>>,
+  TError,
+  { data: BodyType<MultipartUploadStartBody> },
+  TContext
+> => {
+  const mutationKey = ["startMultipartUpload"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof startMultipartUpload>>,
+    { data: BodyType<MultipartUploadStartBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return startMultipartUpload(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type StartMultipartUploadMutationResult = NonNullable<
+  Awaited<ReturnType<typeof startMultipartUpload>>
+>;
+export type StartMultipartUploadMutationBody =
+  BodyType<MultipartUploadStartBody>;
+export type StartMultipartUploadMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Start a multipart Wasabi upload for a video
+ */
+export const useStartMultipartUpload = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof startMultipartUpload>>,
+    TError,
+    { data: BodyType<MultipartUploadStartBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof startMultipartUpload>>,
+  TError,
+  { data: BodyType<MultipartUploadStartBody> },
+  TContext
+> => {
+  return useMutation(getStartMultipartUploadMutationOptions(options));
+};
+
+/**
+ * @summary Presign one video part
+ */
+export const getPresignMultipartUploadPartUrl = () => {
+  return `/api/uploads/multipart/part-url`;
+};
+
+export const presignMultipartUploadPart = async (
+  multipartUploadPartUrlBody: MultipartUploadPartUrlBody,
+  options?: RequestInit,
+): Promise<MultipartUploadPartUrlResponse> => {
+  return customFetch<MultipartUploadPartUrlResponse>(
+    getPresignMultipartUploadPartUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(multipartUploadPartUrlBody),
+    },
+  );
+};
+
+export const getPresignMultipartUploadPartMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof presignMultipartUploadPart>>,
+    TError,
+    { data: BodyType<MultipartUploadPartUrlBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof presignMultipartUploadPart>>,
+  TError,
+  { data: BodyType<MultipartUploadPartUrlBody> },
+  TContext
+> => {
+  const mutationKey = ["presignMultipartUploadPart"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof presignMultipartUploadPart>>,
+    { data: BodyType<MultipartUploadPartUrlBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return presignMultipartUploadPart(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PresignMultipartUploadPartMutationResult = NonNullable<
+  Awaited<ReturnType<typeof presignMultipartUploadPart>>
+>;
+export type PresignMultipartUploadPartMutationBody =
+  BodyType<MultipartUploadPartUrlBody>;
+export type PresignMultipartUploadPartMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Presign one video part
+ */
+export const usePresignMultipartUploadPart = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof presignMultipartUploadPart>>,
+    TError,
+    { data: BodyType<MultipartUploadPartUrlBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof presignMultipartUploadPart>>,
+  TError,
+  { data: BodyType<MultipartUploadPartUrlBody> },
+  TContext
+> => {
+  return useMutation(getPresignMultipartUploadPartMutationOptions(options));
+};
+
+/**
+ * @summary Complete a multipart video upload
+ */
+export const getCompleteMultipartUploadUrl = () => {
+  return `/api/uploads/multipart/complete`;
+};
+
+export const completeMultipartUpload = async (
+  multipartUploadCompleteBody: MultipartUploadCompleteBody,
+  options?: RequestInit,
+): Promise<MultipartUploadCompleteResponse> => {
+  return customFetch<MultipartUploadCompleteResponse>(
+    getCompleteMultipartUploadUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(multipartUploadCompleteBody),
+    },
+  );
+};
+
+export const getCompleteMultipartUploadMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof completeMultipartUpload>>,
+    TError,
+    { data: BodyType<MultipartUploadCompleteBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof completeMultipartUpload>>,
+  TError,
+  { data: BodyType<MultipartUploadCompleteBody> },
+  TContext
+> => {
+  const mutationKey = ["completeMultipartUpload"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof completeMultipartUpload>>,
+    { data: BodyType<MultipartUploadCompleteBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return completeMultipartUpload(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CompleteMultipartUploadMutationResult = NonNullable<
+  Awaited<ReturnType<typeof completeMultipartUpload>>
+>;
+export type CompleteMultipartUploadMutationBody =
+  BodyType<MultipartUploadCompleteBody>;
+export type CompleteMultipartUploadMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Complete a multipart video upload
+ */
+export const useCompleteMultipartUpload = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof completeMultipartUpload>>,
+    TError,
+    { data: BodyType<MultipartUploadCompleteBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof completeMultipartUpload>>,
+  TError,
+  { data: BodyType<MultipartUploadCompleteBody> },
+  TContext
+> => {
+  return useMutation(getCompleteMultipartUploadMutationOptions(options));
+};
+
+/**
+ * @summary Abort an incomplete multipart video upload
+ */
+export const getAbortMultipartUploadUrl = () => {
+  return `/api/uploads/multipart/abort`;
+};
+
+export const abortMultipartUpload = async (
+  multipartUploadAbortBody: MultipartUploadAbortBody,
+  options?: RequestInit,
+): Promise<MultipartUploadAbortResponse> => {
+  return customFetch<MultipartUploadAbortResponse>(
+    getAbortMultipartUploadUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(multipartUploadAbortBody),
+    },
+  );
+};
+
+export const getAbortMultipartUploadMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof abortMultipartUpload>>,
+    TError,
+    { data: BodyType<MultipartUploadAbortBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof abortMultipartUpload>>,
+  TError,
+  { data: BodyType<MultipartUploadAbortBody> },
+  TContext
+> => {
+  const mutationKey = ["abortMultipartUpload"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof abortMultipartUpload>>,
+    { data: BodyType<MultipartUploadAbortBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return abortMultipartUpload(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AbortMultipartUploadMutationResult = NonNullable<
+  Awaited<ReturnType<typeof abortMultipartUpload>>
+>;
+export type AbortMultipartUploadMutationBody =
+  BodyType<MultipartUploadAbortBody>;
+export type AbortMultipartUploadMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Abort an incomplete multipart video upload
+ */
+export const useAbortMultipartUpload = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof abortMultipartUpload>>,
+    TError,
+    { data: BodyType<MultipartUploadAbortBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof abortMultipartUpload>>,
+  TError,
+  { data: BodyType<MultipartUploadAbortBody> },
+  TContext
+> => {
+  return useMutation(getAbortMultipartUploadMutationOptions(options));
+};
+
+/**
  * @summary Start HLS transcoding for an uploaded video
  */
 export const getTranscodeUploadUrl = () => {
@@ -4591,6 +4959,95 @@ export function useGetTranscodeStatus<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetTranscodeStatusQueryOptions(sourceId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Stream the stored source video with byte-range support
+ */
+export const getGetOriginalVideoSourceUrl = (sourceId: string) => {
+  return `/api/media/source/${sourceId}`;
+};
+
+export const getOriginalVideoSource = async (
+  sourceId: string,
+  options?: RequestInit,
+): Promise<Blob> => {
+  return customFetch<Blob>(getGetOriginalVideoSourceUrl(sourceId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetOriginalVideoSourceQueryKey = (sourceId: string) => {
+  return [`/api/media/source/${sourceId}`] as const;
+};
+
+export const getGetOriginalVideoSourceQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOriginalVideoSource>>,
+  TError = ErrorType<unknown>,
+>(
+  sourceId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getOriginalVideoSource>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetOriginalVideoSourceQueryKey(sourceId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getOriginalVideoSource>>
+  > = ({ signal }) =>
+    getOriginalVideoSource(sourceId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!sourceId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getOriginalVideoSource>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetOriginalVideoSourceQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getOriginalVideoSource>>
+>;
+export type GetOriginalVideoSourceQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Stream the stored source video with byte-range support
+ */
+
+export function useGetOriginalVideoSource<
+  TData = Awaited<ReturnType<typeof getOriginalVideoSource>>,
+  TError = ErrorType<unknown>,
+>(
+  sourceId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getOriginalVideoSource>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetOriginalVideoSourceQueryOptions(sourceId, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

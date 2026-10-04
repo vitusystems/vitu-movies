@@ -130,6 +130,85 @@ export interface PresignUploadResponse {
   publicUrl: string;
 }
 
+export interface MultipartUploadStartBody {
+  /** @minLength 1 */
+  filename: string;
+  /** @minLength 1 */
+  contentType: string;
+  /**
+   * @minimum 1
+   * @maximum 5497558138880
+   */
+  size: number;
+}
+
+export interface MultipartUploadStartResponse {
+  uploadId: string;
+  key: string;
+  publicUrl: string;
+  partSize: number;
+}
+
+export interface MultipartUploadPartUrlBody {
+  /** @minLength 1 */
+  uploadId: string;
+  /** @minLength 1 */
+  key: string;
+  /**
+   * @minimum 1
+   * @maximum 1200
+   */
+  partNumber: number;
+}
+
+export interface MultipartUploadPartUrlResponse {
+  uploadUrl: string;
+}
+
+export interface MultipartUploadedPart {
+  /**
+   * @minimum 1
+   * @maximum 1200
+   */
+  partNumber: number;
+  /** @minLength 1 */
+  etag: string;
+}
+
+export interface MultipartUploadCompleteBody {
+  /** @minLength 1 */
+  uploadId: string;
+  /** @minLength 1 */
+  key: string;
+  /**
+   * @minimum 1
+   * @maximum 5497558138880
+   */
+  expectedSize: number;
+  /**
+   * @minItems 1
+   * @maxItems 1200
+   */
+  parts: MultipartUploadedPart[];
+}
+
+export interface MultipartUploadCompleteResponse {
+  key: string;
+  publicUrl: string;
+  size: number;
+}
+
+export interface MultipartUploadAbortBody {
+  /** @minLength 1 */
+  uploadId: string;
+  /** @minLength 1 */
+  key: string;
+}
+
+export interface MultipartUploadAbortResponse {
+  aborted: boolean;
+}
+
 export interface TranscodeUploadBody {
   key: string;
 }

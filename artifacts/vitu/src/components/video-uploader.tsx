@@ -21,13 +21,16 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
   const [progress, setProgress] = useState<number | null>(null);
   const [filename, setFilename] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [uploadFailed, setUploadFailed] = useState(false);
+  const [finalizing, setFinalizing] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [processingFailed, setProcessingFailed] = useState(false);
   const [transcodeProgress, setTranscodeProgress] = useState(0);
   const [transcodeStage, setTranscodeStage] = useState("starting");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const operationRef = useRef(0);
-  const xhrRef = useRef<XMLHttpRequest | null>(null);
+  const xhrsRef = useRef(new Set<XMLHttpRequest>());
+  const retryFileRef = useRef<File | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
@@ -43,6 +46,19 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
       }
     } catch {}
     return h;
+  };
+
+  const uploadApi = async (path: string, body: unknown) => {
+    const response = await fetch(`${basePath}${path}`, {
+      method: "POST",
+      headers: presignHeaders(),
+      body: JSON.stringify(body),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(result?.error || `Upload request failed (${response.status})`);
+    }
+    return result;
   };
 
   const monitorTranscode = async (key: string, operation: number) => {
@@ -156,10 +172,14 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
 
   const handleFile = async (file: File) => {
     const operation = ++operationRef.current;
+    let multipartSession: { key: string; uploadId: string } | null = null;
+    retryFileRef.current = file;
     if (kind === "video") onProcessingChange?.("processing");
     if (kind === "video") onUploadStateChange?.(true);
     setFilename(file.name);
     setDone(false);
+    setUploadFailed(false);
+    setFinalizing(false);
     setProcessing(false);
     setProcessingFailed(false);
     setTranscodeProgress(0);
@@ -167,47 +187,175 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
     setStatusMessage(null);
     setProgress(0);
     try {
-      const presignRes = await fetch(`${basePath}/api/uploads/presign`, {
-        method: "POST",
-        headers: presignHeaders(),
-        body: JSON.stringify({ filename: file.name, contentType: file.type || "application/octet-stream", kind }),
-      });
-      if (!presignRes.ok) {
-        const err = await presignRes.json().catch(() => ({}));
-        throw new Error(err.error || "Failed to get upload URL");
-      }
-      const { uploadUrl, publicUrl, key } = await presignRes.json();
-      if (operation !== operationRef.current) return;
+      let key: string;
+      let publicUrl: string;
+      if (kind === "video") {
+        const session = await uploadApi("/api/uploads/multipart/start", {
+          filename: file.name,
+          contentType: file.type || "application/octet-stream",
+          size: file.size,
+        });
+        multipartSession = { key: session.key, uploadId: session.uploadId };
+        if (operation !== operationRef.current) throw new Error("Upload cancelled");
+        if (
+          typeof session.key !== "string"
+          || typeof session.uploadId !== "string"
+          || !Number.isInteger(session.partSize)
+          || session.partSize < 5 * 1024 * 1024
+        ) {
+          throw new Error("The server returned an invalid multipart upload session");
+        }
 
-      await new Promise<void>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhrRef.current = xhr;
-        xhr.open("PUT", uploadUrl);
-        xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
-        xhr.upload.onprogress = (e) => {
-          if (operation === operationRef.current && e.lengthComputable) {
-            setProgress(Math.round((e.loaded / e.total) * 100));
+        const partCount = Math.ceil(file.size / session.partSize);
+        if (partCount < 1 || partCount > 1_200) {
+          throw new Error("This video is too large to upload in parts");
+        }
+        const loadedByPart = new Map<number, number>();
+        const updateUploadProgress = () => {
+          if (operation !== operationRef.current) return;
+          const loaded = [...loadedByPart.values()].reduce((sum, value) => sum + value, 0);
+          setProgress(Math.min(99, Math.floor((loaded / file.size) * 100)));
+        };
+
+        const uploadPart = async (partNumber: number): Promise<{ partNumber: number; etag: string }> => {
+          const offset = (partNumber - 1) * session.partSize;
+          const part = file.slice(offset, Math.min(file.size, offset + session.partSize));
+          let lastError: unknown;
+
+          for (let attempt = 0; attempt < 4; attempt += 1) {
+            if (operation !== operationRef.current) throw new Error("Upload cancelled");
+            try {
+              const signed = await uploadApi("/api/uploads/multipart/part-url", {
+                key: session.key,
+                uploadId: session.uploadId,
+                partNumber,
+              });
+              return await new Promise((resolve, reject) => {
+                const xhr = new XMLHttpRequest();
+                xhrsRef.current.add(xhr);
+                xhr.open("PUT", signed.uploadUrl);
+                xhr.timeout = 5 * 60 * 1000;
+                xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+                xhr.upload.onprogress = (event) => {
+                  if (operation === operationRef.current && event.lengthComputable) {
+                    loadedByPart.set(partNumber, Math.min(part.size, event.loaded));
+                    updateUploadProgress();
+                  }
+                };
+                xhr.onload = () => {
+                  xhrsRef.current.delete(xhr);
+                  if (xhr.status < 200 || xhr.status >= 300) {
+                    reject(new Error(`Video part ${partNumber} failed (${xhr.status})`));
+                    return;
+                  }
+                  const etag = xhr.getResponseHeader("ETag");
+                  if (!etag) {
+                    reject(new Error("Storage did not return the video part receipt"));
+                    return;
+                  }
+                  loadedByPart.set(partNumber, part.size);
+                  updateUploadProgress();
+                  resolve({ partNumber, etag });
+                };
+                xhr.onerror = () => {
+                  xhrsRef.current.delete(xhr);
+                  reject(new Error(`Network error while uploading video part ${partNumber}`));
+                };
+                xhr.ontimeout = () => {
+                  xhrsRef.current.delete(xhr);
+                  reject(new Error(`Video part ${partNumber} timed out`));
+                };
+                xhr.onabort = () => {
+                  xhrsRef.current.delete(xhr);
+                  reject(new Error("Upload cancelled"));
+                };
+                xhr.send(part);
+              });
+            } catch (error) {
+              if (operation !== operationRef.current) throw error;
+              lastError = error;
+              loadedByPart.set(partNumber, 0);
+              updateUploadProgress();
+              if (attempt < 3) {
+                await new Promise((resolve) => window.setTimeout(resolve, 750 * (attempt + 1)));
+              }
+            }
+          }
+          throw lastError instanceof Error ? lastError : new Error(`Video part ${partNumber} failed`);
+        };
+
+        const uploadedParts: Array<{ partNumber: number; etag: string } | undefined> = new Array(partCount);
+        let nextPartNumber = 1;
+        const uploadWorker = async () => {
+          while (true) {
+            const partNumber = nextPartNumber++;
+            if (partNumber > partCount) return;
+            uploadedParts[partNumber - 1] = await uploadPart(partNumber);
           }
         };
-        xhr.onload = () => {
-          if (xhrRef.current === xhr) xhrRef.current = null;
-          if (xhr.status >= 200 && xhr.status < 300) resolve();
-          else reject(new Error(`Upload failed (${xhr.status})`));
-        };
-        xhr.onerror = () => {
-          if (xhrRef.current === xhr) xhrRef.current = null;
-          reject(new Error("Network error during upload"));
-        };
-        xhr.onabort = () => {
-          if (xhrRef.current === xhr) xhrRef.current = null;
-          reject(new Error("Upload cancelled"));
-        };
-        xhr.send(file);
-      });
+        await Promise.all(
+          Array.from({ length: Math.min(4, partCount) }, () => uploadWorker()),
+        );
+        if (operation !== operationRef.current) throw new Error("Upload cancelled");
 
-      if (operation !== operationRef.current) return;
+        setFinalizing(true);
+        const completed = await uploadApi("/api/uploads/multipart/complete", {
+          key: session.key,
+          uploadId: session.uploadId,
+          expectedSize: file.size,
+          parts: uploadedParts,
+        });
+        key = completed.key;
+        publicUrl = completed.publicUrl;
+        multipartSession = null;
+      } else {
+        const presigned = await uploadApi("/api/uploads/presign", {
+          filename: file.name,
+          contentType: file.type || "application/octet-stream",
+          kind,
+        });
+        key = presigned.key;
+        publicUrl = presigned.publicUrl;
+        if (operation !== operationRef.current) throw new Error("Upload cancelled");
+
+        await new Promise<void>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhrsRef.current.add(xhr);
+          xhr.open("PUT", presigned.uploadUrl);
+          xhr.timeout = 5 * 60 * 1000;
+          xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+          xhr.upload.onprogress = (event) => {
+            if (operation === operationRef.current && event.lengthComputable) {
+              setProgress(Math.min(99, Math.floor((event.loaded / event.total) * 100)));
+            }
+          };
+          xhr.onload = () => {
+            xhrsRef.current.delete(xhr);
+            if (xhr.status >= 200 && xhr.status < 300) resolve();
+            else reject(new Error(`Upload failed (${xhr.status})`));
+          };
+          xhr.onerror = () => {
+            xhrsRef.current.delete(xhr);
+            reject(new Error("Network error during upload"));
+          };
+          xhr.ontimeout = () => {
+            xhrsRef.current.delete(xhr);
+            reject(new Error("Upload timed out"));
+          };
+          xhr.onabort = () => {
+            xhrsRef.current.delete(xhr);
+            reject(new Error("Upload cancelled"));
+          };
+          xhr.send(file);
+        });
+      }
+
+      if (operation !== operationRef.current) throw new Error("Upload cancelled");
       setProgress(100);
+      setFinalizing(false);
       setDone(true);
+      setUploadFailed(false);
+      setStatusMessage(null);
       onUploaded(publicUrl);
       if (kind === "video") {
         onUploadStateChange?.(false);
@@ -222,15 +370,19 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
           : file.name,
       });
     } catch (err: any) {
+      if (multipartSession) {
+        await uploadApi("/api/uploads/multipart/abort", multipartSession).catch(() => {});
+      }
       if (operation === operationRef.current) {
         toast({ title: "Upload failed", description: err?.message ?? String(err), variant: "destructive" });
-        setProgress(null);
+        setUploadFailed(true);
+        setFinalizing(false);
         setDone(false);
         setProcessing(false);
         setProcessingFailed(false);
         setTranscodeProgress(0);
         setTranscodeStage("starting");
-        setStatusMessage(null);
+        setStatusMessage("The transfer stopped. Retry to upload the file again.");
         if (kind === "video") {
           onUploadStateChange?.(false);
           onProcessingChange?.("ready");
@@ -240,15 +392,18 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
   };
 
   const reset = () => {
-    if (kind === "video" && processing) return;
-    const activeXhr = xhrRef.current;
+    if (kind === "video" && (processing || finalizing)) return;
     operationRef.current += 1;
-    xhrRef.current = null;
-    if (activeXhr) activeXhr.abort();
+    const activeXhrs = [...xhrsRef.current];
+    xhrsRef.current.clear();
+    activeXhrs.forEach((xhr) => xhr.abort());
     if (kind === "video") onUploadStateChange?.(false);
     setProgress(null);
     setFilename(null);
     setDone(false);
+    setUploadFailed(false);
+    setFinalizing(false);
+    retryFileRef.current = null;
     setProcessing(false);
     setProcessingFailed(false);
     setTranscodeProgress(0);
@@ -282,7 +437,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
               {done ? <CheckCircle2 size={14} className="text-primary" /> : <UploadCloud size={14} />}
               <span className="truncate">{filename}</span>
             </span>
-            <button type="button" data-testid="button-reset-upload" aria-label={done ? "Dismiss upload status" : "Cancel upload"} onClick={reset} disabled={processing} className="text-muted-foreground hover:text-destructive disabled:opacity-50">
+            <button type="button" data-testid="button-reset-upload" aria-label={done ? "Dismiss upload status" : uploadFailed ? "Remove failed upload" : "Cancel upload"} onClick={reset} disabled={processing || finalizing} className="text-muted-foreground hover:text-destructive disabled:opacity-50">
               <X size={14} />
             </button>
           </div>
@@ -296,8 +451,29 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
                      ? "Uploaded · original video is saved"
                      : "Uploaded · streaming-ready"
                  : "Uploaded"
-               : `${progress}%`}
+                : uploadFailed
+                  ? `Upload failed at ${progress}%`
+                  : finalizing
+                    ? "Finishing upload…"
+                    : `${progress}%`}
           </p>
+           {uploadFailed && (
+             <div className="space-y-2" role="alert" data-testid="upload-failed">
+               <p className="text-xs text-destructive">{statusMessage ?? "The transfer stopped. Retry to upload the file again."}</p>
+               <Button
+                 type="button"
+                 variant="outline"
+                 className="w-full"
+                 data-testid="button-retry-upload"
+                 onClick={() => {
+                   const file = retryFileRef.current;
+                   if (file) void handleFile(file);
+                 }}
+               >
+                 Retry upload
+               </Button>
+             </div>
+           )}
            {kind === "video" && done && (
              <div className="space-y-1.5 pt-1">
                <div className="flex items-center justify-between gap-2 text-xs">
