@@ -25,6 +25,7 @@ export interface TranscodeJob {
   status: TranscodeStatus;
   progress: number;
   stage: string;
+  ownerSubAdminId: number | null;
   playbackUrl: string | null;
   error: string | null;
 }
@@ -43,6 +44,7 @@ export function sourceIdForVideoKey(key: string): string {
 }
 
 export class InvalidVideoSourceError extends Error {}
+export class TranscodeJobAccessError extends Error {}
 
 export function videoKeysForUrls(videoUrls: string[]): string[] {
   const keys = new Set<string>();
@@ -57,8 +59,11 @@ export function videoKeysForUrls(videoUrls: string[]): string[] {
   return [...keys];
 }
 
-export async function prepareVideoUrls(videoUrls: string[]): Promise<TranscodeJob[]> {
-  return Promise.all(videoKeysForUrls(videoUrls).map((key) => startTranscode(key)));
+export async function prepareVideoUrls(
+  videoUrls: string[],
+  ownerSubAdminId?: number,
+): Promise<TranscodeJob[]> {
+  return Promise.all(videoKeysForUrls(videoUrls).map((key) => startTranscode(key, ownerSubAdminId)));
 }
 
 /** Returns cached state; status lookup should be used by API callers. */
@@ -72,6 +77,7 @@ function toTranscodeJob(row: typeof mediaTranscodeJobsTable.$inferSelect): Trans
     status: row.status,
     progress: row.progress,
     stage: row.stage,
+    ownerSubAdminId: row.ownerSubAdminId,
     playbackUrl: row.playbackUrl,
     error: row.error,
   };
@@ -106,6 +112,7 @@ export async function lookupTranscodeStatus(sourceId: string): Promise<Transcode
     status: "ready",
     progress: 100,
     stage: "ready",
+    ownerSubAdminId: null,
     playbackUrl: hlsPublicUrl(sourceId),
     error: null,
   }).onConflictDoNothing();
@@ -120,9 +127,12 @@ function evictCompleted(): void {
   }
 }
 
-export async function startTranscode(key: string): Promise<TranscodeJob> {
+export async function startTranscode(key: string, ownerSubAdminId?: number): Promise<TranscodeJob> {
   const sourceId = sourceIdForVideoKey(key);
   const existing = await lookupTranscodeStatus(sourceId);
+  if (ownerSubAdminId !== undefined && existing && existing.ownerSubAdminId !== ownerSubAdminId) {
+    throw new TranscodeJobAccessError("This video processing job belongs to another account.");
+  }
   if (existing?.status === "ready") return existing;
 
   if (!existing || existing.status === "failed") {
@@ -151,12 +161,17 @@ export async function startTranscode(key: string): Promise<TranscodeJob> {
         status: "pending",
         progress: 0,
         stage: "queued",
+        ownerSubAdminId: ownerSubAdminId ?? null,
         playbackUrl: null,
         error: null,
       }).onConflictDoNothing();
     }
   }
 
+  const current = await lookupTranscodeStatus(sourceId);
+  if (ownerSubAdminId !== undefined && current && current.ownerSubAdminId !== ownerSubAdminId) {
+    throw new TranscodeJobAccessError("This video processing job belongs to another account.");
+  }
   await claimJob(sourceId);
   const job = await lookupTranscodeStatus(sourceId);
   if (!job) throw new Error("Transcode job could not be created");
@@ -164,12 +179,20 @@ export async function startTranscode(key: string): Promise<TranscodeJob> {
 }
 
 /** A poll on any API instance can claim a pending or abandoned job. */
-export async function getTranscodeStatusForApi(sourceId: string): Promise<TranscodeJob | null> {
+export async function getTranscodeStatusForApi(
+  sourceId: string,
+  ownerSubAdminId?: number,
+): Promise<TranscodeJob | null> {
   const job = await lookupTranscodeStatus(sourceId);
+  if (ownerSubAdminId !== undefined && job && job.ownerSubAdminId !== ownerSubAdminId) return null;
   if (job?.status === "pending" || job?.status === "processing") {
     await claimJob(sourceId);
   }
   return lookupTranscodeStatus(sourceId);
+}
+
+export function removeTranscodeJobCache(sourceId: string): void {
+  jobs.delete(sourceId);
 }
 
 async function claimJob(sourceId: string): Promise<void> {
