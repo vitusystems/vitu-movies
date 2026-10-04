@@ -802,6 +802,28 @@ export const GetOnlineUsersResponse = zod.object({
 });
 
 /**
+ * @summary Get queued and active video streaming preparation jobs
+ */
+export const getAdminTranscodesResponseProgressMin = 0;
+export const getAdminTranscodesResponseProgressMax = 100;
+
+export const GetAdminTranscodesResponseItem = zod.object({
+  sourceId: zod.string(),
+  sourceKey: zod.string().nullable(),
+  status: zod.enum(["pending", "processing", "failed"]),
+  progress: zod
+    .number()
+    .min(getAdminTranscodesResponseProgressMin)
+    .max(getAdminTranscodesResponseProgressMax),
+  stage: zod.string(),
+  error: zod.string().nullable(),
+  updatedAt: zod.coerce.date(),
+});
+export const GetAdminTranscodesResponse = zod.array(
+  GetAdminTranscodesResponseItem,
+);
+
+/**
  * @summary Get download counts per movie
  */
 export const GetMovieDownloadsResponseItem = zod.object({
@@ -1146,9 +1168,17 @@ export const GetTranscodeStatusParams = zod.object({
   sourceId: zod.coerce.string(),
 });
 
+export const getTranscodeStatusResponseProgressMin = 0;
+export const getTranscodeStatusResponseProgressMax = 100;
+
 export const GetTranscodeStatusResponse = zod.object({
   sourceId: zod.string(),
   status: zod.enum(["pending", "processing", "ready", "failed"]),
+  progress: zod
+    .number()
+    .min(getTranscodeStatusResponseProgressMin)
+    .max(getTranscodeStatusResponseProgressMax),
+  stage: zod.string(),
   playbackUrl: zod.string().nullable(),
   error: zod.string().nullable(),
 });

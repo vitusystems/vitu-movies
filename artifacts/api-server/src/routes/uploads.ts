@@ -38,6 +38,8 @@ router.post("/transcode", requireAdminOrSubAdmin, async (req, res) => {
     return res.status(202).json({
       sourceId: job.sourceId,
       status: job.status,
+      progress: job.progress,
+      stage: job.stage,
       playbackUrl: job.playbackUrl,
       error: job.error,
     });
@@ -60,6 +62,8 @@ router.get("/transcode/:sourceId", requireAdminOrSubAdmin, async (req, res) => {
   return res.json({
     sourceId: job.sourceId,
     status: job.status,
+    progress: job.progress,
+    stage: job.stage,
     playbackUrl: job.playbackUrl,
     error: job.error,
   });

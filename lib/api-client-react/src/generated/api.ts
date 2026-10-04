@@ -21,6 +21,7 @@ import type {
   AdminLoginResponse,
   AdminPaymentRecord,
   AdminStats,
+  AdminTranscodeJob,
   AdminWithdrawal,
   AnalyticsResponse,
   Announcement,
@@ -728,7 +729,7 @@ export const createMovie = async (
 };
 
 export const getCreateMovieMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -769,13 +770,13 @@ export type CreateMovieMutationResult = NonNullable<
   Awaited<ReturnType<typeof createMovie>>
 >;
 export type CreateMovieMutationBody = BodyType<CreateMovieBody>;
-export type CreateMovieMutationError = ErrorType<unknown>;
+export type CreateMovieMutationError = ErrorType<ErrorResponse>;
 
 /**
  * @summary Create a new movie (admin)
  */
 export const useCreateMovie = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1483,7 +1484,7 @@ export const updateMovie = async (
 };
 
 export const getUpdateMovieMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1524,13 +1525,13 @@ export type UpdateMovieMutationResult = NonNullable<
   Awaited<ReturnType<typeof updateMovie>>
 >;
 export type UpdateMovieMutationBody = BodyType<UpdateMovieBody>;
-export type UpdateMovieMutationError = ErrorType<unknown>;
+export type UpdateMovieMutationError = ErrorType<ErrorResponse>;
 
 /**
  * @summary Update a movie (admin)
  */
 export const useUpdateMovie = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -2991,6 +2992,81 @@ export function useGetOnlineUsers<
   request?: SecondParameter<typeof customFetch>;
 }): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetOnlineUsersQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get queued and active video streaming preparation jobs
+ */
+export const getGetAdminTranscodesUrl = () => {
+  return `/api/admin/transcodes`;
+};
+
+export const getAdminTranscodes = async (
+  options?: RequestInit,
+): Promise<AdminTranscodeJob[]> => {
+  return customFetch<AdminTranscodeJob[]>(getGetAdminTranscodesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetAdminTranscodesQueryKey = () => {
+  return [`/api/admin/transcodes`] as const;
+};
+
+export const getGetAdminTranscodesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAdminTranscodes>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminTranscodes>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAdminTranscodesQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAdminTranscodes>>
+  > = ({ signal }) => getAdminTranscodes({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminTranscodes>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetAdminTranscodesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAdminTranscodes>>
+>;
+export type GetAdminTranscodesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get queued and active video streaming preparation jobs
+ */
+
+export function useGetAdminTranscodes<
+  TData = Awaited<ReturnType<typeof getAdminTranscodes>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminTranscodes>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAdminTranscodesQueryOptions(options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;
@@ -4990,7 +5066,7 @@ export const vjCreateMovie = async (
 };
 
 export const getVjCreateMovieMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -5031,13 +5107,13 @@ export type VjCreateMovieMutationResult = NonNullable<
   Awaited<ReturnType<typeof vjCreateMovie>>
 >;
 export type VjCreateMovieMutationBody = BodyType<CreateVjMovieBody>;
-export type VjCreateMovieMutationError = ErrorType<unknown>;
+export type VjCreateMovieMutationError = ErrorType<ErrorResponse>;
 
 /**
  * @summary Create a movie as the current VJ
  */
 export const useVjCreateMovie = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<

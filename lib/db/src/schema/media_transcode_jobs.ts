@@ -1,4 +1,4 @@
-import { index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 export type MediaTranscodeStatus = "pending" | "processing" | "ready" | "failed";
 
@@ -8,6 +8,8 @@ export const mediaTranscodeJobsTable = pgTable(
     sourceId: text("source_id").primaryKey(),
     sourceKey: text("source_key"),
     status: text("status").$type<MediaTranscodeStatus>().notNull(),
+    progress: integer("progress").notNull().default(0),
+    stage: text("stage").notNull().default("queued"),
     playbackUrl: text("playback_url"),
     error: text("error"),
     leaseOwner: text("lease_owner"),

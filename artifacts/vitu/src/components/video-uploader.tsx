@@ -22,6 +22,8 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
   const [done, setDone] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [processingFailed, setProcessingFailed] = useState(false);
+  const [transcodeProgress, setTranscodeProgress] = useState(0);
+  const [transcodeStage, setTranscodeStage] = useState("queued");
   const operationRef = useRef(0);
   const xhrRef = useRef<XMLHttpRequest | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -57,10 +59,15 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
       const deadline = Date.now() + 12 * 60 * 60 * 1000;
       let sourceId = transcode.sourceId as string;
       let status = transcode.status;
-      let pollDelay = 2000;
+      const updateProgress = (job: any) => {
+        if (operation !== operationRef.current) return;
+        setTranscodeProgress(Math.max(0, Math.min(100, Number(job.progress) || 0)));
+        setTranscodeStage(typeof job.stage === "string" ? job.stage : "queued");
+      };
+      updateProgress(transcode);
+      let pollDelay = 2500;
       while (status !== "ready" && Date.now() < deadline) {
         await new Promise((resolve) => window.setTimeout(resolve, pollDelay));
-        pollDelay = Math.min(10_000, pollDelay + 1000);
         const statusRes = await fetch(
           `${basePath}/api/uploads/transcode/${encodeURIComponent(sourceId)}`,
           { headers: presignHeaders(), cache: "no-store" },
@@ -80,14 +87,18 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
           }
           sourceId = retryBody.sourceId;
           status = retryBody.status;
+          updateProgress(retryBody);
           continue;
         }
         if (!statusRes.ok) throw new Error(statusBody.error || "Video processing status failed");
         status = statusBody.status;
+        updateProgress(statusBody);
         if (status === "failed") throw new Error(statusBody.error || "Video processing failed");
       }
       if (status !== "ready") throw new Error("Streaming preparation timed out.");
       if (operation === operationRef.current) {
+        setTranscodeProgress(100);
+        setTranscodeStage("ready");
         setProcessing(false);
         setProcessingFailed(false);
         onProcessingChange?.("ready");
@@ -113,6 +124,8 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
     setDone(false);
     setProcessing(false);
     setProcessingFailed(false);
+    setTranscodeProgress(0);
+    setTranscodeStage("queued");
     setProgress(0);
     try {
       const presignRes = await fetch(`${basePath}/api/uploads/presign`, {
@@ -175,6 +188,8 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
         setDone(false);
         setProcessing(false);
         setProcessingFailed(false);
+        setTranscodeProgress(0);
+        setTranscodeStage("queued");
         if (kind === "video") onProcessingChange?.("ready");
       }
     }
@@ -191,6 +206,8 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
     setDone(false);
     setProcessing(false);
     setProcessingFailed(false);
+    setTranscodeProgress(0);
+    setTranscodeStage("queued");
     if (kind === "video") onProcessingChange?.("ready");
     if (inputRef.current) inputRef.current.value = "";
   };
@@ -235,6 +252,21 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
                  : "Uploaded"
                : `${progress}%`}
           </p>
+           {kind === "video" && done && (
+             <div className="space-y-1.5 pt-1">
+               <div className="flex items-center justify-between gap-2 text-xs">
+                 <span className={processingFailed ? "text-destructive" : "text-muted-foreground"}>
+                   {processingFailed
+                     ? "Streaming preparation failed"
+                     : processing
+                       ? `Streaming · ${transcodeStage.replaceAll("-", " ")}`
+                       : "Streaming ready"}
+                 </span>
+                 <span className="tabular-nums text-muted-foreground">{transcodeProgress}%</span>
+               </div>
+               <Progress value={transcodeProgress} className="h-2" />
+             </div>
+           )}
         </div>
       )}
     </div>

@@ -242,6 +242,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Movie"
+        "409":
+          description: Video streaming preparation is still in progress
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Video readiness could not be verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /movies/featured:
     get:
@@ -456,6 +468,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Movie"
+        "409":
+          description: Video streaming preparation is still in progress
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Video readiness could not be verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
     delete:
       operationId: deleteMovie
       tags: [movies]
@@ -798,6 +822,21 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OnlineUsersResponse"
+
+  /admin/transcodes:
+    get:
+      operationId: getAdminTranscodes
+      tags: [admin]
+      summary: Get queued and active video streaming preparation jobs
+      responses:
+        "200":
+          description: Video streaming preparation jobs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminTranscodeJob"
 
   /admin/movies/downloads:
     get:
@@ -1233,6 +1272,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CreatedIdResponse"
+        "409":
+          description: Video streaming preparation is still in progress
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Video readiness could not be verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /sub-admins:
     get:
@@ -1612,11 +1663,40 @@ components:
         status:
           type: string
           enum: [pending, processing, ready, failed]
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+        stage:
+          type: string
         playbackUrl:
           type: [string, "null"]
         error:
           type: [string, "null"]
-      required: [sourceId, status, playbackUrl, error]
+      required: [sourceId, status, progress, stage, playbackUrl, error]
+
+    AdminTranscodeJob:
+      type: object
+      properties:
+        sourceId:
+          type: string
+        sourceKey:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [pending, processing, failed]
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+        stage:
+          type: string
+        error:
+          type: [string, "null"]
+        updatedAt:
+          type: string
+          format: date-time
+      required: [sourceId, sourceKey, status, progress, stage, error, updatedAt]
 
     SubAdmin:
       type: object

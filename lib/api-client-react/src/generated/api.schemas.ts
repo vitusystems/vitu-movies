@@ -147,10 +147,41 @@ export const TranscodeStatusStatus = {
 export interface TranscodeStatus {
   sourceId: string;
   status: TranscodeStatusStatus;
+  /**
+   * @minimum 0
+   * @maximum 100
+   */
+  progress: number;
+  stage: string;
   /** @nullable */
   playbackUrl: string | null;
   /** @nullable */
   error: string | null;
+}
+
+export type AdminTranscodeJobStatus =
+  (typeof AdminTranscodeJobStatus)[keyof typeof AdminTranscodeJobStatus];
+
+export const AdminTranscodeJobStatus = {
+  pending: "pending",
+  processing: "processing",
+  failed: "failed",
+} as const;
+
+export interface AdminTranscodeJob {
+  sourceId: string;
+  /** @nullable */
+  sourceKey: string | null;
+  status: AdminTranscodeJobStatus;
+  /**
+   * @minimum 0
+   * @maximum 100
+   */
+  progress: number;
+  stage: string;
+  /** @nullable */
+  error: string | null;
+  updatedAt: string;
 }
 
 export interface SubAdmin {

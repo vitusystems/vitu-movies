@@ -18,11 +18,21 @@ import { Plus, Edit, Trash2, Search, PlusCircle, Minus, ChevronDown, ChevronUp, 
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { MediaUploader } from "@/components/video-uploader";
-import { useQueryClient } from "@tanstack/react-query";
+import { Progress } from "@/components/ui/progress";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminJson } from "@/lib/vj-fetch";
 
 interface Episode { ep: number; title: string; url: string; }
 interface Season { season: number; episodes: Episode[]; }
+interface AdminTranscodeJob {
+  sourceId: string;
+  sourceKey: string | null;
+  status: "pending" | "processing" | "failed";
+  progress: number;
+  stage: string;
+  error: string | null;
+  updatedAt: string;
+}
 
 const defaultEpisode = (ep: number): Episode => ({ ep, title: "", url: "" });
 const defaultSeason = (season: number): Season => ({ season, episodes: [defaultEpisode(1)] });
@@ -31,6 +41,17 @@ const hasCompleteSeriesEpisodes = (seasons: Season[]) =>
     season.episodes.length > 0 && season.episodes.every((episode) => episode.title.trim() && episode.url.trim()),
   );
 
+const transcodeStageLabels: Record<string, string> = {
+  queued: "Queued",
+  downloading: "Downloading source",
+  probing: "Checking video",
+  encoding: "Creating streaming chunks",
+  "uploading-segments": "Uploading chunks",
+  "publishing-playlist": "Publishing playlist",
+  ready: "Ready",
+  failed: "Failed",
+};
+
 export default function AdminMovies() {
   const [search, setSearch] = useState("");
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -38,6 +59,7 @@ export default function AdminMovies() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const [isSaving, setIsSaving] = useState(false);
+  const [videoProcessing, setVideoProcessing] = useState<Record<string, "processing" | "failed">>({});
   const PAGE_SIZE = 15;
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -54,6 +76,11 @@ export default function AdminMovies() {
 
   const { data: downloadsData } = useGetMovieDownloads({
     query: { queryKey: getGetMovieDownloadsQueryKey(), refetchInterval: 60_000 },
+  });
+  const { data: transcodeJobs = [], isError: transcodeJobsError } = useQuery({
+    queryKey: ["admin-transcode-jobs"],
+    queryFn: () => adminJson<AdminTranscodeJob[]>("/api/admin/transcodes"),
+    refetchInterval: 3000,
   });
   const downloadsByMovie = new Map<number, number>(
     (downloadsData ?? []).map((d) => [d.movieId, d.downloads]),
@@ -74,6 +101,19 @@ export default function AdminMovies() {
 
   const [formData, setFormData] = useState(defaultMovieForm);
   const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
+  const setVideoProcessingStatus = (key: string, status: "processing" | "ready" | "failed") => {
+    setVideoProcessing((current) => {
+      if (status === "ready") {
+        const next = { ...current };
+        delete next[key];
+        return next;
+      }
+      return { ...current, [key]: status };
+    });
+  };
+  const hasVideoProcessing = Object.values(videoProcessing).includes("processing");
+  const hasVideoProcessingFailure = Object.values(videoProcessing).includes("failed");
+  const videosBlockSubmit = hasVideoProcessing || hasVideoProcessingFailure;
 
   // Seasons helpers
   const addSeason = () => {
@@ -137,17 +177,23 @@ export default function AdminMovies() {
       }
       await adminJson("/api/movies", { method: "POST", body: JSON.stringify(payload) });
       setIsCreateOpen(false);
+      setVideoProcessing({});
       setFormData(defaultMovieForm);
       toast({ title: "Movie created successfully" });
       await invalidateCatalog();
-    } catch {
-      toast({ title: "Failed to create movie", variant: "destructive" });
+    } catch (error) {
+      toast({
+        title: "Could not create movie",
+        description: error instanceof Error ? error.message : "Please check the video processing status and try again.",
+        variant: "destructive",
+      });
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleEditOpen = (movie: any) => {
+    setVideoProcessing({});
     setFormData({
       title: movie.title, description: movie.description,
       imageUrl: movie.imageUrl, videoUrl: movie.videoUrl,
@@ -185,10 +231,15 @@ export default function AdminMovies() {
       await adminJson(`/api/movies/${editingId}`, { method: "PUT", body: JSON.stringify(payload) });
       setIsEditOpen(false);
       setEditingId(null);
+      setVideoProcessing({});
       toast({ title: "Movie updated successfully" });
       await invalidateCatalog();
-    } catch {
-      toast({ title: "Failed to update movie", variant: "destructive" });
+    } catch (error) {
+      toast({
+        title: "Could not update movie",
+        description: error instanceof Error ? error.message : "Please check the video processing status and try again.",
+        variant: "destructive",
+      });
     } finally {
       setIsSaving(false);
     }
@@ -233,11 +284,15 @@ export default function AdminMovies() {
         {!formData.isSeries && (
           <div className="space-y-2">
             <Label>{formData.isClearCopy ? "Clear-Copy Video URL" : "Video URL"}</Label>
-            <Input required value={formData.videoUrl} onChange={e => setFormData({ ...formData, videoUrl: e.target.value })} placeholder="paste URL or upload below" />
+            <Input required value={formData.videoUrl} onChange={e => {
+              setFormData({ ...formData, videoUrl: e.target.value });
+              setVideoProcessingStatus("movie", "ready");
+            }} placeholder="paste URL or upload below" />
             <MediaUploader
               kind="video"
               authMode="admin"
               onUploaded={(url) => setFormData(f => ({ ...f, videoUrl: url }))}
+              onProcessingChange={(status) => setVideoProcessingStatus("movie", status)}
               label={formData.isClearCopy ? "Upload Clear-Copy Video to Wasabi" : "Upload Video to Wasabi"}
             />
           </div>
@@ -365,13 +420,19 @@ export default function AdminMovies() {
                         <Input
                           placeholder={formData.isClearCopy ? "Clear-copy episode video URL" : "Episode video URL"}
                           value={ep.url}
-                          onChange={(e) => updateEpisode(season.season, ep.ep, "url", e.target.value)}
+                          onChange={(e) => {
+                            updateEpisode(season.season, ep.ep, "url", e.target.value);
+                            setVideoProcessingStatus(`episode-${season.season}-${ep.ep}`, "ready");
+                          }}
                           className="h-8 text-sm"
                         />
                         <MediaUploader
                           kind="video"
                           authMode="admin"
                           onUploaded={(url) => updateEpisode(season.season, ep.ep, "url", url)}
+                          onProcessingChange={(status) =>
+                            setVideoProcessingStatus(`episode-${season.season}-${ep.ep}`, status)
+                          }
                           label={formData.isClearCopy ? "Upload Clear-Copy Episode" : "Upload Episode Video"}
                         />
                       </div>
@@ -388,8 +449,23 @@ export default function AdminMovies() {
       )}
 
       <div className="flex justify-end pt-4">
-        <Button type="submit" disabled={isPending}>{isPending ? "Saving..." : submitText}</Button>
+        <Button type="submit" disabled={isPending || videosBlockSubmit}>
+          {isPending
+            ? "Saving..."
+            : hasVideoProcessingFailure
+              ? "Streaming preparation failed"
+              : hasVideoProcessing
+                ? "Preparing videos..."
+                : submitText}
+        </Button>
       </div>
+      {videosBlockSubmit && (
+        <p className="text-right text-xs text-muted-foreground">
+          {hasVideoProcessingFailure
+            ? "A video could not be prepared. Re-upload it before saving."
+            : "Wait until every video shows streaming-ready before saving."}
+        </p>
+      )}
     </form>
   );
 
@@ -407,6 +483,7 @@ export default function AdminMovies() {
               variant="outline"
               className="gap-2"
               onClick={() => {
+                setVideoProcessing({});
                 setFormData({ ...defaultMovieForm, isSeries: false });
                 setExpandedSeason(null);
                 setIsCreateOpen(true);
@@ -417,6 +494,7 @@ export default function AdminMovies() {
             <Button
               className="gap-2 bg-purple-600 hover:bg-purple-600/90 text-white"
               onClick={() => {
+                setVideoProcessing({});
                 setFormData({ ...defaultMovieForm, isSeries: true, seasons: [defaultSeason(1)], duration: "" });
                 setExpandedSeason(1);
                 setIsCreateOpen(true);
@@ -441,6 +519,51 @@ export default function AdminMovies() {
             {renderForm(handleUpdate, "Save Changes", isSaving)}
           </DialogContent>
         </Dialog>
+
+        <section className="space-y-3 rounded-xl border border-border/50 bg-card p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-semibold">Streaming preparation</h2>
+              <p className="text-sm text-muted-foreground">
+                Movies and series are kept out of the catalog until every video is ready.
+              </p>
+            </div>
+            <Badge variant="outline">{transcodeJobs.length} active or failed</Badge>
+          </div>
+          {transcodeJobsError ? (
+            <p className="text-sm text-destructive">Could not load video processing status.</p>
+          ) : transcodeJobs.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No videos are waiting for streaming preparation.</p>
+          ) : (
+            <div className="space-y-3">
+              {transcodeJobs.map((job) => {
+                const filename = job.sourceKey?.split("/").pop()?.replace(/^\d+-[a-f0-9]+-/i, "")
+                  || `Video ${job.sourceId.slice(0, 8)}`;
+                return (
+                  <div key={job.sourceId} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-sm font-medium">{filename}</span>
+                        <Badge variant={job.status === "failed" ? "destructive" : "secondary"}>
+                          {job.status === "failed" ? "Failed" : job.status === "pending" ? "Queued" : "Processing"}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Progress value={job.progress} className="h-2 flex-1" />
+                        <span className="w-10 text-right text-xs tabular-nums text-muted-foreground">{job.progress}%</span>
+                      </div>
+                      <p className={`text-xs ${job.status === "failed" ? "text-destructive" : "text-muted-foreground"}`}>
+                        {job.status === "failed"
+                          ? job.error || "Re-upload this video to try again."
+                          : transcodeStageLabels[job.stage] || "Preparing video"}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
 
         <div className="border border-border/50 rounded-xl bg-card overflow-hidden">
           <Table>

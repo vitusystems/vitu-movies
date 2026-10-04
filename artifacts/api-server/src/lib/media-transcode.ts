@@ -1,5 +1,6 @@
 import { createWriteStream } from "node:fs";
 import { mkdir, readFile, readdir, rm } from "node:fs/promises";
+import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { spawn } from "node:child_process";
 import { join } from "node:path";
@@ -12,6 +13,7 @@ import {
   headObject,
   hlsPublicUrl,
   isValidVideoKey,
+  keyFromPublicUrl,
   putObject,
   sourceIdForKey,
 } from "./wasabi";
@@ -21,6 +23,8 @@ export type TranscodeStatus = "pending" | "processing" | "ready" | "failed";
 export interface TranscodeJob {
   sourceId: string;
   status: TranscodeStatus;
+  progress: number;
+  stage: string;
   playbackUrl: string | null;
   error: string | null;
 }
@@ -38,6 +42,25 @@ export function sourceIdForVideoKey(key: string): string {
   return sourceIdForKey(key);
 }
 
+export class InvalidVideoSourceError extends Error {}
+
+export function videoKeysForUrls(videoUrls: string[]): string[] {
+  const keys = new Set<string>();
+  for (const url of videoUrls) {
+    const key = keyFromPublicUrl(url);
+    if (!key) continue;
+    if (!isValidVideoKey(key)) {
+      throw new InvalidVideoSourceError("Videos stored in Wasabi must be uploaded through the video uploader.");
+    }
+    keys.add(key);
+  }
+  return [...keys];
+}
+
+export async function prepareVideoUrls(videoUrls: string[]): Promise<TranscodeJob[]> {
+  return Promise.all(videoKeysForUrls(videoUrls).map((key) => startTranscode(key)));
+}
+
 /** Returns cached state; status lookup should be used by API callers. */
 export function getTranscodeStatus(sourceId: string): TranscodeJob | null {
   return jobs.get(sourceId) ?? null;
@@ -47,6 +70,8 @@ function toTranscodeJob(row: typeof mediaTranscodeJobsTable.$inferSelect): Trans
   return {
     sourceId: row.sourceId,
     status: row.status,
+    progress: row.progress,
+    stage: row.stage,
     playbackUrl: row.playbackUrl,
     error: row.error,
   };
@@ -79,6 +104,8 @@ export async function lookupTranscodeStatus(sourceId: string): Promise<Transcode
     sourceId,
     sourceKey: null,
     status: "ready",
+    progress: 100,
+    stage: "ready",
     playbackUrl: hlsPublicUrl(sourceId),
     error: null,
   }).onConflictDoNothing();
@@ -105,6 +132,8 @@ export async function startTranscode(key: string): Promise<TranscodeJob> {
         .set({
           sourceKey: key,
           status: "pending",
+          progress: 0,
+          stage: "queued",
           playbackUrl: null,
           error: null,
           leaseOwner: null,
@@ -120,6 +149,8 @@ export async function startTranscode(key: string): Promise<TranscodeJob> {
         sourceId,
         sourceKey: key,
         status: "pending",
+        progress: 0,
+        stage: "queued",
         playbackUrl: null,
         error: null,
       }).onConflictDoNothing();
@@ -205,6 +236,7 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
   const stageDurationsMs: Record<string, number> = {};
   let stage = "download";
   let stageStartedAt = performance.now();
+  const reportProgress = createProgressReporter(job, owner);
   const heartbeat = setInterval(() => {
     const now = new Date();
     void db.update(mediaTranscodeJobsTable)
@@ -223,12 +255,15 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
   try {
     await mkdir(workDir, { recursive: true });
     const sourcePath = join(workDir, "source.mp4");
+    await reportProgress(2, "downloading");
     const source = await getObject(key);
     await pipeline(source.body, createWriteStream(sourcePath));
     stageDurationsMs.download = Math.round(performance.now() - stageStartedAt);
     stage = "probe";
     stageStartedAt = performance.now();
-    const streams = await probeMedia(sourcePath);
+    await reportProgress(6, "probing");
+    const probe = await probeMedia(sourcePath);
+    const streams = probe.streams;
     const video = streams.find(
       (stream) => stream.codec_type === "video" && !stream.disposition?.attached_pic,
     );
@@ -241,19 +276,22 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
     await mkdir(outputDir, { recursive: true });
     stage = "ffmpeg";
     stageStartedAt = performance.now();
+    await reportProgress(8, "encoding");
+    const onEncodeProgress = (fraction: number) =>
+      reportProgress(8 + Math.min(1, Math.max(0, fraction)) * 68, "encoding");
     if (
       !scaleFilter &&
       video.codec_name === "h264" &&
       ["yuv420p", "yuvj420p"].includes(video.pix_fmt ?? "")
     ) {
       try {
-        await runFfmpeg(sourcePath, outputDir, "copy", audio);
+        await runFfmpeg(sourcePath, outputDir, "copy", audio, undefined, probe.durationSeconds, onEncodeProgress);
         logger.info({ sourceId: job.sourceId, videoCodec: video.codec_name }, "Created HLS using stream copy");
       } catch (error) {
         logger.warn({ err: error, sourceId: job.sourceId }, "Stream copy failed; retrying with fast encoding");
         await rm(outputDir, { recursive: true, force: true });
         await mkdir(outputDir, { recursive: true });
-        await runFfmpeg(sourcePath, outputDir, "encode", audio, scaleFilter);
+        await runFfmpeg(sourcePath, outputDir, "encode", audio, scaleFilter, probe.durationSeconds, onEncodeProgress);
       }
     } else {
       logger.info(
@@ -267,7 +305,7 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
         },
         "Re-encoding video for HLS compatibility",
       );
-      await runFfmpeg(sourcePath, outputDir, "encode", audio, scaleFilter);
+      await runFfmpeg(sourcePath, outputDir, "encode", audio, scaleFilter, probe.durationSeconds, onEncodeProgress);
     }
 
     stageDurationsMs.ffmpeg = Math.round(performance.now() - stageStartedAt);
@@ -275,16 +313,21 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
     stageStartedAt = performance.now();
     const assets = (await readdir(outputDir)).filter((asset) => asset.endsWith(".ts")).sort();
     // Publish segments before the manifest: a manifest is the atomic readiness marker.
-    await uploadSegments(outputDir, job.sourceId, assets);
+    await reportProgress(78, "uploading-segments");
+    await uploadSegments(outputDir, job.sourceId, assets, (completed, total) =>
+      reportProgress(78 + (completed / total) * 20, "uploading-segments"));
     stageDurationsMs.segmentUpload = Math.round(performance.now() - stageStartedAt);
     stage = "manifest-upload";
     stageStartedAt = performance.now();
+    await reportProgress(99, "publishing-playlist");
     const playlist = await readFile(join(outputDir, "index.m3u8"));
     await putObject(`hls/${job.sourceId}/index.m3u8`, playlist, "application/vnd.apple.mpegurl");
     stageDurationsMs.manifestUpload = Math.round(performance.now() - stageStartedAt);
     const [ready] = await db.update(mediaTranscodeJobsTable)
       .set({
         status: "ready",
+        progress: 100,
+        stage: "ready",
         playbackUrl: hlsPublicUrl(job.sourceId),
         error: null,
         leaseOwner: null,
@@ -323,6 +366,7 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
     const [failed] = await db.update(mediaTranscodeJobsTable)
       .set({
         status: "failed",
+        stage: "failed",
         playbackUrl: null,
         error: "Media transcoding failed",
         leaseOwner: null,
@@ -341,6 +385,35 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
   }
 }
 
+function createProgressReporter(
+  job: TranscodeJob,
+  owner: string,
+): (progress: number, stage: string) => Promise<void> {
+  let queuedProgress = job.progress;
+  let queuedStage = job.stage;
+  let writes = Promise.resolve();
+  return (progress, stage) => {
+    const nextProgress = Math.max(queuedProgress, Math.min(99, Math.round(progress)));
+    if (nextProgress === queuedProgress && stage === queuedStage) return writes;
+    queuedProgress = nextProgress;
+    queuedStage = stage;
+    writes = writes.then(async () => {
+      const [row] = await db.update(mediaTranscodeJobsTable)
+        .set({ progress: nextProgress, stage, updatedAt: new Date() })
+        .where(and(
+          eq(mediaTranscodeJobsTable.sourceId, job.sourceId),
+          eq(mediaTranscodeJobsTable.leaseOwner, owner),
+          eq(mediaTranscodeJobsTable.status, "processing"),
+        ))
+        .returning();
+      if (row) Object.assign(job, toTranscodeJob(row));
+    }).catch((error) => {
+      logger.error({ err: error, sourceId: job.sourceId }, "Could not update transcode progress");
+    });
+    return writes;
+  };
+}
+
 interface ProbeStream {
   codec_type?: string;
   codec_name?: string;
@@ -348,6 +421,11 @@ interface ProbeStream {
   width?: number;
   height?: number;
   disposition?: { attached_pic?: number };
+}
+
+interface ProbeResult {
+  streams: ProbeStream[];
+  durationSeconds: number;
 }
 
 function scaleFilterFor1080p(video: ProbeStream): string | undefined {
@@ -360,11 +438,11 @@ function scaleFilterFor1080p(video: ProbeStream): string | undefined {
   return `scale=${maxWidth}:${maxHeight}:force_original_aspect_ratio=decrease:force_divisible_by=2`;
 }
 
-async function probeMedia(input: string): Promise<ProbeStream[]> {
+async function probeMedia(input: string): Promise<ProbeResult> {
   return new Promise((resolve, reject) => {
     const child = spawn("ffprobe", [
       "-v", "error",
-      "-show_entries", "stream=codec_type,codec_name,pix_fmt,width,height:stream_disposition=attached_pic",
+      "-show_entries", "stream=codec_type,codec_name,pix_fmt,width,height:stream_disposition=attached_pic:format=duration",
       "-of", "json",
       input,
     ], { stdio: ["ignore", "pipe", "ignore"] });
@@ -377,8 +455,15 @@ async function probeMedia(input: string): Promise<ProbeStream[]> {
         return;
       }
       try {
-        const result = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { streams?: ProbeStream[] };
-        resolve(result.streams ?? []);
+        const result = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
+          streams?: ProbeStream[];
+          format?: { duration?: string };
+        };
+        const durationSeconds = Number(result.format?.duration ?? 0);
+        resolve({
+          streams: result.streams ?? [],
+          durationSeconds: Number.isFinite(durationSeconds) ? durationSeconds : 0,
+        });
       } catch (error) {
         reject(error);
       }
@@ -386,8 +471,14 @@ async function probeMedia(input: string): Promise<ProbeStream[]> {
   });
 }
 
-async function uploadSegments(outputDir: string, sourceId: string, assets: string[]): Promise<void> {
+async function uploadSegments(
+  outputDir: string,
+  sourceId: string,
+  assets: string[],
+  onProgress: (completed: number, total: number) => Promise<void>,
+): Promise<void> {
   let nextIndex = 0;
+  let completed = 0;
   const workers = Array.from(
     { length: Math.min(SEGMENT_UPLOAD_CONCURRENCY, assets.length) },
     async () => {
@@ -398,6 +489,8 @@ async function uploadSegments(outputDir: string, sourceId: string, assets: strin
           await readFile(join(outputDir, asset)),
           "video/mp2t",
         );
+        completed += 1;
+        await onProgress(completed, assets.length);
       }
     },
   );
@@ -412,6 +505,8 @@ function runFfmpeg(
   mode: "copy" | "encode",
   audio?: ProbeStream,
   scaleFilter?: string,
+  durationSeconds = 0,
+  onProgress: (fraction: number) => Promise<void> = async () => undefined,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const args = ["-y", "-i", input, "-map", "0:V:0"];
@@ -442,10 +537,26 @@ function runFfmpeg(
     );
     if (mode === "encode") args.push("-hls_flags", "independent_segments");
     args.push(
+      "-progress", "pipe:1", "-nostats",
       "-hls_segment_filename", join(outputDir, "segment-%05d.ts"),
       join(outputDir, "index.m3u8"),
     );
-    const child = spawn("ffmpeg", args, { stdio: ["ignore", "ignore", "ignore"] });
+    const child = spawn("ffmpeg", args, { stdio: ["ignore", "pipe", "ignore"] });
+    let progressBuffer = "";
+    child.stdout?.on("data", (chunk: Buffer) => {
+      progressBuffer += chunk.toString("utf8");
+      const lines = progressBuffer.split(/\r?\n/);
+      progressBuffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const match = /^out_time_(?:us|ms)=(-?\d+)$/.exec(line);
+        if (!match || durationSeconds <= 0) continue;
+        const timeValue = Number(match[1]);
+        if (!Number.isFinite(timeValue) || timeValue < 0) continue;
+        // FFmpeg reports both keys in microseconds despite the out_time_ms name.
+        const elapsedSeconds = timeValue / 1_000_000;
+        void onProgress(Math.min(1, elapsedSeconds / durationSeconds));
+      }
+    });
     child.once("error", reject);
     child.once("exit", async (code) => {
       if (code !== 0) return reject(new Error(`ffmpeg exited with ${code}`));

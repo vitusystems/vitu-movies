@@ -4,6 +4,7 @@ import {
   commentsTable,
   downloadsTable,
   likesTable,
+  mediaTranscodeJobsTable,
   movieWatchSessionsTable,
   moviesTable,
   paymentRequestsTable,
@@ -12,7 +13,7 @@ import {
   twoFactorCodesTable,
   usersTable,
 } from "@workspace/db";
-import { eq, gte, or, sql } from "drizzle-orm";
+import { desc, eq, gte, inArray, or, sql } from "drizzle-orm";
 import { clerkClient } from "@clerk/express";
 import {
   AdminLoginBody,
@@ -103,6 +104,24 @@ router.get("/online", async (_req, res) => {
   const since = new Date(Date.now() - ONLINE_WINDOW_MINUTES * 60 * 1000);
   const [row] = await db.select({ count: sql<number>`count(*)` }).from(usersTable).where(gte(usersTable.lastSeenAt, since));
   return res.json({ online: Number(row?.count ?? 0), windowMinutes: ONLINE_WINDOW_MINUTES });
+});
+
+router.get("/transcodes", async (_req, res) => {
+  const jobs = await db
+    .select({
+      sourceId: mediaTranscodeJobsTable.sourceId,
+      sourceKey: mediaTranscodeJobsTable.sourceKey,
+      status: mediaTranscodeJobsTable.status,
+      progress: mediaTranscodeJobsTable.progress,
+      stage: mediaTranscodeJobsTable.stage,
+      error: mediaTranscodeJobsTable.error,
+      updatedAt: mediaTranscodeJobsTable.updatedAt,
+    })
+    .from(mediaTranscodeJobsTable)
+    .where(inArray(mediaTranscodeJobsTable.status, ["pending", "processing", "failed"]))
+    .orderBy(desc(mediaTranscodeJobsTable.updatedAt))
+    .limit(100);
+  return res.json(jobs);
 });
 
 router.get("/movies/downloads", async (_req, res) => {

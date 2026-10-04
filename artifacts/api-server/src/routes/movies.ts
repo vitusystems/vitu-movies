@@ -23,9 +23,15 @@ import { canDownloadWithPlan, canEarnVjWatchHours, isSubscriptionActive } from "
 import { requireAdmin } from "../lib/admin-auth";
 import { hlsPublicUrl, keyFromPublicUrl, presignDownloadUrl, sourceIdForKey } from "../lib/wasabi";
 import { imageUrlForClient } from "../lib/media-url";
+import { InvalidVideoSourceError, prepareVideoUrls } from "../lib/media-transcode";
 
 const router = Router();
 const MAX_WATCH_HEARTBEAT_SECONDS = 30;
+
+function episodeVideoUrls(seasons: unknown): string[] {
+  const parsed = seasonsSchema.safeParse(seasons);
+  return parsed.success ? parsed.data.flatMap((season) => season.episodes.map((episode) => episode.url)) : [];
+}
 
 async function getLikeCounts(movieIds: number[]): Promise<Map<number, number>> {
   if (movieIds.length === 0) return new Map();
@@ -473,6 +479,22 @@ router.post("/", requireAdmin, async (req, res) => {
   const body = CreateMovieBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Invalid body" });
 
+  try {
+    const videos = await prepareVideoUrls([
+      body.data.videoUrl,
+      ...episodeVideoUrls(body.data.seasons),
+    ]);
+    if (videos.some((video) => video.status !== "ready")) {
+      return res.status(409).json({
+        error: "Movie not added. Wait until streaming preparation is complete for every video, then try again.",
+      });
+    }
+  } catch (error) {
+    if (error instanceof InvalidVideoSourceError) return res.status(400).json({ error: error.message });
+    req.log.error({ err: error }, "Could not verify movie video readiness");
+    return res.status(503).json({ error: "Unable to prepare video playback. Please check the upload and try again." });
+  }
+
   const movieValues = body.data.isClearCopy
     ? { ...body.data, vj: null }
     : body.data;
@@ -511,6 +533,30 @@ router.put("/:id", requireAdmin, async (req, res) => {
 
   const body = UpdateMovieBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Invalid body" });
+
+  const [existing] = await db.select().from(moviesTable)
+    .where(eq(moviesTable.id, params.data.id))
+    .limit(1);
+  if (!existing) return res.status(404).json({ error: "Movie not found" });
+  const updatedSeasons = Object.prototype.hasOwnProperty.call(body.data, "seasons")
+    ? body.data.seasons
+    : existing.seasons;
+  const updatedVideoUrl = body.data.videoUrl ?? existing.videoUrl;
+  try {
+    const videos = await prepareVideoUrls([
+      updatedVideoUrl,
+      ...episodeVideoUrls(updatedSeasons),
+    ]);
+    if (videos.some((video) => video.status !== "ready")) {
+      return res.status(409).json({
+        error: "Movie not updated. Wait until streaming preparation is complete for every video, then try again.",
+      });
+    }
+  } catch (error) {
+    if (error instanceof InvalidVideoSourceError) return res.status(400).json({ error: error.message });
+    req.log.error({ err: error }, "Could not verify movie video readiness");
+    return res.status(503).json({ error: "Unable to prepare video playback. Please check the upload and try again." });
+  }
 
   const movieValues = body.data.isClearCopy
     ? { ...body.data, vj: null }
