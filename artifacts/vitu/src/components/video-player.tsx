@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import Hls from "hls.js";
 import { useAuth } from "@clerk/react";
-import { Play, Pause, Volume2, VolumeX, Maximize, Minimize, SkipForward, SkipBack, Download, RotateCcw, RotateCw } from "lucide-react";
+import { Play, Pause, Volume2, VolumeX, Maximize, Minimize, SkipForward, SkipBack, Download, RotateCcw, RotateCw, LoaderCircle } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
 
@@ -13,7 +13,6 @@ interface Season { season: number; episodes: Episode[]; }
 
 interface VideoPlayerProps {
   src: string;
-  fallbackSrc?: string;
   poster?: string;
   onEnded?: () => void;
   seasons?: Season[];
@@ -30,7 +29,7 @@ interface VideoPlayerProps {
 }
 
 export function VideoPlayer({
-  src, fallbackSrc, poster, onEnded, seasons, currentSeason, currentEpisode, onEpisodeChange,
+  src, poster, onEnded, seasons, currentSeason, currentEpisode, onEpisodeChange,
   downloadable, downloadTitle, onDownload, downloadPending, watchMovieId, watchSeason, watchEpisode,
 }: VideoPlayerProps) {
   const { getToken, isSignedIn } = useAuth();
@@ -40,8 +39,8 @@ export function VideoPlayer({
   const watchUpdateQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [isPlaying, setIsPlaying] = useState(false);
   const [isPreparingPlayback, setIsPreparingPlayback] = useState(true);
+  const [playbackError, setPlaybackError] = useState(false);
   const [playbackSrc, setPlaybackSrc] = useState(src);
-  const [startupSecondsRemaining, setStartupSecondsRemaining] = useState(30);
   const [progress, setProgress] = useState(0);
   const [buffered, setBuffered] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -53,11 +52,11 @@ export function VideoPlayer({
   const [isTouching, setIsTouching] = useState(false);
   const controlsTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const playbackAttemptedRef = useRef(false);
-  const fallbackUsedRef = useRef(false);
 
   useEffect(() => {
     setPlaybackSrc(src);
-    fallbackUsedRef.current = false;
+    playbackAttemptedRef.current = false;
+    setPlaybackError(false);
   }, [src]);
 
   const sendWatchState = useCallback((sessionId: string, playing: boolean) => {
@@ -129,57 +128,50 @@ export function VideoPlayer({
     };
   }, [getToken, isPlaying, isSignedIn, sendWatchState, watchEpisode, watchMovieId, watchSeason]);
 
+  const handlePlaybackReady = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    setIsPreparingPlayback(false);
+    setPlaybackError(false);
+    if (playbackAttemptedRef.current) return;
+    playbackAttemptedRef.current = true;
+    void video.play().catch(async () => {
+      if (!video.isConnected) return;
+      video.muted = true;
+      setIsMuted(true);
+      try {
+        await video.play();
+      } catch {
+        if (video.isConnected) setIsPlaying(false);
+      }
+    });
+  }, []);
+
   useEffect(() => {
     const video = videoRef.current;
-    setStartupSecondsRemaining(30);
+    playbackAttemptedRef.current = false;
+    setPlaybackError(false);
+    setIsPreparingPlayback(!!src);
     if (!video || !src) {
       setIsPreparingPlayback(false);
       return;
     }
-    setIsPreparingPlayback(true);
-    playbackAttemptedRef.current = false;
-    let disposed = false;
-    const timer = window.setInterval(() => {
-      setStartupSecondsRemaining((remaining) => {
-        if (remaining <= 1) {
-          window.clearInterval(timer);
-          if (!playbackAttemptedRef.current) {
-            playbackAttemptedRef.current = true;
-            void video.play().catch(async () => {
-              if (disposed) return;
-              video.muted = true;
-              setIsMuted(true);
-              try { await video.play(); } catch { if (!disposed) setIsPlaying(false); }
-            });
-          }
-          if (!disposed) setIsPreparingPlayback(false);
-          return 0;
-        }
-        return remaining - 1;
-      });
-    }, 1000);
-    return () => {
-      disposed = true;
-      window.clearInterval(timer);
-    };
-  }, [src]);
+    if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+      handlePlaybackReady();
+    }
+  }, [handlePlaybackReady, src]);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !playbackSrc) return;
-    let disposed = false;
     const handleVideoError = () => {
-      useFallback();
+      setPlaybackError(true);
+      setIsPreparingPlayback(false);
     };
     video.addEventListener("error", handleVideoError);
     const isHls = /\.m3u8(?:$|[?#])/i.test(playbackSrc);
     const source = playbackSrc.startsWith("/") ? `${window.location.origin}${basePath}${playbackSrc}` : playbackSrc;
     let hls: Hls | null = null;
-    function useFallback() {
-      if (disposed || fallbackUsedRef.current || !fallbackSrc || playbackSrc === fallbackSrc) return;
-      fallbackUsedRef.current = true;
-      setPlaybackSrc(fallbackSrc);
-    }
     const nativeHlsSupported =
       !!video.canPlayType("application/vnd.apple.mpegurl") ||
       !!video.canPlayType("application/x-mpegURL");
@@ -201,18 +193,20 @@ export function VideoPlayer({
 
     if (hls) {
       hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (data.fatal) useFallback();
+        if (data.fatal) {
+          setPlaybackError(true);
+          setIsPreparingPlayback(false);
+        }
       });
     }
 
     return () => {
-      disposed = true;
       video.removeEventListener("error", handleVideoError);
       hls?.destroy();
       video.removeAttribute("src");
       video.load();
     };
-  }, [fallbackSrc, playbackSrc]);
+  }, [playbackSrc]);
 
   const scheduleHideControls = useCallback(() => {
     if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
@@ -410,6 +404,7 @@ export function VideoPlayer({
         className="w-full h-full object-contain"
         onTimeUpdate={handleTimeUpdate}
         onLoadedMetadata={handleLoadedMetadata}
+        onCanPlay={handlePlaybackReady}
         onPlay={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
         onEnded={handleEnded}
@@ -421,46 +416,27 @@ export function VideoPlayer({
         preload="auto"
       />
 
-      {src && isPreparingPlayback && (
+      {src && isPreparingPlayback && !playbackError && (
         <div
-          className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/75 text-white"
-          role="progressbar"
-          aria-label="Buffering video"
-          aria-valuemin={0}
-           aria-valuemax={30}
-           aria-valuenow={30 - startupSecondsRemaining}
+          className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/75 text-white"
+          role="status"
+          aria-live="polite"
           data-testid="video-buffering"
         >
-          <div className="relative h-20 w-20">
-            <svg viewBox="0 0 80 80" className="h-full w-full -rotate-90 text-primary">
-              <circle
-                cx="40"
-                cy="40"
-                r="32"
-                fill="none"
-                stroke="rgba(255,255,255,0.25)"
-                strokeWidth="5"
-              />
-              <circle
-                cx="40"
-                cy="40"
-                r="32"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="5"
-                strokeLinecap="round"
-                strokeDasharray={201.06}
-                 strokeDashoffset={201.06 * (startupSecondsRemaining / 30)}
-              />
-            </svg>
-            <span className="absolute inset-0 flex items-center justify-center text-sm font-semibold">
-               {startupSecondsRemaining}s
-            </span>
-          </div>
+          <LoaderCircle size={56} className="animate-spin text-primary" aria-hidden="true" />
           <span className="text-sm font-medium">Preparing your movie</span>
           <span className="text-xs text-white/70">
-             Starting playback in {startupSecondsRemaining} seconds
+            Playback will start as soon as the stream is ready.
           </span>
+        </div>
+      )}
+      {src && playbackError && (
+        <div
+          className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/75 px-6 text-center text-sm text-white"
+          role="alert"
+          data-testid="video-playback-error"
+        >
+          This movie could not be loaded. Please try again later.
         </div>
       )}
 

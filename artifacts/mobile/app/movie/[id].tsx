@@ -206,7 +206,6 @@ export default function MovieDetailsScreen() {
           {playing && (episode?.url || playableUri) ? (
             <PlayerView
               url={episode?.playbackUrl || episode?.url || playableUri!}
-              fallbackUrl={episode?.url || originalUri || playableUri!}
               movieId={id}
               episode={episode ? { season: episode.season, episode: episode.episode } : undefined}
               entitled={m.isFree || !!sub.data?.isSubscribed}
@@ -388,7 +387,6 @@ function resolvePlaybackUrl(url: string): string {
 
 function PlayerView({
   url,
-  fallbackUrl,
   movieId,
   episode,
   entitled,
@@ -396,7 +394,6 @@ function PlayerView({
   onClose,
 }: {
   url: string;
-  fallbackUrl: string;
   movieId: number;
   episode?: { season: number; episode: number };
   entitled: boolean;
@@ -412,9 +409,12 @@ function PlayerView({
     });
     return () => subscription.remove();
   }, [onClose]);
-  const [startupRemaining, setStartupRemaining] = useState(30);
-  const [startupDone, setStartupDone] = useState(false);
-  const sourceUrl = Platform.OS === "web" && url.includes(".m3u8") ? fallbackUrl : resolvePlaybackUrl(url);
+  const isHlsSource = /\.m3u8(?:$|[?#])/i.test(url);
+  const isBrowserHls = Platform.OS === "web" && isHlsSource;
+  const sourceUrl = isBrowserHls ? null : resolvePlaybackUrl(url);
+  const videoViewRef = useRef<React.ComponentRef<typeof VideoView> | null>(null);
+  const [isReady, setIsReady] = useState(false);
+  const [playbackError, setPlaybackError] = useState(false);
 
   const player = useVideoPlayer(sourceUrl, (p) => {
     p.bufferOptions = {
@@ -429,50 +429,101 @@ function PlayerView({
   const sessionId = useRef<string | null>(null);
   const heartbeat = useRef<ReturnType<typeof setInterval> | null>(null);
   const playingRef = useRef(false);
-  const fallbackAttempted = useRef(false);
+  const playbackAttempted = useRef(false);
+  const autoplayRetry = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    fallbackAttempted.current = false;
-  }, [url, fallbackUrl]);
+    if (autoplayRetry.current) clearTimeout(autoplayRetry.current);
+    autoplayRetry.current = null;
+    playbackAttempted.current = false;
+    setIsReady(false);
+    setPlaybackError(false);
+    return () => {
+      if (autoplayRetry.current) clearTimeout(autoplayRetry.current);
+      autoplayRetry.current = null;
+    };
+  }, [url]);
+
+  const handlePlaybackReady = React.useCallback(() => {
+    setIsReady(true);
+    setPlaybackError(false);
+    if (playbackAttempted.current) return;
+    playbackAttempted.current = true;
+    player.play();
+    if (Platform.OS === "web") {
+      autoplayRetry.current = setTimeout(() => {
+        autoplayRetry.current = null;
+        if (!player.playing) {
+          player.muted = true;
+          player.play();
+        }
+      }, 700);
+    }
+  }, [player]);
+
+  useEffect(() => {
+    if (!isBrowserHls) return;
+    let disposed = false;
+    let video: HTMLVideoElement | null = null;
+    let destroyHls: (() => void) | null = null;
+    const onCanPlay = () => handlePlaybackReady();
+
+    const attachHls = async () => {
+      const { default: Hls } = await import("hls.js");
+      if (disposed) return;
+      const view = videoViewRef.current as unknown as { nativeRef?: { current?: HTMLVideoElement | null } } | null;
+      video = view?.nativeRef?.current ?? null;
+      if (!video) {
+        setPlaybackError(true);
+        return;
+      }
+      video.addEventListener("canplay", onCanPlay);
+
+      const source = resolvePlaybackUrl(url);
+      if (Hls.isSupported()) {
+        const hls = new Hls({
+          maxBufferLength: 10,
+          maxMaxBufferLength: 10,
+          backBufferLength: 10,
+        });
+        hls.on(Hls.Events.MEDIA_ATTACHED, () => hls.loadSource(source));
+        hls.on(Hls.Events.ERROR, (_event, data) => {
+          if (data.fatal) {
+            setPlaybackError(true);
+            setIsReady(false);
+          }
+        });
+        destroyHls = () => hls.destroy();
+        hls.attachMedia(video);
+      } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+        video.src = source;
+        video.load();
+      } else {
+        setPlaybackError(true);
+      }
+    };
+
+    void attachHls().catch(() => {
+      if (!disposed) setPlaybackError(true);
+    });
+    return () => {
+      disposed = true;
+      video?.removeEventListener("canplay", onCanPlay);
+      destroyHls?.();
+    };
+  }, [handlePlaybackReady, isBrowserHls, url]);
 
   useEffect(() => {
     const subscription = player.addListener("statusChange", ({ status }) => {
-      if (Platform.OS !== "web" && status === "error" && url.includes(".m3u8") && !fallbackAttempted.current) {
-        fallbackAttempted.current = true;
-        player.replace(resolvePlaybackUrl(fallbackUrl));
-        if (startupDone) player.play();
+      if (status === "readyToPlay") {
+        handlePlaybackReady();
+      } else if (status === "error") {
+        setPlaybackError(true);
+        setIsReady(false);
       }
     });
     return () => subscription.remove();
-  }, [player, url, fallbackUrl, startupDone]);
-
-  useEffect(() => {
-    setStartupDone(false);
-    setStartupRemaining(30);
-    const startedAt = Date.now();
-    const timer = setInterval(() => {
-      const elapsed = Math.floor((Date.now() - startedAt) / 1000);
-      const remaining = Math.max(0, 30 - elapsed);
-      setStartupRemaining(remaining);
-      if (remaining === 0) {
-        clearInterval(timer);
-        setStartupDone(true);
-        player.play();
-        if (Platform.OS === "web") {
-          setTimeout(() => {
-            if (!player.playing) {
-              player.muted = true;
-              player.play();
-            }
-          }, 700);
-        }
-      }
-    }, 250);
-
-    return () => {
-      clearInterval(timer);
-    };
-  }, [player, sourceUrl]);
+  }, [handlePlaybackReady, player]);
 
   const sendPlaying = React.useCallback(async (isPlaying: boolean) => {
     if (!entitled || !streamed) return;
@@ -534,17 +585,18 @@ function PlayerView({
   return (
     <View style={StyleSheet.absoluteFill}>
       <VideoView
+        ref={videoViewRef}
         player={player}
         style={StyleSheet.absoluteFill}
         contentFit="contain"
-         nativeControls={startupDone}
+        nativeControls
         allowsFullscreen
         allowsPictureInPicture
       />
-      {!startupDone ? (
+      {!isReady && !playbackError ? (
         <View
           testID="video-buffering"
-          pointerEvents="auto"
+          pointerEvents="none"
           style={[StyleSheet.absoluteFill, styles.bufferingOverlay]}
         >
           <ActivityIndicator color={colors.primary} size="large" />
@@ -552,7 +604,18 @@ function PlayerView({
             Preparing your movie
           </Text>
           <Text style={{ color: "rgba(255,255,255,0.75)", fontFamily: "Inter_400Regular", fontSize: 12, marginTop: 6 }}>
-            Starting playback in {startupRemaining}s
+            Playback starts as soon as the stream is ready.
+          </Text>
+        </View>
+      ) : null}
+      {playbackError ? (
+        <View
+          testID="video-playback-error"
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, styles.bufferingOverlay]}
+        >
+          <Text style={{ color: "#fff", fontFamily: "Inter_600SemiBold", fontSize: 14, textAlign: "center" }}>
+            This movie could not be loaded.
           </Text>
         </View>
       ) : null}

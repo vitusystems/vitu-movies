@@ -15,6 +15,7 @@ import { getGetFeaturedMoviesQueryKey, getListMoviesQueryKey } from "@workspace/
 
 interface Episode { ep: number; title: string; url: string; }
 interface Season { season: number; episodes: Episode[]; }
+type VideoProcessingState = "processing" | "failed";
 const defaultEpisode = (ep: number): Episode => ({ ep, title: "", url: "" });
 const defaultSeason = (season: number): Season => ({ season, episodes: [defaultEpisode(1)] });
 
@@ -23,6 +24,7 @@ export default function VjUpload() {
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
   const [busy, setBusy] = useState(false);
+  const [videoProcessing, setVideoProcessing] = useState<Record<string, VideoProcessingState>>({});
   const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
   const [form, setForm] = useState({
     title: "", description: "", genre: "", year: new Date().getFullYear(),
@@ -32,6 +34,21 @@ export default function VjUpload() {
   });
   const update = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
+  const updateVideoProcessing = (key: string, status: "processing" | "ready" | "failed") =>
+    setVideoProcessing((current) => {
+      if (status === "ready") {
+        if (!(key in current)) return current;
+        const next = { ...current };
+        delete next[key];
+        return next;
+      }
+      return { ...current, [key]: status };
+    });
+  const requiredVideoKeys = form.isSeries
+    ? form.seasons.flatMap((season) => season.episodes.map((episode) => `episode:${season.season}:${episode.ep}`))
+    : ["movie"];
+  const blockingVideoKey = requiredVideoKeys.find((key) => videoProcessing[key]);
+  const videoProcessingFailed = blockingVideoKey ? videoProcessing[blockingVideoKey] === "failed" : false;
   const addSeason = () => {
     const season = form.seasons.length + 1;
     update("seasons", [...form.seasons, defaultSeason(season)]);
@@ -60,6 +77,16 @@ export default function VjUpload() {
       !season.episodes.length || season.episodes.some((episode) => !episode.title.trim() || !episode.url.trim()),
     ))) {
       toast({ title: "Complete every series episode title and video URL", variant: "destructive" }); return;
+    }
+    if (blockingVideoKey) {
+      toast({
+        title: videoProcessingFailed ? "Video preparation failed" : "Video is still preparing",
+        description: videoProcessingFailed
+          ? "Re-upload the affected video before publishing."
+          : "Wait until every video upload shows streaming-ready.",
+        variant: "destructive",
+      });
+      return;
     }
     setBusy(true);
     try {
@@ -104,7 +131,17 @@ export default function VjUpload() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <MediaField label="Poster Image URL" value={form.imageUrl} onChange={(value) => update("imageUrl", value)} kind="image" />
             {!form.isSeries && (
-              <MediaField label={form.isClearCopy ? "Clear-Copy Video URL" : "Video URL"} value={form.videoUrl} onChange={(value) => update("videoUrl", value)} kind="video" />
+              <MediaField
+                label={form.isClearCopy ? "Clear-Copy Video URL" : "Video URL"}
+                value={form.videoUrl}
+                onChange={(value) => {
+                  update("videoUrl", value);
+                  updateVideoProcessing("movie", "ready");
+                }}
+                onUploaded={(value) => update("videoUrl", value)}
+                onProcessingChange={(status) => updateVideoProcessing("movie", status)}
+                kind="video"
+              />
             )}
           </div>
           <div className="flex flex-wrap items-center gap-6 border-y border-border/50 py-3">
@@ -130,7 +167,25 @@ export default function VjUpload() {
                       <span className="text-center font-mono text-sm text-muted-foreground">E{episode.ep}</span>
                       <Input required placeholder="Episode title" value={episode.title} onChange={(e) => updateEpisode(season.season, episode.ep, "title", e.target.value)} className="h-8 text-sm" />
                       <button type="button" onClick={() => removeEpisode(season.season, episode.ep)} disabled={season.episodes.length <= 1} className="flex items-center justify-center text-destructive"><Minus size={14} /></button>
-                      <div className="col-start-2 col-span-2 space-y-2"><Input required placeholder="Episode video URL" value={episode.url} onChange={(e) => updateEpisode(season.season, episode.ep, "url", e.target.value)} className="h-8 text-sm" /><MediaUploader kind="video" authMode="vj" onUploaded={(url) => updateEpisode(season.season, episode.ep, "url", url)} label="Upload Episode Video to Wasabi" /></div>
+                     <div className="col-start-2 col-span-2 space-y-2">
+                       <Input
+                         required
+                         placeholder="Episode video URL"
+                         value={episode.url}
+                         onChange={(e) => {
+                           updateEpisode(season.season, episode.ep, "url", e.target.value);
+                           updateVideoProcessing(`episode:${season.season}:${episode.ep}`, "ready");
+                         }}
+                         className="h-8 text-sm"
+                       />
+                       <MediaUploader
+                         kind="video"
+                         authMode="vj"
+                         onUploaded={(url) => updateEpisode(season.season, episode.ep, "url", url)}
+                         onProcessingChange={(status) => updateVideoProcessing(`episode:${season.season}:${episode.ep}`, status)}
+                         label="Upload Episode Video to Wasabi"
+                       />
+                     </div>
                     </div>)}
                     <Button type="button" variant="ghost" size="sm" onClick={() => addEpisode(season.season)} className="gap-1 text-xs"><Plus size={12} /> Add Episode</Button>
                   </div>}
@@ -138,7 +193,18 @@ export default function VjUpload() {
               ))}
             </div>
           )}
-          <div className="flex justify-end pt-2"><Button type="submit" disabled={busy} className="bg-purple-600 hover:bg-purple-600/90">{busy ? "Saving..." : "Publish Movie"}</Button></div>
+          {blockingVideoKey && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {videoProcessingFailed
+                ? "A video failed streaming preparation. Re-upload it before publishing."
+                : "Preparing video streams. Publishing will be enabled when every video is ready."}
+            </p>
+          )}
+          <div className="flex justify-end pt-2">
+            <Button type="submit" disabled={busy || !!blockingVideoKey} className="bg-purple-600 hover:bg-purple-600/90">
+              {busy ? "Saving..." : blockingVideoKey ? (videoProcessingFailed ? "Re-upload video" : "Preparing videos…") : "Publish Movie"}
+            </Button>
+          </div>
         </form>
       </div>
     </VjLayout>
@@ -151,6 +217,20 @@ function Field({ label, required, ...props }: { label: string; required?: boolea
 function Check({ id, checked, onChange, label }: { id: string; checked: boolean; onChange: (value: boolean) => void; label: string }) {
   return <div className="flex items-center gap-2"><Checkbox id={id} checked={checked} onCheckedChange={(value) => onChange(value === true)} /><Label htmlFor={id}>{label}</Label></div>;
 }
-function MediaField({ label, value, onChange, kind }: { label: string; value: string; onChange: (value: string) => void; kind: "image" | "video" }) {
-  return <div className="space-y-2"><Label>{label}</Label><Input required value={value} onChange={(e) => onChange(e.target.value)} placeholder="paste URL or upload below" />{kind === "image" && value && <img src={value} alt="Poster preview" className="max-h-40 w-full rounded border border-border/40 bg-muted/20 object-contain" />}<MediaUploader kind={kind} authMode="vj" onUploaded={onChange} label={kind === "image" ? "Upload Poster to Wasabi" : "Upload Video to Wasabi"} /></div>;
+function MediaField({
+  label,
+  value,
+  onChange,
+  onUploaded,
+  onProcessingChange,
+  kind,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  onUploaded?: (value: string) => void;
+  onProcessingChange?: (status: "processing" | "ready" | "failed") => void;
+  kind: "image" | "video";
+}) {
+  return <div className="space-y-2"><Label>{label}</Label><Input required value={value} onChange={(e) => onChange(e.target.value)} placeholder="paste URL or upload below" />{kind === "image" && value && <img src={value} alt="Poster preview" className="max-h-40 w-full rounded border border-border/40 bg-muted/20 object-contain" />}<MediaUploader kind={kind} authMode="vj" onUploaded={onUploaded ?? onChange} onProcessingChange={onProcessingChange} label={kind === "image" ? "Upload Poster to Wasabi" : "Upload Video to Wasabi"} /></div>;
 }

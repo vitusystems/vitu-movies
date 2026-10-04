@@ -8,11 +8,28 @@ import { GetVjAnalyticsResponse, VjCreateMovieBody } from "@workspace/api-zod";
 import { getVjWatchStats, isVjWithdrawalUnlocked, VJ_PAYOUT_RATE_UGX } from "../lib/vj-earnings";
 import { imageUrlForClient } from "../lib/media-url";
 import { ACCOUNT_PASSWORD_POLICY_MESSAGE, isValidAccountPassword } from "../lib/password-policy";
+import { startTranscode } from "../lib/media-transcode";
+import { isValidVideoKey, keyFromPublicUrl } from "../lib/wasabi";
 
 const router = Router();
 
 const ANALYTICS_DAYS = 30;
 const UPLOAD_MONTHS = 12;
+
+function episodeVideoUrls(seasons: unknown): string[] {
+  if (!Array.isArray(seasons)) return [];
+  return seasons.flatMap((season) => {
+    if (!season || typeof season !== "object" || !("episodes" in season) || !Array.isArray(season.episodes)) {
+      return [];
+    }
+    return season.episodes.flatMap((episode: unknown) => {
+      if (!episode || typeof episode !== "object" || !("url" in episode) || typeof episode.url !== "string") {
+        return [];
+      }
+      return [episode.url];
+    });
+  });
+}
 
 function kampalaDateString(date = new Date()): string {
   const parts = new Intl.DateTimeFormat("en", {
@@ -253,6 +270,30 @@ router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, re
     return;
   }
   const b = body.data;
+  const videoUrls = [...new Set([b.videoUrl, ...episodeVideoUrls(b.seasons)])];
+  const videoKeys: string[] = [];
+  for (const videoUrl of videoUrls) {
+    const key = keyFromPublicUrl(videoUrl);
+    if (!key) continue;
+    if (!isValidVideoKey(key)) {
+      res.status(400).json({ error: "Videos stored in Wasabi must be uploaded through the video uploader." });
+      return;
+    }
+    videoKeys.push(key);
+  }
+  try {
+    const transcodes = await Promise.all([...new Set(videoKeys)].map((key) => startTranscode(key)));
+    if (transcodes.some((transcode) => transcode.status !== "ready")) {
+      res.status(409).json({
+        error: "Video streaming preparation is still in progress. Publish after every video is streaming-ready.",
+      });
+      return;
+    }
+  } catch {
+    req.log.warn("VJ movie publication blocked because video readiness could not be verified");
+    res.status(503).json({ error: "Unable to prepare the video for playback. Please check the upload and try again." });
+    return;
+  }
   const [row] = await db.insert(moviesTable).values({
     title: b.title,
     description: b.description,

@@ -296,7 +296,6 @@ export default function MovieDetail() {
             <div className="rounded-xl overflow-hidden border border-border/40 shadow-[0_0_40px_rgba(74,222,128,0.08)]">
               <VideoPlayer
                 src={videoSrc}
-                fallbackSrc={isSeries && activeOriginalUrl ? activeOriginalUrl : movie.videoUrl}
                 poster={movie.imageUrl}
                 seasons={isSeries ? seasons : undefined}
                 currentSeason={activeSeason}

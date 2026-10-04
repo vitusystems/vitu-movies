@@ -11,11 +11,12 @@ interface Props {
   /** Either an admin token or VJ token will be attached automatically */
   authMode?: "admin" | "vj";
   onUploaded: (publicUrl: string) => void;
+  onProcessingChange?: (status: "processing" | "ready" | "failed") => void;
   accept?: string;
   label?: string;
 }
 
-export function MediaUploader({ kind, authMode = "admin", onUploaded, accept, label }: Props) {
+export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessingChange, accept, label }: Props) {
   const [progress, setProgress] = useState<number | null>(null);
   const [filename, setFilename] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -89,11 +90,13 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, accept, la
       if (operation === operationRef.current) {
         setProcessing(false);
         setProcessingFailed(false);
+        onProcessingChange?.("ready");
       }
     } catch {
       if (operation === operationRef.current) {
         setProcessing(false);
         setProcessingFailed(true);
+        onProcessingChange?.("failed");
         toast({
           title: "Video uploaded; streaming preparation needs attention",
           description: "The original file is saved. Streaming chunks can be prepared separately.",
@@ -105,6 +108,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, accept, la
 
   const handleFile = async (file: File) => {
     const operation = ++operationRef.current;
+    if (kind === "video") onProcessingChange?.("processing");
     setFilename(file.name);
     setDone(false);
     setProcessing(false);
@@ -155,12 +159,13 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, accept, la
       onUploaded(publicUrl);
       if (kind === "video") {
         setProcessing(true);
+        onProcessingChange?.("processing");
         void monitorTranscode(key, operation);
       }
       toast({
         title: `${kind === "video" ? "Video" : "Image"} uploaded`,
         description: kind === "video"
-          ? `${file.name} is attached to the form; you can save now while streaming chunks prepare.`
+          ? `${file.name} is uploaded. Wait until streaming preparation is complete before publishing.`
           : file.name,
       });
     } catch (err: any) {
@@ -170,11 +175,13 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, accept, la
         setDone(false);
         setProcessing(false);
         setProcessingFailed(false);
+        if (kind === "video") onProcessingChange?.("ready");
       }
     }
   };
 
   const reset = () => {
+    if (kind === "video" && processing) return;
     const activeXhr = xhrRef.current;
     operationRef.current += 1;
     xhrRef.current = null;
@@ -184,6 +191,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, accept, la
     setDone(false);
     setProcessing(false);
     setProcessingFailed(false);
+    if (kind === "video") onProcessingChange?.("ready");
     if (inputRef.current) inputRef.current.value = "";
   };
 
@@ -211,7 +219,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, accept, la
               {done ? <CheckCircle2 size={14} className="text-primary" /> : <UploadCloud size={14} />}
               <span className="truncate">{filename}</span>
             </span>
-            <button type="button" data-testid="button-reset-upload" aria-label={done ? "Dismiss upload status" : "Cancel upload"} onClick={reset} className="text-muted-foreground hover:text-destructive">
+            <button type="button" data-testid="button-reset-upload" aria-label={done ? "Dismiss upload status" : "Cancel upload"} onClick={reset} disabled={processing} className="text-muted-foreground hover:text-destructive disabled:opacity-50">
               <X size={14} />
             </button>
           </div>
