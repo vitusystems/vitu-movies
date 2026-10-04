@@ -15,7 +15,6 @@ import { getGetFeaturedMoviesQueryKey, getListMoviesQueryKey } from "@workspace/
 
 interface Episode { ep: number; title: string; url: string; }
 interface Season { season: number; episodes: Episode[]; }
-type VideoProcessingState = "processing" | "failed";
 const defaultEpisode = (ep: number): Episode => ({ ep, title: "", url: "" });
 const defaultSeason = (season: number): Season => ({ season, episodes: [defaultEpisode(1)] });
 
@@ -24,7 +23,7 @@ export default function VjUpload() {
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
   const [busy, setBusy] = useState(false);
-  const [videoProcessing, setVideoProcessing] = useState<Record<string, VideoProcessingState>>({});
+  const [videoUploads, setVideoUploads] = useState<Record<string, boolean>>({});
   const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
   const [form, setForm] = useState({
     title: "", description: "", genre: "", year: new Date().getFullYear(),
@@ -34,21 +33,14 @@ export default function VjUpload() {
   });
   const update = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
-  const updateVideoProcessing = (key: string, status: "processing" | "ready" | "failed") =>
-    setVideoProcessing((current) => {
-      if (status === "ready") {
-        if (!(key in current)) return current;
-        const next = { ...current };
-        delete next[key];
-        return next;
-      }
-      return { ...current, [key]: status };
+  const setVideoUploadState = (key: string, uploading: boolean) =>
+    setVideoUploads((current) => {
+      if (uploading) return { ...current, [key]: true };
+      const next = { ...current };
+      delete next[key];
+      return next;
     });
-  const requiredVideoKeys = form.isSeries
-    ? form.seasons.flatMap((season) => season.episodes.map((episode) => `episode:${season.season}:${episode.ep}`))
-    : ["movie"];
-  const blockingVideoKey = requiredVideoKeys.find((key) => videoProcessing[key]);
-  const videoProcessingFailed = blockingVideoKey ? videoProcessing[blockingVideoKey] === "failed" : false;
+  const hasVideoUpload = Object.values(videoUploads).some(Boolean);
   const addSeason = () => {
     const season = form.seasons.length + 1;
     update("seasons", [...form.seasons, defaultSeason(season)]);
@@ -78,16 +70,7 @@ export default function VjUpload() {
     ))) {
       toast({ title: "Complete every series episode title and video URL", variant: "destructive" }); return;
     }
-    if (blockingVideoKey) {
-      toast({
-        title: videoProcessingFailed ? "Video preparation failed" : "Video is still preparing",
-        description: videoProcessingFailed
-          ? "Re-upload the affected video before publishing."
-          : "Wait until every video upload shows streaming-ready.",
-        variant: "destructive",
-      });
-      return;
-    }
+    if (hasVideoUpload) return;
     setBusy(true);
     try {
       await vjJson("/api/sub-admins/me/movies", {
@@ -102,7 +85,7 @@ export default function VjUpload() {
         queryClient.invalidateQueries({ queryKey: getListMoviesQueryKey() }),
         queryClient.invalidateQueries({ queryKey: getGetFeaturedMoviesQueryKey() }),
       ]);
-      toast({ title: "Movie uploaded!" });
+      toast({ title: "Movie uploaded", description: "Streaming chunks continue processing while the title stays out of the catalog." });
       setLocation("/vj/movies");
     } catch (err: any) {
       toast({ title: "Failed", description: err.message, variant: "destructive" });
@@ -134,12 +117,9 @@ export default function VjUpload() {
               <MediaField
                 label={form.isClearCopy ? "Clear-Copy Video URL" : "Video URL"}
                 value={form.videoUrl}
-                onChange={(value) => {
-                  update("videoUrl", value);
-                  updateVideoProcessing("movie", "ready");
-                }}
+                onChange={(value) => update("videoUrl", value)}
                 onUploaded={(value) => update("videoUrl", value)}
-                onProcessingChange={(status) => updateVideoProcessing("movie", status)}
+                onUploadStateChange={(uploading) => setVideoUploadState("movie", uploading)}
                 kind="video"
               />
             )}
@@ -174,7 +154,6 @@ export default function VjUpload() {
                          value={episode.url}
                          onChange={(e) => {
                            updateEpisode(season.season, episode.ep, "url", e.target.value);
-                           updateVideoProcessing(`episode:${season.season}:${episode.ep}`, "ready");
                          }}
                          className="h-8 text-sm"
                        />
@@ -182,7 +161,7 @@ export default function VjUpload() {
                          kind="video"
                          authMode="vj"
                          onUploaded={(url) => updateEpisode(season.season, episode.ep, "url", url)}
-                         onProcessingChange={(status) => updateVideoProcessing(`episode:${season.season}:${episode.ep}`, status)}
+                          onUploadStateChange={(uploading) => setVideoUploadState(`episode:${season.season}:${episode.ep}`, uploading)}
                          label="Upload Episode Video to Wasabi"
                        />
                      </div>
@@ -193,16 +172,14 @@ export default function VjUpload() {
               ))}
             </div>
           )}
-          {blockingVideoKey && (
+          {hasVideoUpload && (
             <p role="status" className="text-sm text-muted-foreground">
-              {videoProcessingFailed
-                ? "A video failed streaming preparation. Re-upload it before publishing."
-                : "Preparing video streams. Publishing will be enabled when every video is ready."}
+              Finish each source upload first. Streaming chunks will prepare in the background after the movie is submitted.
             </p>
           )}
           <div className="flex justify-end pt-2">
-            <Button type="submit" disabled={busy || !!blockingVideoKey} className="bg-purple-600 hover:bg-purple-600/90">
-              {busy ? "Saving..." : blockingVideoKey ? (videoProcessingFailed ? "Re-upload video" : "Preparing videos…") : "Publish Movie"}
+            <Button type="submit" disabled={busy || hasVideoUpload} className="bg-purple-600 hover:bg-purple-600/90">
+              {busy ? "Saving..." : hasVideoUpload ? "Uploading video..." : form.isSeries ? "Upload Series" : "Upload Movie"}
             </Button>
           </div>
         </form>
@@ -222,15 +199,15 @@ function MediaField({
   value,
   onChange,
   onUploaded,
-  onProcessingChange,
+  onUploadStateChange,
   kind,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   onUploaded?: (value: string) => void;
-  onProcessingChange?: (status: "processing" | "ready" | "failed") => void;
+  onUploadStateChange?: (uploading: boolean) => void;
   kind: "image" | "video";
 }) {
-  return <div className="space-y-2"><Label>{label}</Label><Input required value={value} onChange={(e) => onChange(e.target.value)} placeholder="paste URL or upload below" />{kind === "image" && value && <img src={value} alt="Poster preview" className="max-h-40 w-full rounded border border-border/40 bg-muted/20 object-contain" />}<MediaUploader kind={kind} authMode="vj" onUploaded={onUploaded ?? onChange} onProcessingChange={onProcessingChange} label={kind === "image" ? "Upload Poster to Wasabi" : "Upload Video to Wasabi"} /></div>;
+  return <div className="space-y-2"><Label>{label}</Label><Input required value={value} onChange={(e) => onChange(e.target.value)} placeholder="paste URL or upload below" />{kind === "image" && value && <img src={value} alt="Poster preview" className="max-h-40 w-full rounded border border-border/40 bg-muted/20 object-contain" />}<MediaUploader kind={kind} authMode="vj" onUploaded={onUploaded ?? onChange} onUploadStateChange={onUploadStateChange} label={kind === "image" ? "Upload Poster to Wasabi" : "Upload Video to Wasabi"} /></div>;
 }

@@ -182,7 +182,7 @@ export const ListMoviesResponse = zod.object({
 });
 
 /**
- * @summary Create a new movie (admin)
+ * @summary Upload a movie draft as admin and start streaming preparation
  */
 export const CreateMovieBody = zod.object({
   title: zod.string(),
@@ -214,6 +214,75 @@ export const CreateMovieBody = zod.object({
   actors: zod.string().nullish(),
   vj: zod.string().nullish(),
   duration: zod.string(),
+});
+
+/**
+ * @summary List all movies and streaming-preparation progress for admins
+ */
+export const AdminListMoviesQueryParams = zod.object({
+  search: zod.coerce.string().optional(),
+  limit: zod.coerce.number().optional(),
+  offset: zod.coerce.number().optional(),
+});
+
+export const AdminListMoviesResponse = zod.object({
+  movies: zod.array(
+    zod
+      .object({
+        id: zod.number(),
+        title: zod.string(),
+        description: zod.string(),
+        imageUrl: zod.string(),
+        videoUrl: zod.string(),
+        playbackUrl: zod.string().nullish(),
+        genre: zod.string(),
+        year: zod.number(),
+        rating: zod.string(),
+        isFree: zod.boolean(),
+        isFeatured: zod.boolean(),
+        isSeries: zod.boolean(),
+        isClearCopy: zod.boolean(),
+        seasons: zod
+          .array(
+            zod.object({
+              season: zod.number(),
+              episodes: zod.array(
+                zod.object({
+                  ep: zod.number(),
+                  title: zod.string(),
+                  url: zod.string(),
+                  playbackUrl: zod.string().nullish(),
+                }),
+              ),
+            }),
+          )
+          .nullish(),
+        actors: zod.string().nullish(),
+        vj: zod.string().nullish(),
+        duration: zod.string(),
+        viewCount: zod.number(),
+        likeCount: zod.number(),
+        createdAt: zod.string(),
+      })
+      .and(
+        zod.object({
+          isPublished: zod.boolean(),
+          streamingProgress: zod.number(),
+          streamingStatus: zod.enum(["processing", "failed", "ready"]),
+          videoJobs: zod.array(
+            zod.object({
+              sourceId: zod.string(),
+              sourceKey: zod.string().nullable(),
+              status: zod.enum(["pending", "processing", "ready", "failed"]),
+              progress: zod.number(),
+              stage: zod.string(),
+              error: zod.string().nullable(),
+            }),
+          ),
+        }),
+      ),
+  ),
+  total: zod.number(),
 });
 
 /**
@@ -1402,11 +1471,14 @@ export const ListVjMoviesResponseItem = zod.object({
   viewCount: zod.number(),
   watchHours: zod.number(),
   createdAt: zod.string(),
+  isPublished: zod.boolean(),
+  streamingProgress: zod.number(),
+  streamingStatus: zod.enum(["processing", "failed", "ready"]),
 });
 export const ListVjMoviesResponse = zod.array(ListVjMoviesResponseItem);
 
 /**
- * @summary Create a movie as the current VJ
+ * @summary Upload a movie draft as the current VJ and start streaming preparation
  */
 export const vjCreateMovieBodyTitleMax = 200;
 

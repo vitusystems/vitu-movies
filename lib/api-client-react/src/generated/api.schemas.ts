@@ -319,6 +319,15 @@ export interface VjAnalytics {
   uploadsByMonth: VjMonthlyUploadsPoint[];
 }
 
+export type VjMovieStreamingStatus =
+  (typeof VjMovieStreamingStatus)[keyof typeof VjMovieStreamingStatus];
+
+export const VjMovieStreamingStatus = {
+  processing: "processing",
+  failed: "failed",
+  ready: "ready",
+} as const;
+
 export interface VjMovie {
   id: number;
   title: string;
@@ -329,6 +338,9 @@ export interface VjMovie {
   viewCount: number;
   watchHours: number;
   createdAt: string;
+  isPublished: boolean;
+  streamingProgress: number;
+  streamingStatus: VjMovieStreamingStatus;
 }
 
 export type CreateSubAdminBodyRole =
@@ -457,6 +469,46 @@ export interface Movie {
   viewCount: number;
   likeCount: number;
   createdAt: string;
+}
+
+export type AdminMovieStreamingStatus =
+  (typeof AdminMovieStreamingStatus)[keyof typeof AdminMovieStreamingStatus];
+
+export const AdminMovieStreamingStatus = {
+  processing: "processing",
+  failed: "failed",
+  ready: "ready",
+} as const;
+
+export type MovieVideoProcessingJobStatus =
+  (typeof MovieVideoProcessingJobStatus)[keyof typeof MovieVideoProcessingJobStatus];
+
+export const MovieVideoProcessingJobStatus = {
+  pending: "pending",
+  processing: "processing",
+  ready: "ready",
+  failed: "failed",
+} as const;
+
+export interface MovieVideoProcessingJob {
+  sourceId: string;
+  sourceKey: string | null;
+  status: MovieVideoProcessingJobStatus;
+  progress: number;
+  stage: string;
+  error: string | null;
+}
+
+export type AdminMovie = Movie & {
+  isPublished: boolean;
+  streamingProgress: number;
+  streamingStatus: AdminMovieStreamingStatus;
+  videoJobs: MovieVideoProcessingJob[];
+};
+
+export interface AdminMovieListResponse {
+  movies: AdminMovie[];
+  total: number;
 }
 
 export interface CreateMovieBody {
@@ -918,6 +970,12 @@ export type ListMoviesParams = {
 export type ListMovies200 = {
   movies: Movie[];
   total: number;
+};
+
+export type AdminListMoviesParams = {
+  search?: string;
+  limit?: number;
+  offset?: number;
 };
 
 export type IncrementMovieView200 = {

@@ -228,7 +228,7 @@ paths:
     post:
       operationId: createMovie
       tags: [movies]
-      summary: Create a new movie (admin)
+      summary: Upload a movie draft as admin and start streaming preparation
       requestBody:
         required: true
         content:
@@ -242,18 +242,38 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Movie"
-        "409":
-          description: Video streaming preparation is still in progress
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "503":
           description: Video readiness could not be verified
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+
+  /movies/admin:
+    get:
+      operationId: adminListMovies
+      tags: [movies]
+      summary: List all movies and streaming-preparation progress for admins
+      parameters:
+        - in: query
+          name: search
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: integer
+        - in: query
+          name: offset
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Admin movie library, including unpublished drafts and per-video progress
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminMovieListResponse"
 
   /movies/featured:
     get:
@@ -1301,7 +1321,7 @@ paths:
     post:
       operationId: vjCreateMovie
       tags: [sub-admins]
-      summary: Create a movie as the current VJ
+      summary: Upload a movie draft as the current VJ and start streaming preparation
       requestBody:
         required: true
         content:
@@ -1315,12 +1335,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CreatedIdResponse"
-        "409":
-          description: Video streaming preparation is still in progress
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "503":
           description: Video readiness could not be verified
           content:
@@ -2054,7 +2068,14 @@ components:
           type: number
         createdAt:
           type: string
-      required: [id, title, imageUrl, isSeries, genre, year, viewCount, watchHours, createdAt]
+        isPublished:
+          type: boolean
+        streamingProgress:
+          type: integer
+        streamingStatus:
+          type: string
+          enum: [processing, failed, ready]
+      required: [id, title, imageUrl, isSeries, genre, year, viewCount, watchHours, createdAt, isPublished, streamingProgress, streamingStatus]
 
     CreateSubAdminBody:
       type: object
@@ -2264,6 +2285,55 @@ components:
         createdAt:
           type: string
       required: [id, title, description, imageUrl, videoUrl, genre, year, rating, isFree, isFeatured, isSeries, isClearCopy, duration, viewCount, likeCount, createdAt]
+
+    AdminMovieListResponse:
+      type: object
+      properties:
+        movies:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminMovie"
+        total:
+          type: integer
+      required: [movies, total]
+
+    AdminMovie:
+      allOf:
+        - $ref: "#/components/schemas/Movie"
+        - type: object
+          properties:
+            isPublished:
+              type: boolean
+            streamingProgress:
+              type: integer
+            streamingStatus:
+              type: string
+              enum: [processing, failed, ready]
+            videoJobs:
+              type: array
+              items:
+                $ref: "#/components/schemas/MovieVideoProcessingJob"
+          required: [isPublished, streamingProgress, streamingStatus, videoJobs]
+
+    MovieVideoProcessingJob:
+      type: object
+      properties:
+        sourceId:
+          type: string
+        sourceKey:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [pending, processing, ready, failed]
+        progress:
+          type: integer
+        stage:
+          type: string
+        error:
+          type: string
+          nullable: true
+      required: [sourceId, sourceKey, status, progress, stage, error]
 
     CreateMovieBody:
       type: object

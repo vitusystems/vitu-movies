@@ -12,18 +12,19 @@ interface Props {
   authMode?: "admin" | "vj";
   onUploaded: (publicUrl: string) => void;
   onProcessingChange?: (status: "processing" | "ready" | "failed") => void;
+  onUploadStateChange?: (uploading: boolean) => void;
   accept?: string;
   label?: string;
 }
 
-export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessingChange, accept, label }: Props) {
+export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessingChange, onUploadStateChange, accept, label }: Props) {
   const [progress, setProgress] = useState<number | null>(null);
   const [filename, setFilename] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [processingFailed, setProcessingFailed] = useState(false);
   const [transcodeProgress, setTranscodeProgress] = useState(0);
-  const [transcodeStage, setTranscodeStage] = useState("queued");
+  const [transcodeStage, setTranscodeStage] = useState("starting");
   const operationRef = useRef(0);
   const xhrRef = useRef<XMLHttpRequest | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -62,7 +63,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
       const updateProgress = (job: any) => {
         if (operation !== operationRef.current) return;
         setTranscodeProgress(Math.max(0, Math.min(100, Number(job.progress) || 0)));
-        setTranscodeStage(typeof job.stage === "string" ? job.stage : "queued");
+        setTranscodeStage(typeof job.stage === "string" ? job.stage : "starting");
       };
       updateProgress(transcode);
       let pollDelay = 2500;
@@ -109,8 +110,8 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
         setProcessingFailed(true);
         onProcessingChange?.("failed");
         toast({
-          title: "Video uploaded; streaming preparation needs attention",
-          description: "The original file is saved. Streaming chunks can be prepared separately.",
+          title: "Video uploaded; streaming chunks need attention",
+          description: "The original file is saved. Submit the movie to see its failed-processing controls.",
           variant: "destructive",
         });
       }
@@ -120,12 +121,13 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
   const handleFile = async (file: File) => {
     const operation = ++operationRef.current;
     if (kind === "video") onProcessingChange?.("processing");
+    if (kind === "video") onUploadStateChange?.(true);
     setFilename(file.name);
     setDone(false);
     setProcessing(false);
     setProcessingFailed(false);
     setTranscodeProgress(0);
-    setTranscodeStage("queued");
+    setTranscodeStage("starting");
     setProgress(0);
     try {
       const presignRes = await fetch(`${basePath}/api/uploads/presign`, {
@@ -171,6 +173,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
       setDone(true);
       onUploaded(publicUrl);
       if (kind === "video") {
+        onUploadStateChange?.(false);
         setProcessing(true);
         onProcessingChange?.("processing");
         void monitorTranscode(key, operation);
@@ -178,7 +181,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
       toast({
         title: `${kind === "video" ? "Video" : "Image"} uploaded`,
         description: kind === "video"
-          ? `${file.name} is uploaded. Wait until streaming preparation is complete before publishing.`
+          ? `${file.name} is uploaded. Streaming chunks are preparing; you can submit the movie now.`
           : file.name,
       });
     } catch (err: any) {
@@ -189,8 +192,11 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
         setProcessing(false);
         setProcessingFailed(false);
         setTranscodeProgress(0);
-        setTranscodeStage("queued");
-        if (kind === "video") onProcessingChange?.("ready");
+        setTranscodeStage("starting");
+        if (kind === "video") {
+          onUploadStateChange?.(false);
+          onProcessingChange?.("ready");
+        }
       }
     }
   };
@@ -201,13 +207,14 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
     operationRef.current += 1;
     xhrRef.current = null;
     if (activeXhr) activeXhr.abort();
+    if (kind === "video") onUploadStateChange?.(false);
     setProgress(null);
     setFilename(null);
     setDone(false);
     setProcessing(false);
     setProcessingFailed(false);
     setTranscodeProgress(0);
-    setTranscodeStage("queued");
+    setTranscodeStage("starting");
     if (kind === "video") onProcessingChange?.("ready");
     if (inputRef.current) inputRef.current.value = "";
   };

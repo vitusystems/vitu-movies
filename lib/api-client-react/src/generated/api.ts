@@ -17,8 +17,10 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  AdminListMoviesParams,
   AdminLoginBody,
   AdminLoginResponse,
+  AdminMovieListResponse,
   AdminPaymentRecord,
   AdminStats,
   AdminTranscodeJob,
@@ -712,7 +714,7 @@ export function useListMovies<
 }
 
 /**
- * @summary Create a new movie (admin)
+ * @summary Upload a movie draft as admin and start streaming preparation
  */
 export const getCreateMovieUrl = () => {
   return `/api/movies`;
@@ -775,7 +777,7 @@ export type CreateMovieMutationBody = BodyType<CreateMovieBody>;
 export type CreateMovieMutationError = ErrorType<ErrorResponse>;
 
 /**
- * @summary Create a new movie (admin)
+ * @summary Upload a movie draft as admin and start streaming preparation
  */
 export const useCreateMovie = <
   TError = ErrorType<ErrorResponse>,
@@ -796,6 +798,100 @@ export const useCreateMovie = <
 > => {
   return useMutation(getCreateMovieMutationOptions(options));
 };
+
+/**
+ * @summary List all movies and streaming-preparation progress for admins
+ */
+export const getAdminListMoviesUrl = (params?: AdminListMoviesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/movies/admin?${stringifiedParams}`
+    : `/api/movies/admin`;
+};
+
+export const adminListMovies = async (
+  params?: AdminListMoviesParams,
+  options?: RequestInit,
+): Promise<AdminMovieListResponse> => {
+  return customFetch<AdminMovieListResponse>(getAdminListMoviesUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getAdminListMoviesQueryKey = (params?: AdminListMoviesParams) => {
+  return [`/api/movies/admin`, ...(params ? [params] : [])] as const;
+};
+
+export const getAdminListMoviesQueryOptions = <
+  TData = Awaited<ReturnType<typeof adminListMovies>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: AdminListMoviesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof adminListMovies>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getAdminListMoviesQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof adminListMovies>>> = ({
+    signal,
+  }) => adminListMovies(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof adminListMovies>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type AdminListMoviesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof adminListMovies>>
+>;
+export type AdminListMoviesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all movies and streaming-preparation progress for admins
+ */
+
+export function useAdminListMovies<
+  TData = Awaited<ReturnType<typeof adminListMovies>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: AdminListMoviesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof adminListMovies>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getAdminListMoviesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Get featured movies for hero display
@@ -5220,7 +5316,7 @@ export function useListVjMovies<
 }
 
 /**
- * @summary Create a movie as the current VJ
+ * @summary Upload a movie draft as the current VJ and start streaming preparation
  */
 export const getVjCreateMovieUrl = () => {
   return `/api/sub-admins/me/movies`;
@@ -5283,7 +5379,7 @@ export type VjCreateMovieMutationBody = BodyType<CreateVjMovieBody>;
 export type VjCreateMovieMutationError = ErrorType<ErrorResponse>;
 
 /**
- * @summary Create a movie as the current VJ
+ * @summary Upload a movie draft as the current VJ and start streaming preparation
  */
 export const useVjCreateMovie = <
   TError = ErrorType<ErrorResponse>,

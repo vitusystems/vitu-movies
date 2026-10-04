@@ -20,6 +20,9 @@ interface Row {
   viewCount: number;
   watchHours: number;
   createdAt: string;
+  isPublished: boolean;
+  streamingProgress: number;
+  streamingStatus: "processing" | "failed" | "ready";
 }
 
 interface FailedTranscodeJob {
@@ -49,7 +52,23 @@ export default function VjMovies() {
   });
 
   useEffect(() => {
-    vjJson<Row[]>("/api/sub-admins/me/movies").then((d) => { setRows(d); setLoading(false); }).catch(() => setLoading(false));
+    let mounted = true;
+    const loadMovies = async () => {
+      try {
+        const data = await vjJson<Row[]>("/api/sub-admins/me/movies");
+        if (mounted) setRows(data);
+      } catch {
+        // Keep the last successful list visible if a background refresh fails.
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    };
+    void loadMovies();
+    const interval = window.setInterval(() => void loadMovies(), 3000);
+    return () => {
+      mounted = false;
+      window.clearInterval(interval);
+    };
   }, []);
 
   const handleFailedTranscodeAction = async (sourceId: string, action: "retry" | "delete") => {
@@ -153,6 +172,7 @@ export default function VjMovies() {
               <TableRow className="bg-muted/50">
                 <TableHead>Movie</TableHead>
                 <TableHead>Genre</TableHead>
+                <TableHead>Status</TableHead>
                 <TableHead className="text-right">Views</TableHead>
                 <TableHead className="text-right">Watch hours</TableHead>
                 <TableHead>Uploaded</TableHead>
@@ -160,13 +180,25 @@ export default function VjMovies() {
             </TableHeader>
             <TableBody>
               {loading ? (
-                <TableRow><TableCell colSpan={5} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
               ) : rows.length === 0 ? (
-                <TableRow><TableCell colSpan={5} className="text-center py-8 text-muted-foreground">No movies uploaded yet</TableCell></TableRow>
+                <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">No movies uploaded yet</TableCell></TableRow>
               ) : rows.map((m) => (
                 <TableRow key={m.id}>
                   <TableCell>
-                    <Link href={`/movie/${m.id}`} className="flex items-center gap-3 hover:text-primary">
+                    {m.isPublished ? (
+                      <Link href={`/movie/${m.id}`} className="flex items-center gap-3 hover:text-primary">
+                        <img src={m.imageUrl} alt={m.title} className="w-10 h-14 object-cover rounded bg-muted" />
+                        <div>
+                          <div className="font-medium flex items-center gap-2">
+                            {m.title}
+                            {m.isSeries && <Badge variant="outline" className="text-purple-400 border-purple-400/30">Series</Badge>}
+                          </div>
+                          <div className="text-xs text-muted-foreground">{m.year}</div>
+                        </div>
+                      </Link>
+                    ) : (
+                      <div className="flex items-center gap-3">
                       <img src={m.imageUrl} alt={m.title} className="w-10 h-14 object-cover rounded bg-muted" />
                       <div>
                         <div className="font-medium flex items-center gap-2">
@@ -175,9 +207,25 @@ export default function VjMovies() {
                         </div>
                         <div className="text-xs text-muted-foreground">{m.year}</div>
                       </div>
-                    </Link>
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell>{m.genre}</TableCell>
+                  <TableCell>
+                    {m.isPublished ? (
+                      <Badge variant="outline">Published</Badge>
+                    ) : (
+                      <div className="min-w-36 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge variant={m.streamingStatus === "failed" ? "destructive" : "secondary"}>
+                            {m.streamingStatus === "failed" ? "Streaming failed" : "Processing streaming chunks"}
+                          </Badge>
+                          <span className="text-xs tabular-nums text-muted-foreground">{m.streamingProgress}%</span>
+                        </div>
+                        <Progress value={m.streamingProgress} className="h-1.5" />
+                      </div>
+                    )}
+                  </TableCell>
                   <TableCell className="text-right tabular-nums"><span className="inline-flex items-center gap-1.5"><Eye size={14} className="text-muted-foreground" />{m.viewCount.toLocaleString()}</span></TableCell>
                   <TableCell className="text-right tabular-nums">{m.watchHours.toLocaleString(undefined, { maximumFractionDigits: 2 })}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">{new Date(m.createdAt).toLocaleDateString()}</TableCell>

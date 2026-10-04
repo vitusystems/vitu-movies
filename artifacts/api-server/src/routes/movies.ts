@@ -2,7 +2,7 @@ import { Router, type Request } from "express";
 import { randomUUID } from "node:crypto";
 import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
-import { moviesTable, downloadsTable, usersTable, likesTable, vjDailyViewsTable, movieWatchSessionsTable, movieDeviceViewsTable, seasonsSchema } from "@workspace/db";
+import { moviesTable, downloadsTable, usersTable, likesTable, vjDailyViewsTable, movieWatchSessionsTable, movieDeviceViewsTable, mediaTranscodeJobsTable, seasonsSchema } from "@workspace/db";
 import { eq, ilike, and, sql, or, desc, inArray, ne, count } from "drizzle-orm";
 import {
   ListMoviesQueryParams,
@@ -18,12 +18,12 @@ import {
   RecordMovieDownloadParams,
   RecordMovieDownloadResponse,
 } from "@workspace/api-zod";
-import { sendPushToAll } from "../lib/push-helpers";
 import { canDownloadWithPlan, canEarnVjWatchHours, isSubscriptionActive } from "../lib/subscription-entitlements";
 import { requireAdmin } from "../lib/admin-auth";
-import { hlsPublicUrl, keyFromPublicUrl, presignDownloadUrl, sourceIdForKey } from "../lib/wasabi";
+import { hlsPublicUrl, isValidVideoKey, keyFromPublicUrl, presignDownloadUrl, sourceIdForKey } from "../lib/wasabi";
 import { imageUrlForClient } from "../lib/media-url";
 import { InvalidVideoSourceError, prepareVideoUrls } from "../lib/media-transcode";
+import { publishReadyDraftMovies } from "../lib/movie-publication";
 
 const router = Router();
 const MAX_WATCH_HEARTBEAT_SECONDS = 30;
@@ -107,7 +107,7 @@ router.get("/", async (req, res) => {
   const actor = req.query.actor as string | undefined;
   const year = req.query.year ? Number(req.query.year) : undefined;
 
-  const conditions = [];
+  const conditions = [eq(moviesTable.isPublished, true)];
   if (genre) conditions.push(eq(moviesTable.genre, genre));
   if (isFree !== undefined) conditions.push(eq(moviesTable.isFree, isFree));
   if (isClearCopy !== undefined) conditions.push(eq(moviesTable.isClearCopy, isClearCopy));
@@ -140,11 +140,89 @@ router.get("/", async (req, res) => {
   });
 });
 
+router.get("/admin", requireAdmin, async (req, res) => {
+  const query = ListMoviesQueryParams.safeParse({
+    ...req.query,
+    isFree: normalizeBooleanQueryValue(req.query.isFree),
+    isClearCopy: normalizeBooleanQueryValue(req.query.isClearCopy),
+  });
+  if (!query.success) return res.status(400).json({ error: "Invalid query params" });
+
+  const { search, limit = 50, offset = 0 } = query.data;
+  const conditions = [];
+  if (search) {
+    conditions.push(or(
+      ilike(moviesTable.title, `%${search}%`),
+      ilike(moviesTable.actors, `%${search}%`),
+      ilike(moviesTable.vj, `%${search}%`),
+      ilike(moviesTable.description, `%${search}%`),
+      sql`${moviesTable.year}::text ilike ${"%" + search + "%"}`,
+    )!);
+  }
+  const whereClause = conditions.length ? and(...conditions) : undefined;
+  const [movies, countResult] = await Promise.all([
+    db.select().from(moviesTable).where(whereClause).limit(limit).offset(offset).orderBy(desc(moviesTable.createdAt)),
+    db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(whereClause),
+  ]);
+  const videoKeysByMovie = new Map(movies.map((movie) => {
+    const seasons = seasonsSchema.safeParse(movie.seasons);
+    const urls = [movie.videoUrl, ...(seasons.success ? seasons.data.flatMap((season) => season.episodes.map((episode) => episode.url)) : [])];
+    const keys = [...new Set(urls
+      .map(keyFromPublicUrl)
+      .filter((key): key is string => Boolean(key && isValidVideoKey(key))))];
+    return [movie.id, keys];
+  }));
+  const sourceIds = [...new Set([...videoKeysByMovie.values()].flat().map(sourceIdForKey))];
+  const jobs = sourceIds.length
+    ? await db.select({
+      sourceId: mediaTranscodeJobsTable.sourceId,
+      sourceKey: mediaTranscodeJobsTable.sourceKey,
+      status: mediaTranscodeJobsTable.status,
+      progress: mediaTranscodeJobsTable.progress,
+      stage: mediaTranscodeJobsTable.stage,
+      error: mediaTranscodeJobsTable.error,
+    }).from(mediaTranscodeJobsTable).where(inArray(mediaTranscodeJobsTable.sourceId, sourceIds))
+    : [];
+  const jobBySourceId = new Map(jobs.map((job) => [job.sourceId, job]));
+  const likeCounts = await getLikeCounts(movies.map((movie) => movie.id));
+
+  return res.json({
+    movies: movies.map((movie) => {
+      const videoJobs = (videoKeysByMovie.get(movie.id) ?? []).map((key) => {
+        const sourceId = sourceIdForKey(key);
+        const job = jobBySourceId.get(sourceId);
+        return {
+          sourceId,
+          sourceKey: job?.sourceKey ?? key,
+          status: job?.status ?? "pending",
+          progress: job?.progress ?? 0,
+          stage: job?.stage ?? "starting",
+          error: job?.error ?? null,
+        };
+      });
+      const progress = videoJobs.length
+        ? Math.round(videoJobs.reduce((sum, job) => sum + job.progress, 0) / videoJobs.length)
+        : movie.isPublished ? 100 : 0;
+      const streamingStatus = videoJobs.some((job) => job.status === "failed")
+        ? "failed"
+        : movie.isPublished ? "ready" : "processing";
+      return {
+        ...formatMovie(movie, req, likeCounts.get(movie.id) ?? 0),
+        isPublished: movie.isPublished,
+        streamingProgress: progress,
+        streamingStatus,
+        videoJobs,
+      };
+    }),
+    total: Number(countResult[0]?.count ?? 0),
+  });
+});
+
 router.get("/featured", async (req, res) => {
   const movies = await db
     .select()
     .from(moviesTable)
-    .where(eq(moviesTable.isFeatured, true))
+    .where(and(eq(moviesTable.isFeatured, true), eq(moviesTable.isPublished, true)))
     .orderBy(desc(moviesTable.createdAt))
     .limit(5);
   const likeCounts = await getLikeCounts(movies.map((movie) => movie.id));
@@ -152,17 +230,20 @@ router.get("/featured", async (req, res) => {
 });
 
 router.get("/vjs", async (_req, res) => {
-  const rows = await db.selectDistinct({ vj: moviesTable.vj }).from(moviesTable).where(sql`${moviesTable.vj} is not null and ${moviesTable.vj} != ''`);
+  const rows = await db.selectDistinct({ vj: moviesTable.vj }).from(moviesTable).where(and(
+    eq(moviesTable.isPublished, true),
+    sql`${moviesTable.vj} is not null and ${moviesTable.vj} != ''`,
+  ));
   return res.json(rows.map((r) => r.vj).filter(Boolean));
 });
 
 router.get("/stats", async (_req, res) => {
   const [total, free, paid, featured, byGenre] = await Promise.all([
-    db.select({ count: sql<number>`count(*)` }).from(moviesTable),
-    db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(eq(moviesTable.isFree, true)),
-    db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(eq(moviesTable.isFree, false)),
-    db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(eq(moviesTable.isFeatured, true)),
-    db.select({ genre: moviesTable.genre, count: sql<number>`count(*)` }).from(moviesTable).groupBy(moviesTable.genre),
+    db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(eq(moviesTable.isPublished, true)),
+    db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(and(eq(moviesTable.isPublished, true), eq(moviesTable.isFree, true))),
+    db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(and(eq(moviesTable.isPublished, true), eq(moviesTable.isFree, false))),
+    db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(and(eq(moviesTable.isPublished, true), eq(moviesTable.isFeatured, true))),
+    db.select({ genre: moviesTable.genre, count: sql<number>`count(*)` }).from(moviesTable).where(eq(moviesTable.isPublished, true)).groupBy(moviesTable.genre),
   ]);
   return res.json({
     total: Number(total[0]?.count ?? 0),
@@ -174,12 +255,15 @@ router.get("/stats", async (_req, res) => {
 });
 
 router.get("/genres", async (_req, res) => {
-  const rows = await db.selectDistinct({ genre: moviesTable.genre }).from(moviesTable);
+  const rows = await db.selectDistinct({ genre: moviesTable.genre }).from(moviesTable).where(eq(moviesTable.isPublished, true));
   return res.json(rows.map((r) => r.genre));
 });
 
 router.get("/vjs-list", async (_req, res) => {
-  const rows = await db.selectDistinct({ vj: moviesTable.vj }).from(moviesTable).where(sql`${moviesTable.vj} is not null and trim(${moviesTable.vj}) != ''`);
+  const rows = await db.selectDistinct({ vj: moviesTable.vj }).from(moviesTable).where(and(
+    eq(moviesTable.isPublished, true),
+    sql`${moviesTable.vj} is not null and trim(${moviesTable.vj}) != ''`,
+  ));
   return res.json(rows.map((r) => r.vj).filter(Boolean));
 });
 
@@ -190,14 +274,14 @@ router.get("/:id/related", async (req, res) => {
   const [current] = await db
     .select()
     .from(moviesTable)
-    .where(eq(moviesTable.id, params.data.id))
+    .where(and(eq(moviesTable.id, params.data.id), eq(moviesTable.isPublished, true)))
     .limit(1);
   if (!current) return res.status(404).json({ error: "Movie not found" });
 
   const candidates = await db
     .select()
     .from(moviesTable)
-    .where(ne(moviesTable.id, current.id));
+    .where(and(ne(moviesTable.id, current.id), eq(moviesTable.isPublished, true)));
   const related = candidates
     .map((movie) => ({ movie, score: relatedMovieScore(current, movie) }))
     .filter((entry) => entry.score > 0)
@@ -218,7 +302,8 @@ router.get("/:id", async (req, res) => {
   const params = GetMovieParams.safeParse({ id: Number(req.params.id) });
   if (!params.success) return res.status(400).json({ error: "Invalid id" });
 
-  const movie = await db.select().from(moviesTable).where(eq(moviesTable.id, params.data.id)).limit(1);
+  const movie = await db.select().from(moviesTable)
+    .where(and(eq(moviesTable.id, params.data.id), eq(moviesTable.isPublished, true))).limit(1);
   if (!movie[0]) return res.status(404).json({ error: "Movie not found" });
   const likeCounts = await getLikeCounts([movie[0].id]);
   return res.json(formatMovie(movie[0], req, likeCounts.get(movie[0].id) ?? 0));
@@ -241,7 +326,7 @@ router.post("/:id/view", async (req, res) => {
     const [movie] = await tx
       .select({ viewCount: moviesTable.viewCount, uploadedById: moviesTable.uploadedById })
       .from(moviesTable)
-      .where(eq(moviesTable.id, id))
+      .where(and(eq(moviesTable.id, id), eq(moviesTable.isPublished, true)))
       .limit(1);
     if (!movie) return null;
 
@@ -262,7 +347,7 @@ router.post("/:id/view", async (req, res) => {
     const [incrementedMovie] = await tx
       .update(moviesTable)
       .set({ viewCount: sql`${moviesTable.viewCount} + 1` })
-      .where(eq(moviesTable.id, id))
+      .where(and(eq(moviesTable.id, id), eq(moviesTable.isPublished, true)))
       .returning({ viewCount: moviesTable.viewCount });
     if (!incrementedMovie) return null;
 
@@ -301,7 +386,8 @@ router.post("/:id/watch-sessions", async (req, res) => {
   const body = StartMovieWatchSessionBody.safeParse(req.body ?? {});
   if (!body.success) return res.status(400).json({ error: body.error.message });
 
-  const [movie] = await db.select().from(moviesTable).where(eq(moviesTable.id, id)).limit(1);
+  const [movie] = await db.select().from(moviesTable)
+    .where(and(eq(moviesTable.id, id), eq(moviesTable.isPublished, true))).limit(1);
   if (!movie) return res.status(404).json({ error: "Movie not found" });
 
   if (movie.isFree) {
@@ -441,7 +527,7 @@ router.post("/:id/download", async (req, res) => {
   const [movie] = await db
     .select()
     .from(moviesTable)
-    .where(eq(moviesTable.id, params.data.id))
+    .where(and(eq(moviesTable.id, params.data.id), eq(moviesTable.isPublished, true)))
     .limit(1);
   if (!movie) return res.status(404).json({ error: "Movie not found." });
 
@@ -480,15 +566,10 @@ router.post("/", requireAdmin, async (req, res) => {
   if (!body.success) return res.status(400).json({ error: "Invalid body" });
 
   try {
-    const videos = await prepareVideoUrls([
+    await prepareVideoUrls([
       body.data.videoUrl,
       ...episodeVideoUrls(body.data.seasons),
     ]);
-    if (videos.some((video) => video.status !== "ready")) {
-      return res.status(409).json({
-        error: "Movie not added. Wait until streaming preparation is complete for every video, then try again.",
-      });
-    }
   } catch (error) {
     if (error instanceof InvalidVideoSourceError) return res.status(400).json({ error: error.message });
     req.log.error({ err: error }, "Could not verify movie video readiness");
@@ -498,31 +579,10 @@ router.post("/", requireAdmin, async (req, res) => {
   const movieValues = body.data.isClearCopy
     ? { ...body.data, vj: null }
     : body.data;
-  const [movie] = await db.insert(moviesTable).values(movieValues as any).returning();
-
-  // Build a rich, native-feeling notification for the new movie
-  const tagline =
-    [movie.genre, movie.year ? String(movie.year) : null, movie.isFree ? "FREE" : null]
-      .filter(Boolean)
-      .join(" • ");
-  const description = movie.description
-    ? movie.description.length > 140
-      ? movie.description.slice(0, 137) + "..."
-      : movie.description
-    : tagline;
-
-  sendPushToAll({
-    title: `🎬 New Movie: ${movie.title}`,
-    body: description,
-    url: `/movie/${movie.id}`,
-    image: imageUrlForClient(movie.imageUrl, req),
-    tag: `movie-${movie.id}`,
-    data: { movieId: movie.id, kind: "new-movie" },
-    actions: [
-      { action: "watch", title: "Watch Now" },
-      { action: "dismiss", title: "Dismiss" },
-    ],
-  }).catch((err) => req.log?.error?.({ err }, "Failed to broadcast new-movie push"));
+  const [movie] = await db.insert(moviesTable).values({ ...movieValues, isPublished: false } as any).returning();
+  await publishReadyDraftMovies().catch((error) =>
+    req.log.error({ err: error, movieId: movie.id }, "Could not publish ready movie draft"),
+  );
 
   return res.status(201).json(formatMovie(movie, req));
 });

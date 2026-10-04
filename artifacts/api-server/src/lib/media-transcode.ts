@@ -18,6 +18,7 @@ import {
   sourceIdForKey,
 } from "./wasabi";
 import { logger } from "./logger";
+import { publishReadyDraftMovies } from "./movie-publication";
 
 export type TranscodeStatus = "pending" | "processing" | "ready" | "failed";
 export interface TranscodeJob {
@@ -31,12 +32,10 @@ export interface TranscodeJob {
 }
 
 const jobs = new Map<string, TranscodeJob>();
-const MAX_CONCURRENT = 1;
 const MAX_RETAINED_COMPLETED = 128;
 const WORKER_LEASE_MS = 2 * 60 * 1000;
 const WORKER_HEARTBEAT_MS = 30 * 1000;
 const SEGMENT_UPLOAD_CONCURRENCY = 8;
-let active = 0;
 
 export function sourceIdForVideoKey(key: string): string {
   if (!isValidVideoKey(key)) throw new Error("Only valid videos/ object keys can be transcoded");
@@ -145,7 +144,7 @@ export async function startTranscode(key: string, ownerSubAdminId?: number): Pro
           sourceKey: key,
           status: "pending",
           progress: 0,
-          stage: "queued",
+          stage: "starting",
           playbackUrl: null,
           error: null,
           leaseOwner: null,
@@ -162,7 +161,7 @@ export async function startTranscode(key: string, ownerSubAdminId?: number): Pro
         sourceKey: key,
         status: "pending",
         progress: 0,
-        stage: "queued",
+        stage: "starting",
         ownerSubAdminId: ownerSubAdminId ?? null,
         playbackUrl: null,
         error: null,
@@ -243,7 +242,6 @@ export async function deleteFailedTranscode(
 }
 
 async function claimJob(sourceId: string): Promise<void> {
-  if (active >= MAX_CONCURRENT) return;
   const now = new Date();
   const owner = randomUUID();
   const [row] = await db
@@ -270,14 +268,12 @@ async function claimJob(sourceId: string): Promise<void> {
     .returning();
   if (!row?.sourceKey) return;
 
-  active += 1;
   const job = toTranscodeJob(row);
   jobs.set(sourceId, job);
   const queueWaitMs = Math.max(0, Date.now() - row.createdAt.getTime());
   void runTranscode(row.sourceKey, job, owner, queueWaitMs)
     .catch((error) => logger.error({ err: error, sourceId }, "Transcode worker failed unexpectedly"))
     .finally(async () => {
-      active -= 1;
       try {
         await pumpPendingJobs();
       } catch (error) {
@@ -287,17 +283,28 @@ async function claimJob(sourceId: string): Promise<void> {
 }
 
 async function pumpPendingJobs(): Promise<void> {
-  if (active >= MAX_CONCURRENT) return;
+  const now = new Date();
   const pending = await db
     .select({ sourceId: mediaTranscodeJobsTable.sourceId })
     .from(mediaTranscodeJobsTable)
-    .where(eq(mediaTranscodeJobsTable.status, "pending"))
-    .orderBy(asc(mediaTranscodeJobsTable.createdAt))
-    .limit(8);
+    .where(or(
+      eq(mediaTranscodeJobsTable.status, "pending"),
+      and(
+        eq(mediaTranscodeJobsTable.status, "processing"),
+        or(
+          isNull(mediaTranscodeJobsTable.leaseExpiresAt),
+          lt(mediaTranscodeJobsTable.leaseExpiresAt, now),
+        ),
+      ),
+    ))
+    .orderBy(asc(mediaTranscodeJobsTable.createdAt));
   for (const job of pending) {
-    if (active >= MAX_CONCURRENT) break;
     await claimJob(job.sourceId);
   }
+}
+
+export async function resumePendingTranscodes(): Promise<void> {
+  await pumpPendingJobs();
 }
 
 async function runTranscode(key: string, job: TranscodeJob, owner: string, queueWaitMs: number): Promise<void> {
@@ -410,6 +417,11 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
       ))
       .returning();
     if (ready) Object.assign(job, toTranscodeJob(ready));
+    if (ready) {
+      await publishReadyDraftMovies().catch((error) =>
+        logger.error({ err: error, sourceId: job.sourceId }, "Could not publish ready movie drafts after transcoding"),
+      );
+    }
     const totalDurationMs = Math.round(performance.now() - startedAt);
     const endToEndMs = queueWaitMs + totalDurationMs;
     const timing = {
@@ -588,7 +600,7 @@ function runFfmpeg(
       args.push(
         "-c:v", "libx264",
         "-preset", "ultrafast",
-        "-threads", "0",
+        "-threads", "1",
         "-pix_fmt", "yuv420p",
         "-sc_threshold", "0",
         "-force_key_frames", "expr:gte(t,n_forced*10)",

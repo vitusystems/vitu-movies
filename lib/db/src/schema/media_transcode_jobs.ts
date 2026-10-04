@@ -9,7 +9,7 @@ export const mediaTranscodeJobsTable = pgTable(
     sourceKey: text("source_key"),
     status: text("status").$type<MediaTranscodeStatus>().notNull(),
     progress: integer("progress").notNull().default(0),
-    stage: text("stage").notNull().default("queued"),
+    stage: text("stage").notNull().default("starting"),
     ownerSubAdminId: integer("owner_sub_admin_id"),
     playbackUrl: text("playback_url"),
     error: text("error"),
