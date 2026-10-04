@@ -45,6 +45,8 @@ export function sourceIdForVideoKey(key: string): string {
 
 export class InvalidVideoSourceError extends Error {}
 export class TranscodeJobAccessError extends Error {}
+export class TranscodeJobNotFoundError extends Error {}
+export class TranscodeJobStateError extends Error {}
 
 export function videoKeysForUrls(videoUrls: string[]): string[] {
   const keys = new Set<string>();
@@ -193,6 +195,51 @@ export async function getTranscodeStatusForApi(
 
 export function removeTranscodeJobCache(sourceId: string): void {
   jobs.delete(sourceId);
+}
+
+export async function retryFailedTranscode(
+  sourceId: string,
+  ownerSubAdminId?: number,
+): Promise<TranscodeJob> {
+  if (!/^[a-f0-9]{64}$/.test(sourceId)) throw new TranscodeJobNotFoundError("Transcode job not found");
+  const [row] = await db
+    .select({
+      sourceKey: mediaTranscodeJobsTable.sourceKey,
+      status: mediaTranscodeJobsTable.status,
+      ownerSubAdminId: mediaTranscodeJobsTable.ownerSubAdminId,
+    })
+    .from(mediaTranscodeJobsTable)
+    .where(eq(mediaTranscodeJobsTable.sourceId, sourceId))
+    .limit(1);
+  if (!row) throw new TranscodeJobNotFoundError("Transcode job not found");
+  if (ownerSubAdminId !== undefined && row.ownerSubAdminId !== ownerSubAdminId) {
+    throw new TranscodeJobAccessError("Transcode job not found");
+  }
+  if (row.status !== "failed" || !row.sourceKey) {
+    throw new TranscodeJobStateError("Only failed jobs with an uploaded source can be retried");
+  }
+  return startTranscode(row.sourceKey, ownerSubAdminId);
+}
+
+export async function deleteFailedTranscode(
+  sourceId: string,
+  ownerSubAdminId?: number,
+): Promise<boolean> {
+  if (!/^[a-f0-9]{64}$/.test(sourceId)) return false;
+  const conditions = [
+    eq(mediaTranscodeJobsTable.sourceId, sourceId),
+    eq(mediaTranscodeJobsTable.status, "failed"),
+  ];
+  if (ownerSubAdminId !== undefined) {
+    conditions.push(eq(mediaTranscodeJobsTable.ownerSubAdminId, ownerSubAdminId));
+  }
+  const [deleted] = await db
+    .delete(mediaTranscodeJobsTable)
+    .where(and(...conditions))
+    .returning({ sourceId: mediaTranscodeJobsTable.sourceId });
+  if (!deleted) return false;
+  removeTranscodeJobCache(sourceId);
+  return true;
 }
 
 async function claimJob(sourceId: string): Promise<void> {

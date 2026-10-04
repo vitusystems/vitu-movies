@@ -184,6 +184,34 @@ export interface AdminTranscodeJob {
   updatedAt: string;
 }
 
+export type VjFailedTranscodeJobStatus =
+  (typeof VjFailedTranscodeJobStatus)[keyof typeof VjFailedTranscodeJobStatus];
+
+export const VjFailedTranscodeJobStatus = {
+  failed: "failed",
+} as const;
+
+export interface VjFailedTranscodeJob {
+  sourceId: string;
+  /** @nullable */
+  sourceKey: string | null;
+  status: VjFailedTranscodeJobStatus;
+  /**
+   * @minimum 0
+   * @maximum 100
+   */
+  progress: number;
+  stage: string;
+  /** @nullable */
+  error: string | null;
+  updatedAt: string;
+}
+
+export interface TranscodeJobDeleteResponse {
+  success: boolean;
+  message: string;
+}
+
 export interface SubAdmin {
   id: number;
   username: string;

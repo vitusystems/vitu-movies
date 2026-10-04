@@ -10,4 +10,4 @@
 - [VJ views and payout rules](vj-view-payout-rules.md) — preserve lifetime device-per-movie views and pool only qualified paid-title watch time per VJ.
 - [Wasabi public vs. server access](wasabi-public-vs-api-access.md) — a public object URL returning 403 does not prove credentialed API reads will fail.
 - [Vitu preview forwarding](vitu-preview-forwarding.md) — Vite can bind successfully while the managed artifact preview intermittently returns 502.
-- [Streaming publication readiness](streaming-publication-readiness.md) — Keep Admin and VJ uploads private until every required video is HLS-ready; delay new-movie notifications and show progress to admins.
+- [Streaming publication readiness](streaming-publication-readiness.md) — Publish and notify only after all HLS videos are ready; failed-job actions must respect VJ ownership and preserve uploaded sources.

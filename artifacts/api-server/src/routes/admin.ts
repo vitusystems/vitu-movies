@@ -26,6 +26,12 @@ import {
 import { getAnalytics, type Range } from "../lib/analytics";
 import { issueAdminToken, revokeAdminToken, requireAdmin } from "../lib/admin-auth";
 import { randomUUID, timingSafeEqual } from "crypto";
+import {
+  deleteFailedTranscode,
+  retryFailedTranscode,
+  TranscodeJobNotFoundError,
+  TranscodeJobStateError,
+} from "../lib/media-transcode";
 
 const ONLINE_WINDOW_MINUTES = 2;
 
@@ -122,6 +128,33 @@ router.get("/transcodes", async (_req, res) => {
     .orderBy(desc(mediaTranscodeJobsTable.updatedAt))
     .limit(100);
   return res.json(jobs);
+});
+
+router.post("/transcodes/:sourceId/retry", async (req, res) => {
+  const sourceId = typeof req.params.sourceId === "string" ? req.params.sourceId : "";
+  try {
+    const job = await retryFailedTranscode(sourceId);
+    return res.status(202).json({
+      sourceId: job.sourceId,
+      status: job.status,
+      progress: job.progress,
+      stage: job.stage,
+      playbackUrl: job.playbackUrl,
+      error: job.error,
+    });
+  } catch (error) {
+    if (error instanceof TranscodeJobNotFoundError) return res.status(404).json({ error: "Transcode job not found" });
+    if (error instanceof TranscodeJobStateError) return res.status(409).json({ error: error.message });
+    req.log.error({ err: error, sourceId }, "Failed to retry transcode job");
+    return res.status(503).json({ error: "Unable to retry video processing" });
+  }
+});
+
+router.delete("/transcodes/:sourceId", async (req, res) => {
+  const sourceId = typeof req.params.sourceId === "string" ? req.params.sourceId : "";
+  const deleted = await deleteFailedTranscode(sourceId);
+  if (!deleted) return res.status(404).json({ error: "Failed transcode job not found" });
+  return res.json({ success: true, message: "Failed job removed. The uploaded source video was kept." });
 });
 
 router.get("/movies/downloads", async (_req, res) => {

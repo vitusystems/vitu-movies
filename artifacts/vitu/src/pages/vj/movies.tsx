@@ -3,7 +3,11 @@ import { VjLayout } from "@/components/vj-layout";
 import { vjJson } from "@/lib/vj-fetch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Eye } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { useToast } from "@/hooks/use-toast";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Eye, Loader2, RotateCw, Trash2 } from "lucide-react";
 import { Link } from "wouter";
 
 interface Row {
@@ -18,12 +22,61 @@ interface Row {
   createdAt: string;
 }
 
+interface FailedTranscodeJob {
+  sourceId: string;
+  sourceKey: string | null;
+  status: "failed";
+  progress: number;
+  stage: string;
+  error: string | null;
+  updatedAt: string;
+}
+
 export default function VjMovies() {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
+  const [transcodeActionSource, setTranscodeActionSource] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const {
+    data: failedJobs = [],
+    isLoading: failedJobsLoading,
+    isError: failedJobsError,
+  } = useQuery({
+    queryKey: ["vj-failed-transcodes"],
+    queryFn: () => vjJson<FailedTranscodeJob[]>("/api/sub-admins/me/transcodes/failed"),
+    refetchInterval: 4000,
+  });
+
   useEffect(() => {
     vjJson<Row[]>("/api/sub-admins/me/movies").then((d) => { setRows(d); setLoading(false); }).catch(() => setLoading(false));
   }, []);
+
+  const handleFailedTranscodeAction = async (sourceId: string, action: "retry" | "delete") => {
+    if (action === "delete" && !confirm("Remove this failed processing job? The uploaded source video will remain in storage.")) {
+      return;
+    }
+    setTranscodeActionSource(sourceId);
+    try {
+      await vjJson(
+        `/api/sub-admins/me/transcodes/${encodeURIComponent(sourceId)}${action === "retry" ? "/retry" : ""}`,
+        { method: action === "retry" ? "POST" : "DELETE" },
+      );
+      toast({
+        title: action === "retry" ? "Video processing restarted" : "Failed job removed",
+        description: action === "delete" ? "The uploaded source video was kept." : undefined,
+      });
+      await queryClient.invalidateQueries({ queryKey: ["vj-failed-transcodes"] });
+    } catch (error) {
+      toast({
+        title: action === "retry" ? "Could not retry video processing" : "Could not remove failed job",
+        description: error instanceof Error ? error.message : undefined,
+        variant: "destructive",
+      });
+    } finally {
+      setTranscodeActionSource(null);
+    }
+  };
 
   return (
     <VjLayout>
@@ -32,6 +85,68 @@ export default function VjMovies() {
           <h1 className="text-3xl font-bold tracking-tight">My Movies</h1>
           <p className="text-sm text-muted-foreground mt-1">Unique device views and qualified watch hours by title. Earnings use the pooled total across your paid titles.</p>
         </div>
+        <section className="space-y-3 rounded-xl border border-border/50 bg-card p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-semibold">Failed video processing</h2>
+              <p className="text-sm text-muted-foreground">Retry or remove a failed job. Removing it keeps the uploaded source video.</p>
+            </div>
+            <Badge variant="outline">{failedJobs.length} failed</Badge>
+          </div>
+          {failedJobsError ? (
+            <p className="text-sm text-destructive">Could not load failed video jobs.</p>
+          ) : failedJobsLoading ? (
+            <p className="text-sm text-muted-foreground">Loading failed jobs...</p>
+          ) : failedJobs.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No failed video jobs.</p>
+          ) : (
+            <div className="space-y-3">
+              {failedJobs.map((job) => {
+                const filename = job.sourceKey?.split("/").pop()?.replace(/^\d+-[a-f0-9]+-/i, "")
+                  || `Video ${job.sourceId.slice(0, 8)}`;
+                return (
+                  <div key={job.sourceId} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-sm font-medium">{filename}</span>
+                        <Badge variant="destructive">Failed</Badge>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Progress value={job.progress} className="h-2 flex-1" />
+                        <span className="w-10 text-right text-xs tabular-nums text-muted-foreground">{job.progress}%</span>
+                      </div>
+                      <p className="text-xs text-destructive">{job.error || "Video processing failed."}</p>
+                    </div>
+                    <div className="flex items-center gap-2 sm:justify-end">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="gap-1.5"
+                        disabled={transcodeActionSource !== null || !job.sourceKey}
+                        onClick={() => void handleFailedTranscodeAction(job.sourceId, "retry")}
+                      >
+                        {transcodeActionSource === job.sourceId
+                          ? <Loader2 size={14} className="animate-spin" />
+                          : <RotateCw size={14} />}
+                        Retry
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="gap-1.5 text-destructive hover:text-destructive"
+                        disabled={transcodeActionSource !== null}
+                        onClick={() => void handleFailedTranscodeAction(job.sourceId, "delete")}
+                      >
+                        <Trash2 size={14} />
+                        Delete
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
         <div className="border border-border/50 rounded-xl bg-card overflow-hidden">
           <Table>
             <TableHeader>

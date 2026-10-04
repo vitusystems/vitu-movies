@@ -64,6 +64,7 @@ import type {
   SubscriptionPlan,
   SubscriptionStatus,
   SuccessResponse,
+  TranscodeJobDeleteResponse,
   TranscodeStatus,
   TranscodeUploadBody,
   TwoFactorRequestResponse,
@@ -79,6 +80,7 @@ import type {
   UserModerationInput,
   VjAnalytics,
   VjEarnings,
+  VjFailedTranscodeJob,
   VjLoginBody,
   VjLoginResponse,
   VjMovie,
@@ -3076,6 +3078,177 @@ export function useGetAdminTranscodes<
 }
 
 /**
+ * @summary Retry a failed video streaming preparation job
+ */
+export const getRetryAdminTranscodeUrl = (sourceId: string) => {
+  return `/api/admin/transcodes/${sourceId}/retry`;
+};
+
+export const retryAdminTranscode = async (
+  sourceId: string,
+  options?: RequestInit,
+): Promise<TranscodeStatus> => {
+  return customFetch<TranscodeStatus>(getRetryAdminTranscodeUrl(sourceId), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getRetryAdminTranscodeMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryAdminTranscode>>,
+    TError,
+    { sourceId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof retryAdminTranscode>>,
+  TError,
+  { sourceId: string },
+  TContext
+> => {
+  const mutationKey = ["retryAdminTranscode"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof retryAdminTranscode>>,
+    { sourceId: string }
+  > = (props) => {
+    const { sourceId } = props ?? {};
+
+    return retryAdminTranscode(sourceId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RetryAdminTranscodeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof retryAdminTranscode>>
+>;
+
+export type RetryAdminTranscodeMutationError = ErrorType<void>;
+
+/**
+ * @summary Retry a failed video streaming preparation job
+ */
+export const useRetryAdminTranscode = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryAdminTranscode>>,
+    TError,
+    { sourceId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof retryAdminTranscode>>,
+  TError,
+  { sourceId: string },
+  TContext
+> => {
+  return useMutation(getRetryAdminTranscodeMutationOptions(options));
+};
+
+/**
+ * @summary Remove a failed job without deleting its uploaded source
+ */
+export const getDeleteAdminTranscodeUrl = (sourceId: string) => {
+  return `/api/admin/transcodes/${sourceId}`;
+};
+
+export const deleteAdminTranscode = async (
+  sourceId: string,
+  options?: RequestInit,
+): Promise<TranscodeJobDeleteResponse> => {
+  return customFetch<TranscodeJobDeleteResponse>(
+    getDeleteAdminTranscodeUrl(sourceId),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
+};
+
+export const getDeleteAdminTranscodeMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteAdminTranscode>>,
+    TError,
+    { sourceId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteAdminTranscode>>,
+  TError,
+  { sourceId: string },
+  TContext
+> => {
+  const mutationKey = ["deleteAdminTranscode"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteAdminTranscode>>,
+    { sourceId: string }
+  > = (props) => {
+    const { sourceId } = props ?? {};
+
+    return deleteAdminTranscode(sourceId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteAdminTranscodeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteAdminTranscode>>
+>;
+
+export type DeleteAdminTranscodeMutationError = ErrorType<void>;
+
+/**
+ * @summary Remove a failed job without deleting its uploaded source
+ */
+export const useDeleteAdminTranscode = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteAdminTranscode>>,
+    TError,
+    { sourceId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteAdminTranscode>>,
+  TError,
+  { sourceId: string },
+  TContext
+> => {
+  return useMutation(getDeleteAdminTranscodeMutationOptions(options));
+};
+
+/**
  * @summary Get download counts per movie
  */
 export const getGetMovieDownloadsUrl = () => {
@@ -5130,6 +5303,253 @@ export const useVjCreateMovie = <
   TContext
 > => {
   return useMutation(getVjCreateMovieMutationOptions(options));
+};
+
+/**
+ * @summary List failed video jobs owned by the current VJ
+ */
+export const getListVjFailedTranscodesUrl = () => {
+  return `/api/sub-admins/me/transcodes/failed`;
+};
+
+export const listVjFailedTranscodes = async (
+  options?: RequestInit,
+): Promise<VjFailedTranscodeJob[]> => {
+  return customFetch<VjFailedTranscodeJob[]>(getListVjFailedTranscodesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListVjFailedTranscodesQueryKey = () => {
+  return [`/api/sub-admins/me/transcodes/failed`] as const;
+};
+
+export const getListVjFailedTranscodesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listVjFailedTranscodes>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listVjFailedTranscodes>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListVjFailedTranscodesQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listVjFailedTranscodes>>
+  > = ({ signal }) => listVjFailedTranscodes({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listVjFailedTranscodes>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListVjFailedTranscodesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listVjFailedTranscodes>>
+>;
+export type ListVjFailedTranscodesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List failed video jobs owned by the current VJ
+ */
+
+export function useListVjFailedTranscodes<
+  TData = Awaited<ReturnType<typeof listVjFailedTranscodes>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listVjFailedTranscodes>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListVjFailedTranscodesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Retry a failed video job owned by the current VJ
+ */
+export const getRetryVjTranscodeUrl = (sourceId: string) => {
+  return `/api/sub-admins/me/transcodes/${sourceId}/retry`;
+};
+
+export const retryVjTranscode = async (
+  sourceId: string,
+  options?: RequestInit,
+): Promise<TranscodeStatus> => {
+  return customFetch<TranscodeStatus>(getRetryVjTranscodeUrl(sourceId), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getRetryVjTranscodeMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryVjTranscode>>,
+    TError,
+    { sourceId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof retryVjTranscode>>,
+  TError,
+  { sourceId: string },
+  TContext
+> => {
+  const mutationKey = ["retryVjTranscode"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof retryVjTranscode>>,
+    { sourceId: string }
+  > = (props) => {
+    const { sourceId } = props ?? {};
+
+    return retryVjTranscode(sourceId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RetryVjTranscodeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof retryVjTranscode>>
+>;
+
+export type RetryVjTranscodeMutationError = ErrorType<void>;
+
+/**
+ * @summary Retry a failed video job owned by the current VJ
+ */
+export const useRetryVjTranscode = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryVjTranscode>>,
+    TError,
+    { sourceId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof retryVjTranscode>>,
+  TError,
+  { sourceId: string },
+  TContext
+> => {
+  return useMutation(getRetryVjTranscodeMutationOptions(options));
+};
+
+/**
+ * @summary Remove this VJ's failed job without deleting its uploaded source
+ */
+export const getDeleteVjTranscodeUrl = (sourceId: string) => {
+  return `/api/sub-admins/me/transcodes/${sourceId}`;
+};
+
+export const deleteVjTranscode = async (
+  sourceId: string,
+  options?: RequestInit,
+): Promise<TranscodeJobDeleteResponse> => {
+  return customFetch<TranscodeJobDeleteResponse>(
+    getDeleteVjTranscodeUrl(sourceId),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
+};
+
+export const getDeleteVjTranscodeMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteVjTranscode>>,
+    TError,
+    { sourceId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteVjTranscode>>,
+  TError,
+  { sourceId: string },
+  TContext
+> => {
+  const mutationKey = ["deleteVjTranscode"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteVjTranscode>>,
+    { sourceId: string }
+  > = (props) => {
+    const { sourceId } = props ?? {};
+
+    return deleteVjTranscode(sourceId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteVjTranscodeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteVjTranscode>>
+>;
+
+export type DeleteVjTranscodeMutationError = ErrorType<void>;
+
+/**
+ * @summary Remove this VJ's failed job without deleting its uploaded source
+ */
+export const useDeleteVjTranscode = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteVjTranscode>>,
+    TError,
+    { sourceId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteVjTranscode>>,
+  TError,
+  { sourceId: string },
+  TContext
+> => {
+  return useMutation(getDeleteVjTranscodeMutationOptions(options));
 };
 
 /**

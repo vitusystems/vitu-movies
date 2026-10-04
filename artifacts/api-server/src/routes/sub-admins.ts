@@ -1,6 +1,6 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
-import { db, subAdminsTable, moviesTable, withdrawalsTable, usersTable, vjDailyViewsTable, movieWatchSessionsTable } from "@workspace/db";
+import { db, subAdminsTable, moviesTable, withdrawalsTable, usersTable, vjDailyViewsTable, movieWatchSessionsTable, mediaTranscodeJobsTable } from "@workspace/db";
 import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { requireAdmin } from "../lib/admin-auth";
 import { issueSubAdminToken, revokeSubAdminToken, requireSubAdmin, type SubAdminAuthedRequest } from "../lib/sub-admin-auth";
@@ -8,7 +8,16 @@ import { GetVjAnalyticsResponse, VjCreateMovieBody } from "@workspace/api-zod";
 import { getVjWatchStats, isVjWithdrawalUnlocked, VJ_PAYOUT_RATE_UGX } from "../lib/vj-earnings";
 import { imageUrlForClient } from "../lib/media-url";
 import { ACCOUNT_PASSWORD_POLICY_MESSAGE, isValidAccountPassword } from "../lib/password-policy";
-import { InvalidVideoSourceError, prepareVideoUrls } from "../lib/media-transcode";
+import {
+  deleteFailedTranscode,
+  InvalidVideoSourceError,
+  prepareVideoUrls,
+  retryFailedTranscode,
+  TranscodeJobAccessError,
+  TranscodeJobNotFoundError,
+  TranscodeJobStateError,
+} from "../lib/media-transcode";
+import { sendPushToAll } from "../lib/push-helpers";
 
 const router = Router();
 
@@ -262,6 +271,56 @@ router.get("/me/analytics", requireSubAdmin, async (req: SubAdminAuthedRequest, 
   res.json(await getVjAnalytics(req.subAdmin!.id));
 });
 
+router.get("/me/transcodes/failed", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
+  const rows = await db
+    .select({
+      sourceId: mediaTranscodeJobsTable.sourceId,
+      sourceKey: mediaTranscodeJobsTable.sourceKey,
+      status: mediaTranscodeJobsTable.status,
+      progress: mediaTranscodeJobsTable.progress,
+      stage: mediaTranscodeJobsTable.stage,
+      error: mediaTranscodeJobsTable.error,
+      updatedAt: mediaTranscodeJobsTable.updatedAt,
+    })
+    .from(mediaTranscodeJobsTable)
+    .where(and(
+      eq(mediaTranscodeJobsTable.ownerSubAdminId, req.subAdmin!.id),
+      eq(mediaTranscodeJobsTable.status, "failed"),
+    ))
+    .orderBy(desc(mediaTranscodeJobsTable.updatedAt))
+    .limit(100);
+  return res.json(rows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() })));
+});
+
+router.post("/me/transcodes/:sourceId/retry", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
+  const sourceId = typeof req.params.sourceId === "string" ? req.params.sourceId : "";
+  try {
+    const job = await retryFailedTranscode(sourceId, req.subAdmin!.id);
+    return res.status(202).json({
+      sourceId: job.sourceId,
+      status: job.status,
+      progress: job.progress,
+      stage: job.stage,
+      playbackUrl: job.playbackUrl,
+      error: job.error,
+    });
+  } catch (error) {
+    if (error instanceof TranscodeJobNotFoundError || error instanceof TranscodeJobAccessError) {
+      return res.status(404).json({ error: "Transcode job not found" });
+    }
+    if (error instanceof TranscodeJobStateError) return res.status(409).json({ error: error.message });
+    req.log.error({ err: error, sourceId, subAdminId: req.subAdmin!.id }, "VJ failed to retry transcode job");
+    return res.status(503).json({ error: "Unable to retry video processing" });
+  }
+});
+
+router.delete("/me/transcodes/:sourceId", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
+  const sourceId = typeof req.params.sourceId === "string" ? req.params.sourceId : "";
+  const deleted = await deleteFailedTranscode(sourceId, req.subAdmin!.id);
+  if (!deleted) return res.status(404).json({ error: "Failed transcode job not found" });
+  return res.json({ success: true, message: "Failed job removed. The uploaded source video was kept." });
+});
+
 router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
   const body = VjCreateMovieBody.safeParse(req.body);
   if (!body.success) {
@@ -270,7 +329,10 @@ router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, re
   }
   const b = body.data;
   try {
-    const transcodes = await prepareVideoUrls([b.videoUrl, ...episodeVideoUrls(b.seasons)]);
+    const transcodes = await prepareVideoUrls(
+      [b.videoUrl, ...episodeVideoUrls(b.seasons)],
+      req.subAdmin!.id,
+    );
     if (transcodes.some((transcode) => transcode.status !== "ready")) {
       res.status(409).json({
         error: "Video streaming preparation is still in progress. Publish after every video is streaming-ready.",
@@ -304,6 +366,26 @@ router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, re
     vj: b.isClearCopy ? null : req.subAdmin!.displayName,
     uploadedById: req.subAdmin!.id,
   }).returning();
+  const tagline = [row.genre, row.year ? String(row.year) : null, row.isFree ? "FREE" : null]
+    .filter(Boolean)
+    .join(" • ");
+  const notificationBody = row.description
+    ? row.description.length > 140
+      ? `${row.description.slice(0, 137)}...`
+      : row.description
+    : tagline;
+  void sendPushToAll({
+    title: `🎬 New Movie: ${row.title}`,
+    body: notificationBody,
+    url: `/movie/${row.id}`,
+    image: imageUrlForClient(row.imageUrl, req),
+    tag: `movie-${row.id}`,
+    data: { movieId: row.id, kind: "new-movie" },
+    actions: [
+      { action: "watch", title: "Watch Now" },
+      { action: "dismiss", title: "Dismiss" },
+    ],
+  }).catch((error) => req.log.error({ err: error, movieId: row.id }, "Failed to broadcast VJ new-movie push"));
   return res.status(201).json({ id: row.id });
 });
 

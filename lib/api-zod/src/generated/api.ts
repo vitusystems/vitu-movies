@@ -824,6 +824,25 @@ export const GetAdminTranscodesResponse = zod.array(
 );
 
 /**
+ * @summary Retry a failed video streaming preparation job
+ */
+export const RetryAdminTranscodeParams = zod.object({
+  sourceId: zod.coerce.string(),
+});
+
+/**
+ * @summary Remove a failed job without deleting its uploaded source
+ */
+export const DeleteAdminTranscodeParams = zod.object({
+  sourceId: zod.coerce.string(),
+});
+
+export const DeleteAdminTranscodeResponse = zod.object({
+  success: zod.boolean(),
+  message: zod.string(),
+});
+
+/**
  * @summary Get download counts per movie
  */
 export const GetMovieDownloadsResponseItem = zod.object({
@@ -1435,6 +1454,47 @@ export const VjCreateMovieBody = zod.object({
     )
     .nullish(),
   actors: zod.string().nullish(),
+});
+
+/**
+ * @summary List failed video jobs owned by the current VJ
+ */
+export const listVjFailedTranscodesResponseProgressMin = 0;
+export const listVjFailedTranscodesResponseProgressMax = 100;
+
+export const ListVjFailedTranscodesResponseItem = zod.object({
+  sourceId: zod.string(),
+  sourceKey: zod.string().nullable(),
+  status: zod.enum(["failed"]),
+  progress: zod
+    .number()
+    .min(listVjFailedTranscodesResponseProgressMin)
+    .max(listVjFailedTranscodesResponseProgressMax),
+  stage: zod.string(),
+  error: zod.string().nullable(),
+  updatedAt: zod.coerce.date(),
+});
+export const ListVjFailedTranscodesResponse = zod.array(
+  ListVjFailedTranscodesResponseItem,
+);
+
+/**
+ * @summary Retry a failed video job owned by the current VJ
+ */
+export const RetryVjTranscodeParams = zod.object({
+  sourceId: zod.coerce.string(),
+});
+
+/**
+ * @summary Remove this VJ's failed job without deleting its uploaded source
+ */
+export const DeleteVjTranscodeParams = zod.object({
+  sourceId: zod.coerce.string(),
+});
+
+export const DeleteVjTranscodeResponse = zod.object({
+  success: zod.boolean(),
+  message: zod.string(),
 });
 
 /**

@@ -838,6 +838,49 @@ paths:
                 items:
                   $ref: "#/components/schemas/AdminTranscodeJob"
 
+  /admin/transcodes/{sourceId}/retry:
+    post:
+      operationId: retryAdminTranscode
+      tags: [admin]
+      summary: Retry a failed video streaming preparation job
+      parameters:
+        - in: path
+          name: sourceId
+          required: true
+          schema:
+            type: string
+      responses:
+        "202":
+          description: Retry queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranscodeStatus"
+        "404":
+          description: Failed job not found
+        "409":
+          description: Job is not retryable
+  /admin/transcodes/{sourceId}:
+    delete:
+      operationId: deleteAdminTranscode
+      tags: [admin]
+      summary: Remove a failed job without deleting its uploaded source
+      parameters:
+        - in: path
+          name: sourceId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Failed job removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranscodeJobDeleteResponse"
+        "404":
+          description: Failed job not found
+
   /admin/movies/downloads:
     get:
       operationId: getMovieDownloads
@@ -1285,6 +1328,65 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /sub-admins/me/transcodes/failed:
+    get:
+      operationId: listVjFailedTranscodes
+      tags: [sub-admins]
+      summary: List failed video jobs owned by the current VJ
+      responses:
+        "200":
+          description: Failed jobs owned by the VJ
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/VjFailedTranscodeJob"
+
+  /sub-admins/me/transcodes/{sourceId}/retry:
+    post:
+      operationId: retryVjTranscode
+      tags: [sub-admins]
+      summary: Retry a failed video job owned by the current VJ
+      parameters:
+        - in: path
+          name: sourceId
+          required: true
+          schema:
+            type: string
+      responses:
+        "202":
+          description: Retry queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranscodeStatus"
+        "404":
+          description: Failed job not found for this VJ
+        "409":
+          description: Job is not retryable
+
+  /sub-admins/me/transcodes/{sourceId}:
+    delete:
+      operationId: deleteVjTranscode
+      tags: [sub-admins]
+      summary: Remove this VJ's failed job without deleting its uploaded source
+      parameters:
+        - in: path
+          name: sourceId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Failed job removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranscodeJobDeleteResponse"
+        "404":
+          description: Failed job not found for this VJ
+
   /sub-admins:
     get:
       operationId: listSubAdmins
@@ -1697,6 +1799,38 @@ components:
           type: string
           format: date-time
       required: [sourceId, sourceKey, status, progress, stage, error, updatedAt]
+
+    VjFailedTranscodeJob:
+      type: object
+      properties:
+        sourceId:
+          type: string
+        sourceKey:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [failed]
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+        stage:
+          type: string
+        error:
+          type: [string, "null"]
+        updatedAt:
+          type: string
+          format: date-time
+      required: [sourceId, sourceKey, status, progress, stage, error, updatedAt]
+
+    TranscodeJobDeleteResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+      required: [success, message]
 
     SubAdmin:
       type: object

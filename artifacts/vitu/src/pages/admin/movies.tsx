@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, Edit, Trash2, Search, PlusCircle, Minus, ChevronDown, ChevronUp, Eye, Download, ChevronLeft, ChevronRight, Tv } from "lucide-react";
+import { Plus, Edit, Trash2, Search, PlusCircle, Minus, ChevronDown, ChevronUp, Eye, Download, ChevronLeft, ChevronRight, Tv, RotateCw, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { MediaUploader } from "@/components/video-uploader";
@@ -59,6 +59,7 @@ export default function AdminMovies() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const [isSaving, setIsSaving] = useState(false);
+  const [transcodeActionSource, setTranscodeActionSource] = useState<string | null>(null);
   const [videoProcessing, setVideoProcessing] = useState<Record<string, "processing" | "failed">>({});
   const PAGE_SIZE = 15;
   const { toast } = useToast();
@@ -254,6 +255,32 @@ export default function AdminMovies() {
       } catch {
         toast({ title: "Failed to delete movie", variant: "destructive" });
       }
+    }
+  };
+
+  const handleFailedTranscodeAction = async (sourceId: string, action: "retry" | "delete") => {
+    if (action === "delete" && !confirm("Remove this failed processing job? The uploaded source video will remain in storage.")) {
+      return;
+    }
+    setTranscodeActionSource(sourceId);
+    try {
+      await adminJson(
+        `/api/admin/transcodes/${encodeURIComponent(sourceId)}${action === "retry" ? "/retry" : ""}`,
+        { method: action === "retry" ? "POST" : "DELETE" },
+      );
+      toast({
+        title: action === "retry" ? "Video processing restarted" : "Failed job removed",
+        description: action === "delete" ? "The uploaded source video was kept." : undefined,
+      });
+      await queryClient.invalidateQueries({ queryKey: ["admin-transcode-jobs"] });
+    } catch (error) {
+      toast({
+        title: action === "retry" ? "Could not retry video processing" : "Could not remove failed job",
+        description: error instanceof Error ? error.message : undefined,
+        variant: "destructive",
+      });
+    } finally {
+      setTranscodeActionSource(null);
     }
   };
 
@@ -540,7 +567,7 @@ export default function AdminMovies() {
                 const filename = job.sourceKey?.split("/").pop()?.replace(/^\d+-[a-f0-9]+-/i, "")
                   || `Video ${job.sourceId.slice(0, 8)}`;
                 return (
-                  <div key={job.sourceId} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                  <div key={job.sourceId} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="truncate text-sm font-medium">{filename}</span>
@@ -558,6 +585,32 @@ export default function AdminMovies() {
                           : transcodeStageLabels[job.stage] || "Preparing video"}
                       </p>
                     </div>
+                    {job.status === "failed" && (
+                      <div className="flex items-center gap-2 sm:justify-end">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="gap-1.5"
+                          disabled={transcodeActionSource !== null || !job.sourceKey}
+                          onClick={() => void handleFailedTranscodeAction(job.sourceId, "retry")}
+                        >
+                          {transcodeActionSource === job.sourceId
+                            ? <Loader2 size={14} className="animate-spin" />
+                            : <RotateCw size={14} />}
+                          Retry
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="gap-1.5 text-destructive hover:text-destructive"
+                          disabled={transcodeActionSource !== null}
+                          onClick={() => void handleFailedTranscodeAction(job.sourceId, "delete")}
+                        >
+                          <Trash2 size={14} />
+                          Delete
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
