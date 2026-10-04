@@ -83,9 +83,15 @@ export async function headObject(key: string) {
   return client().send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }));
 }
 
-export async function getObject(key: string): Promise<{ body: Readable; contentType?: string; contentLength?: number }> {
+export async function getObject(
+  key: string,
+  abortSignal?: AbortSignal,
+): Promise<{ body: Readable; contentType?: string; contentLength?: number }> {
   if (!isWasabiConfigured) throw new Error("Wasabi not configured");
-  const result = await client().send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
+  const result = await client().send(
+    new GetObjectCommand({ Bucket: BUCKET, Key: key }),
+    abortSignal ? { abortSignal } : undefined,
+  );
   if (!result.Body) throw new Error("Object has no body");
   return {
     body: result.Body as Readable,

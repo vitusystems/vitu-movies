@@ -1,6 +1,6 @@
 import { createWriteStream } from "node:fs";
 import { mkdir, readFile, readdir, rm } from "node:fs/promises";
-import { Transform } from "node:stream";
+import { Transform, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { spawn } from "node:child_process";
 import { join } from "node:path";
@@ -36,6 +36,7 @@ const MAX_RETAINED_COMPLETED = 128;
 const WORKER_LEASE_MS = 2 * 60 * 1000;
 const WORKER_HEARTBEAT_MS = 30 * 1000;
 const SEGMENT_UPLOAD_CONCURRENCY = 8;
+const SOURCE_DOWNLOAD_IDLE_TIMEOUT_MS = 2 * 60 * 1000;
 
 export function sourceIdForVideoKey(key: string): string {
   if (!isValidVideoKey(key)) throw new Error("Only valid videos/ object keys can be transcoded");
@@ -311,9 +312,20 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
   const workDir = join("/tmp", `vitu-hls-${randomUUID()}`);
   const startedAt = performance.now();
   const stageDurationsMs: Record<string, number> = {};
+  let sourceDownloadAbort: AbortController | undefined;
+  let sourceDownloadIdleTimer: ReturnType<typeof setTimeout> | undefined;
+  let sourceBody: Readable | undefined;
   let stage = "download";
   let stageStartedAt = performance.now();
   const reportProgress = createProgressReporter(job, owner);
+  const resetSourceDownloadIdleTimer = () => {
+    if (sourceDownloadIdleTimer) clearTimeout(sourceDownloadIdleTimer);
+    sourceDownloadIdleTimer = setTimeout(() => {
+      const error = new Error("Source video download stalled without receiving data");
+      sourceDownloadAbort?.abort();
+      sourceBody?.destroy(error);
+    }, SOURCE_DOWNLOAD_IDLE_TIMEOUT_MS);
+  };
   const heartbeat = setInterval(() => {
     const now = new Date();
     void db.update(mediaTranscodeJobsTable)
@@ -333,8 +345,26 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
     await mkdir(workDir, { recursive: true });
     const sourcePath = join(workDir, "source.mp4");
     await reportProgress(2, "downloading");
-    const source = await getObject(key);
-    await pipeline(source.body, createWriteStream(sourcePath));
+    sourceDownloadAbort = new AbortController();
+    resetSourceDownloadIdleTimer();
+    const source = await getObject(key, sourceDownloadAbort.signal);
+    sourceBody = source.body;
+    let downloadedBytes = 0;
+    const totalBytes = source.contentLength ?? 0;
+    const downloadProgress = new Transform({
+      transform(chunk: Buffer, _encoding, callback) {
+        downloadedBytes += chunk.length;
+        resetSourceDownloadIdleTimer();
+        if (totalBytes > 0) {
+          const fraction = Math.min(1, downloadedBytes / totalBytes);
+          void reportProgress(2 + Math.floor(fraction * 3), "downloading");
+        }
+        callback(null, chunk);
+      },
+    });
+    await pipeline(source.body, downloadProgress, createWriteStream(sourcePath));
+    if (sourceDownloadIdleTimer) clearTimeout(sourceDownloadIdleTimer);
+    sourceDownloadIdleTimer = undefined;
     stageDurationsMs.download = Math.round(performance.now() - stageStartedAt);
     stage = "probe";
     stageStartedAt = performance.now();
@@ -463,6 +493,7 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
     if (failed) Object.assign(job, toTranscodeJob(failed));
   } finally {
     clearInterval(heartbeat);
+    if (sourceDownloadIdleTimer) clearTimeout(sourceDownloadIdleTimer);
     await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
   }
 }

@@ -25,6 +25,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
   const [processingFailed, setProcessingFailed] = useState(false);
   const [transcodeProgress, setTranscodeProgress] = useState(0);
   const [transcodeStage, setTranscodeStage] = useState("starting");
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const operationRef = useRef(0);
   const xhrRef = useRef<XMLHttpRequest | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -45,6 +46,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
   };
 
   const monitorTranscode = async (key: string, operation: number) => {
+    let serverReportedFailure = false;
     try {
       const transcodeRes = await fetch(`${basePath}/api/uploads/transcode`, {
         method: "POST",
@@ -66,54 +68,88 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
         setTranscodeStage(typeof job.stage === "string" ? job.stage : "starting");
       };
       updateProgress(transcode);
+      setStatusMessage(null);
       let pollDelay = 2500;
       while (status !== "ready" && Date.now() < deadline) {
         await new Promise((resolve) => window.setTimeout(resolve, pollDelay));
-        const statusRes = await fetch(
-          `${basePath}/api/uploads/transcode/${encodeURIComponent(sourceId)}`,
-          { headers: presignHeaders(), cache: "no-store" },
-        );
-        if (statusRes.status === 304) continue;
-        const statusBody = await statusRes.json().catch(() => ({}));
-        if (statusRes.status === 404) {
-          const retryRes = await fetch(`${basePath}/api/uploads/transcode`, {
-            method: "POST",
-            headers: presignHeaders(),
-            body: JSON.stringify({ key }),
-            keepalive: true,
-          });
-          const retryBody = await retryRes.json().catch(() => ({}));
-          if (!retryRes.ok || !retryBody.sourceId) {
-            throw new Error(retryBody.error || "Failed to resume video processing");
+        try {
+          const statusRes = await fetch(
+            `${basePath}/api/uploads/transcode/${encodeURIComponent(sourceId)}`,
+            { headers: presignHeaders(), cache: "no-store" },
+          );
+          if (statusRes.status === 304) continue;
+          const statusBody = await statusRes.json().catch(() => ({}));
+          if (statusRes.status === 404) {
+            const retryRes = await fetch(`${basePath}/api/uploads/transcode`, {
+              method: "POST",
+              headers: presignHeaders(),
+              body: JSON.stringify({ key }),
+              keepalive: true,
+            });
+            const retryBody = await retryRes.json().catch(() => ({}));
+            if (!retryRes.ok || !retryBody.sourceId) {
+              throw new Error(retryBody.error || "Failed to resume video processing");
+            }
+            sourceId = retryBody.sourceId;
+            status = retryBody.status;
+            updateProgress(retryBody);
+            setStatusMessage(null);
+            continue;
           }
-          sourceId = retryBody.sourceId;
-          status = retryBody.status;
-          updateProgress(retryBody);
-          continue;
+          if (!statusRes.ok) {
+            throw new Error(statusBody.error || "Video processing status is temporarily unavailable");
+          }
+          status = statusBody.status;
+          updateProgress(statusBody);
+          setStatusMessage(null);
+          pollDelay = 2500;
+          if (status === "failed") {
+            serverReportedFailure = true;
+            throw new Error(statusBody.error || "Video processing failed");
+          }
+        } catch (error) {
+          if (serverReportedFailure) throw error;
+          if (operation === operationRef.current) {
+            setStatusMessage("Connection interrupted; checking streaming status again…");
+          }
+          pollDelay = Math.min(30_000, pollDelay * 2);
         }
-        if (!statusRes.ok) throw new Error(statusBody.error || "Video processing status failed");
-        status = statusBody.status;
-        updateProgress(statusBody);
-        if (status === "failed") throw new Error(statusBody.error || "Video processing failed");
       }
-      if (status !== "ready") throw new Error("Streaming preparation timed out.");
+      if (status !== "ready") {
+        if (operation === operationRef.current) {
+          setProcessing(false);
+          setStatusMessage("Status check timed out. The source is saved; check the movie list for current progress.");
+        }
+        return;
+      }
       if (operation === operationRef.current) {
         setTranscodeProgress(100);
         setTranscodeStage("ready");
         setProcessing(false);
         setProcessingFailed(false);
+        setStatusMessage(null);
         onProcessingChange?.("ready");
       }
     } catch {
       if (operation === operationRef.current) {
         setProcessing(false);
-        setProcessingFailed(true);
-        onProcessingChange?.("failed");
-        toast({
-          title: "Video uploaded; streaming chunks need attention",
-          description: "The original file is saved. Submit the movie to see its failed-processing controls.",
-          variant: "destructive",
-        });
+        if (serverReportedFailure) {
+          setProcessingFailed(true);
+          setStatusMessage("Streaming preparation failed. The original video is saved.");
+          onProcessingChange?.("failed");
+          toast({
+            title: "Video uploaded; streaming chunks need attention",
+            description: "The original file is saved. Submit the movie to see its failed-processing controls.",
+            variant: "destructive",
+          });
+        } else {
+          setProcessingFailed(false);
+          setStatusMessage("Could not start or verify streaming status. The source is saved; submit the movie and check its progress in the movie list.");
+          toast({
+            title: "Video uploaded; status could not be verified",
+            description: "The source file is saved. Check the movie list for streaming progress.",
+          });
+        }
       }
     }
   };
@@ -128,6 +164,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
     setProcessingFailed(false);
     setTranscodeProgress(0);
     setTranscodeStage("starting");
+    setStatusMessage(null);
     setProgress(0);
     try {
       const presignRes = await fetch(`${basePath}/api/uploads/presign`, {
@@ -193,6 +230,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
         setProcessingFailed(false);
         setTranscodeProgress(0);
         setTranscodeStage("starting");
+        setStatusMessage(null);
         if (kind === "video") {
           onUploadStateChange?.(false);
           onProcessingChange?.("ready");
@@ -215,6 +253,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
     setProcessingFailed(false);
     setTranscodeProgress(0);
     setTranscodeStage("starting");
+    setStatusMessage(null);
     if (kind === "video") onProcessingChange?.("ready");
     if (inputRef.current) inputRef.current.value = "";
   };
@@ -267,11 +306,18 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onProcessi
                      ? "Streaming preparation failed"
                      : processing
                        ? `Streaming · ${transcodeStage.replaceAll("-", " ")}`
-                       : "Streaming ready"}
+                        : statusMessage
+                          ? "Streaming status unavailable"
+                          : "Streaming ready"}
                  </span>
                  <span className="tabular-nums text-muted-foreground">{transcodeProgress}%</span>
                </div>
                <Progress value={transcodeProgress} className="h-2" />
+                {statusMessage && (
+                  <p className={`text-xs ${processingFailed ? "text-destructive" : "text-muted-foreground"}`}>
+                    {statusMessage}
+                  </p>
+                )}
              </div>
            )}
         </div>
