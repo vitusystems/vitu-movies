@@ -7,6 +7,44 @@ import { cn } from "@/lib/utils";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 const WATCH_HEARTBEAT_MS = 15_000;
+const RESUME_MIN_SECONDS = 5;
+const RESUME_FINISHED_GAP_SECONDS = 30;
+const RESUME_SAVE_INTERVAL_SECONDS = 5;
+
+function readSavedPosition(key: string): number | null {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(key) ?? "null") as { seconds?: unknown } | null;
+    return typeof parsed?.seconds === "number" && Number.isFinite(parsed.seconds) && parsed.seconds > 0
+      ? parsed.seconds
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function savePosition(key: string, seconds: number, duration: number): void {
+  try {
+    if (
+      !Number.isFinite(seconds)
+      || seconds < RESUME_MIN_SECONDS
+      || (Number.isFinite(duration) && duration > 0 && seconds >= duration - RESUME_FINISHED_GAP_SECONDS)
+    ) {
+      window.localStorage.removeItem(key);
+      return;
+    }
+    window.localStorage.setItem(key, JSON.stringify({ seconds }));
+  } catch {
+    // Resume data is optional; storage failures must not interrupt playback.
+  }
+}
+
+function clearSavedPosition(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Resume data is optional; storage failures must not interrupt playback.
+  }
+}
 
 interface Episode { ep: number; title: string; url: string; playbackUrl?: string | null; }
 interface Season { season: number; episodes: Episode[]; }
@@ -32,7 +70,7 @@ export function VideoPlayer({
   src, poster, onEnded, seasons, currentSeason, currentEpisode, onEpisodeChange,
   downloadable, downloadTitle, onDownload, downloadPending, watchMovieId, watchSeason, watchEpisode,
 }: VideoPlayerProps) {
-  const { getToken, isSignedIn } = useAuth();
+  const { getToken, isSignedIn, userId } = useAuth();
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
@@ -52,12 +90,39 @@ export function VideoPlayer({
   const [isTouching, setIsTouching] = useState(false);
   const controlsTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const playbackAttemptedRef = useRef(false);
+  const resumeAppliedRef = useRef(false);
+  const lastSavedPositionRef = useRef(0);
+  const mediaKey = watchSeason !== undefined && watchEpisode !== undefined
+    ? `s${watchSeason}-e${watchEpisode}`
+    : "movie";
+  const resumeKey = watchMovieId && userId
+    ? `vitu.playback-position.v1:${userId}:${watchMovieId}:${mediaKey}`
+    : null;
 
   useEffect(() => {
     setPlaybackSrc(src);
     playbackAttemptedRef.current = false;
+    resumeAppliedRef.current = false;
+    lastSavedPositionRef.current = 0;
     setPlaybackError(false);
-  }, [src]);
+    setIsPreparingPlayback(!!src);
+  }, [resumeKey, src]);
+
+  const persistCurrentPosition = useCallback(() => {
+    const video = videoRef.current;
+    if (!video || !resumeKey || !resumeAppliedRef.current) return;
+    savePosition(resumeKey, video.currentTime, video.duration);
+    lastSavedPositionRef.current = video.currentTime;
+  }, [resumeKey]);
+
+  useEffect(() => {
+    const persistOnPageHide = () => persistCurrentPosition();
+    window.addEventListener("pagehide", persistOnPageHide);
+    return () => {
+      persistCurrentPosition();
+      window.removeEventListener("pagehide", persistOnPageHide);
+    };
+  }, [persistCurrentPosition]);
 
   const sendWatchState = useCallback((sessionId: string, playing: boolean) => {
     const request = async () => {
@@ -135,6 +200,23 @@ export function VideoPlayer({
     setPlaybackError(false);
     if (playbackAttemptedRef.current) return;
     playbackAttemptedRef.current = true;
+    resumeAppliedRef.current = true;
+    if (resumeKey) {
+      const savedSeconds = readSavedPosition(resumeKey);
+      if (
+        savedSeconds !== null
+        && (!Number.isFinite(video.duration) || video.duration <= 0 || savedSeconds < video.duration - RESUME_FINISHED_GAP_SECONDS)
+      ) {
+        video.currentTime = savedSeconds;
+        setCurrentTime(savedSeconds);
+        if (Number.isFinite(video.duration) && video.duration > 0) {
+          setProgress((savedSeconds / video.duration) * 100);
+        }
+        lastSavedPositionRef.current = savedSeconds;
+      } else if (savedSeconds !== null) {
+        clearSavedPosition(resumeKey);
+      }
+    }
     void video.play().catch(async () => {
       if (!video.isConnected) return;
       video.muted = true;
@@ -145,7 +227,7 @@ export function VideoPlayer({
         if (video.isConnected) setIsPlaying(false);
       }
     });
-  }, []);
+  }, [resumeKey]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -227,12 +309,23 @@ export function VideoPlayer({
 
   const handleTimeUpdate = () => {
     if (!videoRef.current) return;
-    setCurrentTime(videoRef.current.currentTime);
-    setProgress((videoRef.current.currentTime / videoRef.current.duration) * 100 || 0);
+    const current = videoRef.current.currentTime;
+    const duration = videoRef.current.duration;
+    setCurrentTime(current);
+    setProgress((current / duration) * 100 || 0);
+
+    if (
+      resumeKey
+      && resumeAppliedRef.current
+      && Math.abs(current - lastSavedPositionRef.current) >= RESUME_SAVE_INTERVAL_SECONDS
+    ) {
+      savePosition(resumeKey, current, duration);
+      lastSavedPositionRef.current = current;
+    }
 
     const buf = videoRef.current.buffered;
     if (buf.length > 0) {
-      setBuffered((buf.end(buf.length - 1) / videoRef.current.duration) * 100 || 0);
+      setBuffered((buf.end(buf.length - 1) / duration) * 100 || 0);
     }
   };
 
@@ -313,6 +406,7 @@ export function VideoPlayer({
   const handleEnded = () => {
     setIsPlaying(false);
     setShowControls(true);
+    if (resumeKey) clearSavedPosition(resumeKey);
     if (seasons && currentSeason !== undefined && currentEpisode !== undefined && onEpisodeChange) {
       autoplayNext();
     } else {
@@ -406,7 +500,10 @@ export function VideoPlayer({
         onLoadedMetadata={handleLoadedMetadata}
         onCanPlay={handlePlaybackReady}
         onPlay={() => setIsPlaying(true)}
-        onPause={() => setIsPlaying(false)}
+        onPause={() => {
+          persistCurrentPosition();
+          setIsPlaying(false);
+        }}
         onEnded={handleEnded}
         onClick={togglePlay}
         onContextMenu={(e) => e.preventDefault()}

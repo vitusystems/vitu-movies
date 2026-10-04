@@ -295,6 +295,7 @@ export default function MovieDetail() {
           ) : (
             <div className="rounded-xl overflow-hidden border border-border/40 shadow-[0_0_40px_rgba(74,222,128,0.08)]">
               <VideoPlayer
+                key={`${movie.id}:${isSeries && activeUrl ? `s${activeSeason}-e${activeEpisode}` : "movie"}`}
                 src={videoSrc}
                 poster={movie.imageUrl}
                 seasons={isSeries ? seasons : undefined}

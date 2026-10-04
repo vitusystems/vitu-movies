@@ -3,6 +3,7 @@
 - [MarzPay subscription activation](marzpay-webhooks.md) — preserve strict callback checks while accepting a verified success after Vitu locally expires a request.
 - [Drizzle analytics grouping](analytics-grouping.md) — repeated bound date-bucket intervals can produce non-equivalent GROUP BY expressions in PostgreSQL.
 - [Date-only analytics keys](analytics-date-only-keys.md) — keep calendar bucket values as strings; OpenAPI date format can turn them into timestamps.
+- [Playback resume and offline progress](playback-resume-scope.md) — resume is local per profile and device; managed offline-download progress is currently mobile-only.
 - [HLS codec compatibility](progressive-video-buffering.md) — remux only broadly compatible H.264 4:2:0; transcode other inputs unless playback support is verified.
 - [Monorepo package installs](pnpm-package-installs.md) — target the owning workspace package when the package helper attempts to add dependencies at the root.
 - [Smart-TV native targets](tv-native-targets.md) — native TV delivery is platform-specific; choose the target ecosystem before implementation.

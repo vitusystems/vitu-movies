@@ -1,4 +1,6 @@
 import { Feather } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useAuth } from "@clerk/expo";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -36,6 +38,46 @@ import {
   useUpdateMovieWatchSession,
 } from "@workspace/api-client-react";
 
+const RESUME_MIN_SECONDS = 5;
+const RESUME_FINISHED_GAP_SECONDS = 30;
+const RESUME_SAVE_INTERVAL_MS = 5_000;
+
+function playbackPositionKey(
+  viewerId: string | null,
+  movieId: number,
+  episode?: { season: number; episode: number },
+): string {
+  const mediaKey = episode ? `s${episode.season}-e${episode.episode}` : "movie";
+  return `vitu.playback-position.v1:${viewerId ?? "guest"}:${movieId}:${mediaKey}`;
+}
+
+function parsePlaybackPosition(raw: string | null): number | null {
+  try {
+    const value = JSON.parse(raw ?? "null") as { seconds?: unknown } | null;
+    return typeof value?.seconds === "number" && Number.isFinite(value.seconds) && value.seconds > 0
+      ? value.seconds
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+async function storePlaybackPosition(key: string, seconds: number, duration: number): Promise<void> {
+  try {
+    if (
+      !Number.isFinite(seconds)
+      || seconds < RESUME_MIN_SECONDS
+      || (Number.isFinite(duration) && duration > 0 && seconds >= duration - RESUME_FINISHED_GAP_SECONDS)
+    ) {
+      await AsyncStorage.removeItem(key);
+      return;
+    }
+    await AsyncStorage.setItem(key, JSON.stringify({ seconds }));
+  } catch (error) {
+    console.warn("Could not save playback position:", error);
+  }
+}
+
 export default function MovieDetailsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -45,6 +87,7 @@ export default function MovieDetailsScreen() {
   const params = useLocalSearchParams<{ id: string; autoplay?: string }>();
   const id = Number(params.id);
   const { user } = useUser();
+  const { userId } = useAuth();
   const dls = useDownloads();
   const dlStatus = dls.statusFor(id);
   const queryClient = useQueryClient();
@@ -205,11 +248,14 @@ export default function MovieDetailsScreen() {
         <View style={[styles.hero, isTV && { height: Math.round(screenHeight * 0.56) }]}>
           {playing && (episode?.url || playableUri) ? (
             <PlayerView
+              key={episode ? `${id}:s${episode.season}:e${episode.episode}` : `${id}:movie`}
               url={episode?.playbackUrl || episode?.url || playableUri!}
               movieId={id}
+              viewerId={userId ?? null}
               episode={episode ? { season: episode.season, episode: episode.episode } : undefined}
               entitled={m.isFree || !!sub.data?.isSubscribed}
               streamed={!episode && dlStatus.state !== "done"}
+              downloadProgress={dlStatus.state === "downloading" ? dlStatus.progress : undefined}
               onClose={() => setPlaying(false)}
             />
           ) : (
@@ -388,16 +434,20 @@ function resolvePlaybackUrl(url: string): string {
 function PlayerView({
   url,
   movieId,
+  viewerId,
   episode,
   entitled,
   streamed,
+  downloadProgress,
   onClose,
 }: {
   url: string;
   movieId: number;
+  viewerId: string | null;
   episode?: { season: number; episode: number };
   entitled: boolean;
   streamed: boolean;
+  downloadProgress?: number;
   onClose: () => void;
 }) {
   const colors = useColors();
@@ -431,24 +481,55 @@ function PlayerView({
   const playingRef = useRef(false);
   const playbackAttempted = useRef(false);
   const autoplayRetry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const resumeLoadedRef = useRef(false);
+  const resumeAppliedRef = useRef(false);
+  const mediaReadyRef = useRef(false);
+  const savedPositionRef = useRef<number | null>(null);
+  const lastPositionSaveAtRef = useRef(0);
+  const resumeKey = playbackPositionKey(viewerId, movieId, episode);
 
-  useEffect(() => {
-    if (autoplayRetry.current) clearTimeout(autoplayRetry.current);
-    autoplayRetry.current = null;
-    playbackAttempted.current = false;
-    setIsReady(false);
-    setPlaybackError(false);
-    return () => {
-      if (autoplayRetry.current) clearTimeout(autoplayRetry.current);
-      autoplayRetry.current = null;
-    };
-  }, [url]);
+  const getCurrentPlaybackPosition = React.useCallback(() => {
+    const view = videoViewRef.current as unknown as { nativeRef?: { current?: HTMLVideoElement | null } } | null;
+    const browserVideo = isBrowserHls ? view?.nativeRef?.current : null;
+    return browserVideo
+      ? { seconds: browserVideo.currentTime, duration: browserVideo.duration }
+      : { seconds: player.currentTime, duration: player.duration };
+  }, [isBrowserHls, player]);
+
+  const persistResumePosition = React.useCallback(() => {
+    const { seconds, duration } = getCurrentPlaybackPosition();
+    const keepPosition =
+      Number.isFinite(seconds)
+      && seconds >= RESUME_MIN_SECONDS
+      && !(Number.isFinite(duration) && duration > 0 && seconds >= duration - RESUME_FINISHED_GAP_SECONDS);
+    savedPositionRef.current = keepPosition ? seconds : null;
+    return storePlaybackPosition(resumeKey, seconds, duration);
+  }, [getCurrentPlaybackPosition, resumeKey]);
 
   const handlePlaybackReady = React.useCallback(() => {
+    mediaReadyRef.current = true;
+    if (!resumeLoadedRef.current) return;
     setIsReady(true);
     setPlaybackError(false);
     if (playbackAttempted.current) return;
     playbackAttempted.current = true;
+    resumeAppliedRef.current = true;
+    const savedSeconds = savedPositionRef.current;
+    const view = videoViewRef.current as unknown as { nativeRef?: { current?: HTMLVideoElement | null } } | null;
+    const browserVideo = isBrowserHls ? view?.nativeRef?.current : null;
+    const duration = browserVideo?.duration ?? player.duration;
+    if (
+      savedSeconds !== null
+      && (!Number.isFinite(duration) || duration <= 0 || savedSeconds < duration - RESUME_FINISHED_GAP_SECONDS)
+    ) {
+      if (browserVideo) browserVideo.currentTime = savedSeconds;
+      else player.currentTime = savedSeconds;
+    } else if (savedSeconds !== null) {
+      savedPositionRef.current = null;
+      void AsyncStorage.removeItem(resumeKey).catch((error) => {
+        console.warn("Could not clear completed playback position:", error);
+      });
+    }
     player.play();
     if (Platform.OS === "web") {
       autoplayRetry.current = setTimeout(() => {
@@ -459,7 +540,41 @@ function PlayerView({
         }
       }, 700);
     }
-  }, [player]);
+  }, [isBrowserHls, player, resumeKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+    mediaReadyRef.current = false;
+    resumeLoadedRef.current = false;
+    resumeAppliedRef.current = false;
+    savedPositionRef.current = null;
+    lastPositionSaveAtRef.current = 0;
+    playbackAttempted.current = false;
+    setIsReady(false);
+    setPlaybackError(false);
+    if (autoplayRetry.current) clearTimeout(autoplayRetry.current);
+    autoplayRetry.current = null;
+
+    void AsyncStorage.getItem(resumeKey)
+      .then((raw) => {
+        if (!cancelled) savedPositionRef.current = parsePlaybackPosition(raw);
+      })
+      .catch((error) => {
+        if (!cancelled) console.warn("Could not load playback position:", error);
+      })
+      .finally(() => {
+        if (cancelled) return;
+        resumeLoadedRef.current = true;
+        if (mediaReadyRef.current || player.status === "readyToPlay") handlePlaybackReady();
+      });
+
+    return () => {
+      cancelled = true;
+      if (autoplayRetry.current) clearTimeout(autoplayRetry.current);
+      autoplayRetry.current = null;
+      if (resumeAppliedRef.current) void persistResumePosition();
+    };
+  }, [handlePlaybackReady, persistResumePosition, player, resumeKey, url]);
 
   useEffect(() => {
     if (!isBrowserHls) return;
@@ -467,6 +582,31 @@ function PlayerView({
     let video: HTMLVideoElement | null = null;
     let destroyHls: (() => void) | null = null;
     const onCanPlay = () => handlePlaybackReady();
+    const onTimeUpdate = () => {
+      if (!resumeAppliedRef.current) return;
+      const now = Date.now();
+      const { seconds } = getCurrentPlaybackPosition();
+      const saved = savedPositionRef.current ?? 0;
+      if (
+        now - lastPositionSaveAtRef.current < RESUME_SAVE_INTERVAL_MS
+        && Math.abs(seconds - saved) < RESUME_SAVE_INTERVAL_MS / 1000
+      ) {
+        return;
+      }
+      lastPositionSaveAtRef.current = now;
+      void persistResumePosition();
+    };
+    const onPause = () => {
+      if (!resumeAppliedRef.current) return;
+      lastPositionSaveAtRef.current = Date.now();
+      void persistResumePosition();
+    };
+    const onEnded = () => {
+      savedPositionRef.current = null;
+      void AsyncStorage.removeItem(resumeKey).catch((error) => {
+        console.warn("Could not clear completed playback position:", error);
+      });
+    };
 
     const attachHls = async () => {
       const { default: Hls } = await import("hls.js");
@@ -478,6 +618,9 @@ function PlayerView({
         return;
       }
       video.addEventListener("canplay", onCanPlay);
+      video.addEventListener("timeupdate", onTimeUpdate);
+      video.addEventListener("pause", onPause);
+      video.addEventListener("ended", onEnded);
 
       const source = resolvePlaybackUrl(url);
       if (Hls.isSupported()) {
@@ -509,9 +652,12 @@ function PlayerView({
     return () => {
       disposed = true;
       video?.removeEventListener("canplay", onCanPlay);
+      video?.removeEventListener("timeupdate", onTimeUpdate);
+      video?.removeEventListener("pause", onPause);
+      video?.removeEventListener("ended", onEnded);
       destroyHls?.();
     };
-  }, [handlePlaybackReady, isBrowserHls, url]);
+  }, [getCurrentPlaybackPosition, handlePlaybackReady, isBrowserHls, persistResumePosition, resumeKey, url]);
 
   useEffect(() => {
     const subscription = player.addListener("statusChange", ({ status }) => {
@@ -524,6 +670,34 @@ function PlayerView({
     });
     return () => subscription.remove();
   }, [handlePlaybackReady, player]);
+
+  useEffect(() => {
+    if (isBrowserHls) return;
+    const subscription = player.addListener("timeUpdate", ({ currentTime }) => {
+      if (!resumeAppliedRef.current) return;
+      const now = Date.now();
+      const saved = savedPositionRef.current ?? 0;
+      if (
+        now - lastPositionSaveAtRef.current < RESUME_SAVE_INTERVAL_MS
+        && Math.abs(currentTime - saved) < RESUME_SAVE_INTERVAL_MS / 1000
+      ) {
+        return;
+      }
+      lastPositionSaveAtRef.current = now;
+      void persistResumePosition();
+    });
+    return () => subscription.remove();
+  }, [isBrowserHls, persistResumePosition, player]);
+
+  useEffect(() => {
+    const subscription = player.addListener("playToEnd", () => {
+      savedPositionRef.current = null;
+      void AsyncStorage.removeItem(resumeKey).catch((error) => {
+        console.warn("Could not clear completed playback position:", error);
+      });
+    });
+    return () => subscription.remove();
+  }, [player, resumeKey]);
 
   const sendPlaying = React.useCallback(async (isPlaying: boolean) => {
     if (!entitled || !streamed) return;
@@ -564,6 +738,10 @@ function PlayerView({
     const subscription = player.addListener("playingChange", ({ isPlaying }) => {
       playingRef.current = isPlaying;
       void sendPlaying(isPlaying);
+      if (!isPlaying && resumeAppliedRef.current) {
+        lastPositionSaveAtRef.current = Date.now();
+        void persistResumePosition();
+      }
       if (heartbeat.current) clearInterval(heartbeat.current);
       if (isPlaying) {
         heartbeat.current = setInterval(() => void sendPlaying(true), 15000);
@@ -581,7 +759,10 @@ function PlayerView({
       }
       try { player.pause(); } catch { /* ignore */ }
     };
-  }, [player, sendPlaying, movieId, updateSession]);
+  }, [player, sendPlaying, movieId, persistResumePosition, updateSession]);
+  const downloadPercent = downloadProgress === undefined
+    ? null
+    : Math.round(Math.max(0, Math.min(1, downloadProgress)) * 100);
   return (
     <View style={StyleSheet.absoluteFill}>
       <VideoView
@@ -593,6 +774,30 @@ function PlayerView({
         allowsFullscreen
         allowsPictureInPicture
       />
+      {downloadPercent !== null ? (
+        <View
+          pointerEvents="none"
+          accessible
+          accessibilityLabel={`Offline download ${downloadPercent}%`}
+          style={[
+            styles.downloadProgressOverlay,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }}>
+            <Feather name="download" size={14} color={colors.primary} />
+            <Text style={{ color: colors.foreground, fontFamily: "Inter_600SemiBold", fontSize: 12, flex: 1, marginLeft: 8 }}>
+              Saving offline
+            </Text>
+            <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_600SemiBold", fontSize: 12 }}>
+              {downloadPercent}%
+            </Text>
+          </View>
+          <View style={{ height: 4, borderRadius: 2, overflow: "hidden", backgroundColor: colors.border }}>
+            <View style={{ height: "100%", width: `${downloadPercent}%`, backgroundColor: colors.primary }} />
+          </View>
+        </View>
+      ) : null}
       {!isReady && !playbackError ? (
         <View
           testID="video-buffering"
@@ -652,6 +857,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: "rgba(0,0,0,0.78)",
     zIndex: 8,
+  },
+  downloadProgressOverlay: {
+    position: "absolute",
+    top: Platform.isTV ? 72 : 60,
+    left: 16,
+    right: 16,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    zIndex: 9,
   },
   playOverlay: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
   playCircle: { width: 70, height: 70, borderRadius: 35, alignItems: "center", justifyContent: "center" },
