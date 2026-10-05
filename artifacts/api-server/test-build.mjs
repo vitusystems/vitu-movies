@@ -20,6 +20,7 @@ await build({
     "payment-mode.test": path.resolve(artifactDir, "test/payment-mode.test.ts"),
     "moderation-access.test": path.resolve(artifactDir, "test/moderation-access.test.ts"),
     "media-download.test": path.resolve(artifactDir, "test/media-download.test.ts"),
+    "stored-video-key.test": path.resolve(artifactDir, "test/stored-video-key.test.ts"),
     "vj-earnings.test": path.resolve(artifactDir, "test/vj-earnings.test.ts"),
     "clear-copy-movies.test": path.resolve(artifactDir, "test/clear-copy-movies.test.ts"),
   },

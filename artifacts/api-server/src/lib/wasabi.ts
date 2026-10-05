@@ -67,6 +67,26 @@ export function isValidVideoKey(key: string): boolean {
     && !key.split("/").some((part) => !part);
 }
 
+const STORED_VIDEO_EXTENSION = /\.(?:3gp|avi|flv|m2ts|m4v|mkv|mov|mp4|mpeg|mpg|mts|ts|webm|wmv)$/i;
+
+/** Accept current videos/ uploads and older video objects stored at the bucket root. */
+export function isValidStoredVideoKey(key: string): boolean {
+  if (
+    !key
+    || key.length > 1024
+    || key.startsWith("/")
+    || key.includes("..")
+    || key.includes("\\")
+    || key.includes("\0")
+  ) {
+    return false;
+  }
+  const parts = key.split("/");
+  if (parts.some((part) => !part || part === "." || part === "..")) return false;
+  if (parts[0] === "images" || parts[0] === "hls") return false;
+  return STORED_VIDEO_EXTENSION.test(parts.at(-1) ?? "");
+}
+
 export function isValidImageKey(key: string): boolean {
   return key.startsWith("images/")
     && key.length > "images/".length

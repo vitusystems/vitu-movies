@@ -1,5 +1,5 @@
 import { db, moviesTable, pool, seasonsSchema } from "@workspace/db";
-import { isValidVideoKey, keyFromPublicUrl } from "./lib/wasabi";
+import { isValidStoredVideoKey, keyFromPublicUrl } from "./lib/wasabi";
 import { getTranscodeStatus, startTranscode } from "./lib/media-transcode";
 
 /** One-off sequential backfill. Run deliberately by an operator; never on server startup. */
@@ -12,7 +12,7 @@ for (const movie of movies) {
   if (seasons.success) urls.push(...seasons.data.flatMap((season) => season.episodes.map((episode) => episode.url)));
   for (const url of urls) {
     const key = keyFromPublicUrl(url);
-    if (key && isValidVideoKey(key)) sources.add(key);
+    if (key && isValidStoredVideoKey(key)) sources.add(key);
     else skipped += 1;
   }
 }

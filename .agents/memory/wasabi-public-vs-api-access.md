@@ -5,6 +5,8 @@ description: Distinguishes public object URL failures from server-side Wasabi ac
 
 A direct public Wasabi URL can return 403 while the server, using configured S3 credentials, can still read and transcode the object.
 
+For legacy movie objects stored at the bucket root, use the movie-scoped credentialed API proxy for byte-range playback and transcoding; do not expose the private Wasabi URL as a client fallback.
+
 Movie poster delivery must use a credentialed API proxy; the configured bucket denies anonymous image GET requests even when uploads were signed with `public-read`.
 
 **Why:** Existing video backfill and image checks succeeded through the credentialed S3 API while direct public URLs returned 403. The app now streams poster objects through the API instead of exposing unusable Wasabi URLs.
@@ -17,4 +19,4 @@ On Oct 4, 2026, production preflight checks returned 200 for `https://movies.vit
 
 **Why:** The recent upload failures had no corresponding transcode request, while the direct browser PUT result was not logged. A passing preflight rules out a CORS-origin mismatch for the tested origins but does not identify the actual transfer failure.
 
-**How to apply:** For app poster display, keep Wasabi reads on the credentialed API path rather than widening bucket-wide public access. For browser uploads, inspect the bucket CORS rule and test an `OPTIONS` preflight for each frontend origin; multipart completion also depends on `ETag` being exposed.
+**How to apply:** For app poster and legacy-video delivery, keep Wasabi reads on the credentialed API path rather than widening bucket-wide public access. Validate the exact published movie key before proxying it. For browser uploads, inspect the bucket CORS rule and test an `OPTIONS` preflight for each frontend origin; multipart completion also depends on `ETag` being exposed.

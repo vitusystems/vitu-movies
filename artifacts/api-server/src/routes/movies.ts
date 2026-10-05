@@ -20,7 +20,7 @@ import {
 } from "@workspace/api-zod";
 import { canDownloadWithPlan, canEarnVjWatchHours, isSubscriptionActive } from "../lib/subscription-entitlements";
 import { requireAdmin } from "../lib/admin-auth";
-import { isValidVideoKey, keyFromPublicUrl, presignDownloadUrl, sourceIdForKey } from "../lib/wasabi";
+import { isValidStoredVideoKey, keyFromPublicUrl, presignDownloadUrl, sourceIdForKey } from "../lib/wasabi";
 import { imageUrlForClient } from "../lib/media-url";
 import {
   InvalidMovieVideoSourceError,
@@ -601,7 +601,7 @@ router.delete("/:id", requireAdmin, async (req, res) => {
 function formatMovie(movie: typeof moviesTable.$inferSelect, req: Request, likeCount = 0) {
   const playbackUrlFor = (source: string): string | null => {
     const key = keyFromPublicUrl(source);
-    return key && isValidVideoKey(key)
+    return key && isValidStoredVideoKey(key)
       ? `/api/media/movie/${movie.id}/${sourceIdForKey(key)}`
       : null;
   };

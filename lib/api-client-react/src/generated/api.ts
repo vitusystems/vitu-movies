@@ -4968,6 +4968,97 @@ export function useGetTranscodeStatus<
 }
 
 /**
+ * @summary Prepare a browser-compatible stream for a published movie source
+ */
+export const getPrepareMoviePlaybackUrl = (
+  movieId: number,
+  sourceId: string,
+) => {
+  return `/api/media/movie/${movieId}/${sourceId}/prepare`;
+};
+
+export const prepareMoviePlayback = async (
+  movieId: number,
+  sourceId: string,
+  options?: RequestInit,
+): Promise<TranscodeStatus> => {
+  return customFetch<TranscodeStatus>(
+    getPrepareMoviePlaybackUrl(movieId, sourceId),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getPrepareMoviePlaybackMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof prepareMoviePlayback>>,
+    TError,
+    { movieId: number; sourceId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof prepareMoviePlayback>>,
+  TError,
+  { movieId: number; sourceId: string },
+  TContext
+> => {
+  const mutationKey = ["prepareMoviePlayback"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof prepareMoviePlayback>>,
+    { movieId: number; sourceId: string }
+  > = (props) => {
+    const { movieId, sourceId } = props ?? {};
+
+    return prepareMoviePlayback(movieId, sourceId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PrepareMoviePlaybackMutationResult = NonNullable<
+  Awaited<ReturnType<typeof prepareMoviePlayback>>
+>;
+
+export type PrepareMoviePlaybackMutationError = ErrorType<void>;
+
+/**
+ * @summary Prepare a browser-compatible stream for a published movie source
+ */
+export const usePrepareMoviePlayback = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof prepareMoviePlayback>>,
+    TError,
+    { movieId: number; sourceId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof prepareMoviePlayback>>,
+  TError,
+  { movieId: number; sourceId: string },
+  TContext
+> => {
+  return useMutation(getPrepareMoviePlaybackMutationOptions(options));
+};
+
+/**
  * @summary Stream the stored source video with byte-range support
  */
 export const getGetOriginalVideoSourceUrl = (sourceId: string) => {

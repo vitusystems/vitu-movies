@@ -21,6 +21,8 @@ tags:
     description: Announcement operations
   - name: uploads
     description: File upload operations
+  - name: media
+    description: Movie streaming and playback preparation
   - name: sub-admins
     description: Sub-admin / VJ operations
   - name: withdrawals
@@ -1247,6 +1249,41 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TranscodeStatus"
+
+  /media/movie/{movieId}/{sourceId}/prepare:
+    post:
+      operationId: prepareMoviePlayback
+      tags: [media]
+      summary: Prepare a browser-compatible stream for a published movie source
+      parameters:
+        - in: path
+          name: movieId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: sourceId
+          required: true
+          schema:
+            type: string
+            pattern: "^[a-f0-9]{64}$"
+      responses:
+        "200":
+          description: Compatible stream is ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranscodeStatus"
+        "202":
+          description: Compatible stream is being prepared
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranscodeStatus"
+        "404":
+          description: Published movie or video source not found
+        "503":
+          description: Compatible playback could not be prepared
 
   /media/source/{sourceId}:
     get:

@@ -1360,6 +1360,33 @@ export const GetTranscodeStatusResponse = zod.object({
 });
 
 /**
+ * @summary Prepare a browser-compatible stream for a published movie source
+ */
+export const prepareMoviePlaybackPathSourceIdRegExp = new RegExp(
+  "^[a-f0-9]{64}$",
+);
+
+export const PrepareMoviePlaybackParams = zod.object({
+  movieId: zod.coerce.number(),
+  sourceId: zod.coerce.string().regex(prepareMoviePlaybackPathSourceIdRegExp),
+});
+
+export const prepareMoviePlaybackResponseProgressMin = 0;
+export const prepareMoviePlaybackResponseProgressMax = 100;
+
+export const PrepareMoviePlaybackResponse = zod.object({
+  sourceId: zod.string(),
+  status: zod.enum(["pending", "processing", "ready", "failed"]),
+  progress: zod
+    .number()
+    .min(prepareMoviePlaybackResponseProgressMin)
+    .max(prepareMoviePlaybackResponseProgressMax),
+  stage: zod.string(),
+  playbackUrl: zod.string().nullable(),
+  error: zod.string().nullable(),
+});
+
+/**
  * @summary Stream the stored source video with byte-range support
  */
 export const getOriginalVideoSourcePathSourceIdRegExp = new RegExp(

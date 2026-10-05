@@ -11,7 +11,7 @@ import {
   getObject,
   headObject,
   hlsPublicUrl,
-  isValidVideoKey,
+  isValidStoredVideoKey,
   keyFromPublicUrl,
   putObject,
   sourceIdForKey,
@@ -40,7 +40,7 @@ const TARGET_TRANSCODE_DURATION_MS = 20 * 60 * 1000;
 let activeEncodingWorkers = 0;
 
 export function sourceIdForVideoKey(key: string): string {
-  if (!isValidVideoKey(key)) throw new Error("Only valid videos/ object keys can be transcoded");
+  if (!isValidStoredVideoKey(key)) throw new Error("Only valid stored video objects can be transcoded");
   return sourceIdForKey(key);
 }
 
@@ -54,8 +54,8 @@ export function videoKeysForUrls(videoUrls: string[]): string[] {
   for (const url of videoUrls) {
     const key = keyFromPublicUrl(url);
     if (!key) continue;
-    if (!isValidVideoKey(key)) {
-      throw new InvalidVideoSourceError("Videos stored in Wasabi must be uploaded through the video uploader.");
+    if (!isValidStoredVideoKey(key)) {
+      throw new InvalidVideoSourceError("The Wasabi object is not a supported video source.");
     }
     keys.add(key);
   }

@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import Hls from "hls.js";
 import { useAuth } from "@clerk/react";
+import { usePrepareMoviePlayback } from "@workspace/api-client-react";
 import { Play, Pause, Volume2, VolumeX, Maximize, Minimize, SkipForward, SkipBack, Download, RotateCcw, RotateCw, LoaderCircle } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
@@ -79,8 +80,13 @@ export function VideoPlayer({
   const [isPreparingPlayback, setIsPreparingPlayback] = useState(true);
   const [playbackError, setPlaybackError] = useState(false);
   const [playbackSrc, setPlaybackSrc] = useState(src);
+  const [compatibleStreamProgress, setCompatibleStreamProgress] = useState<number | null>(null);
+  const prepareMoviePlayback = usePrepareMoviePlayback();
   const fallbackTriedRef = useRef(false);
   const fallbackPositionRef = useRef<number | null>(null);
+  const compatibleFallbackTriedRef = useRef(false);
+  const compatibleFallbackPreparingRef = useRef(false);
+  const compatibleFallbackRequestRef = useRef(0);
   const hlsSourceId = src.match(/\/api\/media\/hls\/([a-f0-9]{64})\/index\.m3u8(?:$|[?#])/i)?.[1];
   const originalFallbackSrc = hlsSourceId ? `/api/media/source/${hlsSourceId}` : null;
   const [progress, setProgress] = useState(0);
@@ -107,11 +113,18 @@ export function VideoPlayer({
     setPlaybackSrc(src);
     fallbackTriedRef.current = false;
     fallbackPositionRef.current = null;
+    compatibleFallbackTriedRef.current = false;
+    compatibleFallbackPreparingRef.current = false;
+    setCompatibleStreamProgress(null);
     playbackAttemptedRef.current = false;
     resumeAppliedRef.current = false;
     lastSavedPositionRef.current = 0;
     setPlaybackError(false);
     setIsPreparingPlayback(!!src);
+    return () => {
+      compatibleFallbackRequestRef.current += 1;
+      compatibleFallbackPreparingRef.current = false;
+    };
   }, [resumeKey, src]);
 
   const persistCurrentPosition = useCallback(() => {
@@ -260,6 +273,7 @@ export function VideoPlayer({
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !playbackSrc) return;
+    const sourceMatch = src.match(/\/api\/media\/movie\/(\d+)\/([a-f0-9]{64})(?:$|[?#])/i);
     const failPlayback = () => {
       if (originalFallbackSrc && playbackSrc !== originalFallbackSrc && !fallbackTriedRef.current) {
         fallbackTriedRef.current = true;
@@ -272,6 +286,50 @@ export function VideoPlayer({
         return;
       }
       if (fallbackTriedRef.current && playbackSrc !== originalFallbackSrc) return;
+      if (sourceMatch && playbackSrc === src && !compatibleFallbackTriedRef.current) {
+        compatibleFallbackTriedRef.current = true;
+        compatibleFallbackPreparingRef.current = true;
+        const requestId = ++compatibleFallbackRequestRef.current;
+        fallbackPositionRef.current = video.currentTime > 0 ? video.currentTime : null;
+        playbackAttemptedRef.current = false;
+        resumeAppliedRef.current = false;
+        setPlaybackError(false);
+        setIsPreparingPlayback(true);
+        setCompatibleStreamProgress(0);
+        void (async () => {
+          try {
+            const deadline = Date.now() + 30 * 60 * 1000;
+            while (Date.now() < deadline) {
+              if (compatibleFallbackRequestRef.current !== requestId) return;
+              const job = await prepareMoviePlayback.mutateAsync({
+                movieId: Number(sourceMatch[1]),
+                sourceId: sourceMatch[2],
+              });
+              if (compatibleFallbackRequestRef.current !== requestId) return;
+              setCompatibleStreamProgress(job.progress);
+              if (job.status === "ready" && job.playbackUrl) {
+                compatibleFallbackPreparingRef.current = false;
+                setCompatibleStreamProgress(null);
+                setPlaybackSrc(job.playbackUrl);
+                return;
+              }
+              if (job.status === "failed") {
+                throw new Error(job.error || "Compatible playback could not be prepared");
+              }
+              await new Promise((resolve) => setTimeout(resolve, 4000));
+            }
+            throw new Error("Compatible playback preparation timed out");
+          } catch {
+            if (compatibleFallbackRequestRef.current !== requestId) return;
+            compatibleFallbackPreparingRef.current = false;
+            setCompatibleStreamProgress(null);
+            setPlaybackError(true);
+            setIsPreparingPlayback(false);
+          }
+        })();
+        return;
+      }
+      if (compatibleFallbackPreparingRef.current && playbackSrc === src) return;
       setPlaybackError(true);
       setIsPreparingPlayback(false);
     };
@@ -313,7 +371,7 @@ export function VideoPlayer({
       video.removeAttribute("src");
       video.load();
     };
-  }, [originalFallbackSrc, playbackSrc]);
+  }, [originalFallbackSrc, playbackSrc, prepareMoviePlayback.mutateAsync, src]);
 
   const scheduleHideControls = useCallback(() => {
     if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
@@ -548,7 +606,9 @@ export function VideoPlayer({
           <LoaderCircle size={56} className="animate-spin text-primary" aria-hidden="true" />
           <span className="text-sm font-medium">Preparing your movie</span>
           <span className="text-xs text-white/70">
-            Playback will start as soon as the stream is ready.
+            {compatibleStreamProgress === null
+              ? "Playback will start as soon as the stream is ready."
+              : `Preparing a compatible stream · ${compatibleStreamProgress}%`}
           </span>
         </div>
       )}
