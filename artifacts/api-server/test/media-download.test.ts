@@ -11,6 +11,7 @@ test("retries an incomplete byte range without duplicating partial bytes", async
   const destination = join(directory, "source.bin");
   const ranges: string[] = [];
   const progress: number[] = [];
+  const streamedRanges: Buffer[] = [];
   let firstRangeAttempts = 0;
 
   try {
@@ -38,11 +39,48 @@ test("retries an incomplete byte range without duplicating partial bytes", async
       onProgress: async (downloadedBytes) => {
         progress.push(downloadedBytes);
       },
+      onRangeDownloaded: async ({ bytes }) => {
+        streamedRanges.push(bytes);
+      },
     });
 
     assert.deepEqual([...await readFile(destination)], [1, 2, 3, 4, 5, 6, 7, 8]);
     assert.deepEqual(ranges, ["bytes=0-3", "bytes=0-3", "bytes=4-7"]);
     assert.deepEqual(progress, [4, 8]);
+    assert.deepEqual(streamedRanges.map((chunk) => [...chunk]), [[1, 2, 3, 4], [5, 6, 7, 8]]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("cancels a stalled source range without retrying", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "vitu-media-download-"));
+  const destination = join(directory, "source.bin");
+  const controller = new AbortController();
+  let attempts = 0;
+
+  try {
+    const download = downloadObjectInRanges({
+      destination,
+      totalBytes: 4,
+      chunkSize: 4,
+      maxAttempts: 3,
+      idleTimeoutMs: 60_000,
+      signal: controller.signal,
+      readRange: async () => {
+        attempts += 1;
+        return {
+          body: new Readable({ read() {} }),
+          contentLength: 4,
+          contentRange: "bytes 0-3/4",
+        };
+      },
+      onProgress: async () => undefined,
+    });
+    setTimeout(() => controller.abort(), 20);
+
+    await assert.rejects(download, { name: "AbortError" });
+    assert.equal(attempts, 1);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

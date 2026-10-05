@@ -695,6 +695,7 @@ function PlayerView({
           maxBufferLength: 10,
           maxMaxBufferLength: 10,
           backBufferLength: 10,
+          startPosition: 0,
         });
         hls.on(Hls.Events.MEDIA_ATTACHED, () => hls.loadSource(source));
         hls.on(Hls.Events.ERROR, (_event, data) => {

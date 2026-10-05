@@ -7,7 +7,9 @@ import { performance } from "node:perf_hooks";
 import { and, asc, eq, isNull, lt, or } from "drizzle-orm";
 import { db, mediaTranscodeJobsTable } from "@workspace/db";
 import { downloadObjectInRanges } from "./media-download";
+import { runStreamingHlsEncode, writeSourceChunkToFfmpeg } from "./media-stream-transcode";
 import {
+  deleteObject,
   getObject,
   headObject,
   hlsPublicUrl,
@@ -36,6 +38,7 @@ const WORKER_LEASE_MS = 2 * 60 * 1000;
 const WORKER_HEARTBEAT_MS = 30 * 1000;
 const SEGMENT_UPLOAD_CONCURRENCY = 8;
 const MAX_FFMPEG_THREADS = 2;
+const STREAMING_SOURCE_MIN_BYTES = 8 * 1024 * 1024;
 const TARGET_TRANSCODE_DURATION_MS = 20 * 60 * 1000;
 let activeEncodingWorkers = 0;
 
@@ -325,6 +328,7 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
   const stageDurationsMs: Record<string, number> = {};
   let stage = "download";
   let stageStartedAt = performance.now();
+  let cleanupPublishedHls = async () => undefined;
   const reportProgress = createProgressReporter(job, owner);
   let heartbeatInFlight = false;
   const renewLease = async () => {
@@ -370,36 +374,11 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
     const sourcePath = join(workDir, "source.mp4");
     await reportProgress(2, "downloading");
     const sourceMetadata = await headObject(key);
-    await downloadObjectInRanges({
-      destination: sourcePath,
-      totalBytes: sourceMetadata.ContentLength ?? 0,
-      readRange: (range, signal) => getObject(key, signal, range),
-      onProgress: (downloadedBytes, totalBytes) =>
-        reportProgress(2 + Math.floor((downloadedBytes / totalBytes) * 3), "downloading"),
-      onRetry: (offset, attempt, error) => {
-        logger.warn(
-          { err: error, sourceId: job.sourceId, offset, attempt },
-          "Retrying a stalled source video range",
-        );
-      },
-    });
-    stageDurationsMs.download = Math.round(performance.now() - stageStartedAt);
-    stage = "probe";
-    stageStartedAt = performance.now();
-    await reportProgress(6, "probing");
-    const probe = await probeMedia(sourcePath);
-    const streams = probe.streams;
-    const video = streams.find(
-      (stream) => stream.codec_type === "video" && !stream.disposition?.attached_pic,
-    );
-    const audio = streams.find((stream) => stream.codec_type === "audio");
-    if (!video) throw new Error("Uploaded file contains no video stream");
-
-    stageDurationsMs.probe = Math.round(performance.now() - stageStartedAt);
-    const scaleFilter = scaleFilterFor1080p(video);
     const outputDir = join(workDir, "hls");
     await mkdir(outputDir, { recursive: true });
     const uploadedSegments = new Set<string>();
+    let partialPlaylistPublished = false;
+    let streamedPlaybackStarted = false;
     const publishPartialPlaylist = async (playlist: string) => {
       const assets = playlist
         .split(/\r?\n/)
@@ -412,6 +391,7 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
         Buffer.from(playlist),
         "application/vnd.apple.mpegurl",
       );
+      partialPlaylistPublished = true;
       if (job.playbackUrl === null) {
         const [streaming] = await db.update(mediaTranscodeJobsTable)
           .set({ playbackUrl: hlsPublicUrl(job.sourceId), updatedAt: new Date() })
@@ -423,24 +403,171 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
           .returning();
         if (streaming) Object.assign(job, toTranscodeJob(streaming));
       }
+      streamedPlaybackStarted = true;
+      await reportProgress(8, "encoding");
     };
-    stage = "ffmpeg";
-    stageStartedAt = performance.now();
-    await reportProgress(8, "encoding");
-    const onEncodeProgress = (fraction: number) =>
-      reportProgress(8 + Math.min(1, Math.max(0, fraction)) * 68, "encoding");
-    if (
-      !scaleFilter &&
-      video.codec_name === "h264" &&
-      ["yuv420p", "yuvj420p"].includes(video.pix_fmt ?? "")
-    ) {
+
+    cleanupPublishedHls = async () => {
+      if (!partialPlaylistPublished && uploadedSegments.size === 0) return;
+      const keys = [
+        `hls/${job.sourceId}/index.m3u8`,
+        ...[...uploadedSegments].map((asset) => `hls/${job.sourceId}/${asset}`),
+      ];
+      const results = await Promise.allSettled(keys.map((assetKey) => deleteObject(assetKey)));
+      for (const result of results) {
+        if (result.status === "rejected") {
+          logger.warn({ err: result.reason, sourceId: job.sourceId }, "Could not remove a partial HLS asset");
+        }
+      }
+      uploadedSegments.clear();
+      partialPlaylistPublished = false;
       try {
-        await runFfmpeg(sourcePath, outputDir, "copy", audio, undefined, probe.durationSeconds, onEncodeProgress);
-        logger.info({ sourceId: job.sourceId, videoCodec: video.codec_name }, "Created HLS using stream copy");
+        const [cleared] = await db.update(mediaTranscodeJobsTable)
+          .set({ playbackUrl: null, updatedAt: new Date() })
+          .where(and(
+            eq(mediaTranscodeJobsTable.sourceId, job.sourceId),
+            eq(mediaTranscodeJobsTable.leaseOwner, owner),
+            eq(mediaTranscodeJobsTable.status, "processing"),
+          ))
+          .returning();
+        if (cleared) Object.assign(job, toTranscodeJob(cleared));
       } catch (error) {
-        logger.warn({ err: error, sourceId: job.sourceId }, "Stream copy failed; retrying with fast encoding");
+        logger.warn({ err: error, sourceId: job.sourceId }, "Could not clear the partial HLS playback URL");
+      }
+    };
+
+    let downloadComplete = false;
+    let streamingEncodeSucceeded = false;
+    if ((sourceMetadata.ContentLength ?? 0) >= STREAMING_SOURCE_MIN_BYTES) {
+      stage = "ffmpeg";
+      stageStartedAt = performance.now();
+      const threadCount = Math.max(
+        1,
+        Math.min(MAX_FFMPEG_THREADS, Math.floor(availableParallelism() / (activeEncodingWorkers + 1))),
+      );
+      activeEncodingWorkers += 1;
+      try {
+        await runStreamingHlsEncode({
+          outputDir,
+          onPlaylistUpdate: publishPartialPlaylist,
+          threadCount,
+          downloadTo: async (input, signal) => {
+            let acceptingInput = true;
+            await downloadObjectInRanges({
+              destination: sourcePath,
+              totalBytes: sourceMetadata.ContentLength ?? 0,
+              chunkSize: 4 * 1024 * 1024,
+              readRange: (range, rangeSignal) => getObject(key, rangeSignal, range),
+              onRangeDownloaded: async ({ bytes }) => {
+                if (acceptingInput) {
+                  acceptingInput = await writeSourceChunkToFfmpeg(input, bytes, signal);
+                }
+              },
+              onProgress: (downloadedBytes, totalBytes) => reportProgress(
+                2 + Math.floor((downloadedBytes / totalBytes) * 3),
+                streamedPlaybackStarted ? "encoding" : "downloading",
+              ),
+              onRetry: (offset, attempt, error) => {
+                logger.warn(
+                  { err: error, sourceId: job.sourceId, offset, attempt },
+                  "Retrying a stalled source video range",
+                );
+              },
+              signal,
+            });
+            downloadComplete = true;
+            if (!acceptingInput) {
+              throw new Error("FFmpeg stopped reading before the complete source had arrived");
+            }
+          },
+        });
+        streamingEncodeSucceeded = true;
+        logger.info({ sourceId: job.sourceId, sourceBytes: sourceMetadata.ContentLength }, "Transcoded HLS while downloading source");
+      } catch (error) {
+        if (!downloadComplete) throw error;
+        logger.warn(
+          { err: error, sourceId: job.sourceId },
+          "Could not transcode source as a stream; retrying with the completed local file",
+        );
+        await cleanupPublishedHls();
         await rm(outputDir, { recursive: true, force: true });
         await mkdir(outputDir, { recursive: true });
+      } finally {
+        activeEncodingWorkers = Math.max(0, activeEncodingWorkers - 1);
+      }
+      stageDurationsMs.downloadAndStreamEncode = Math.round(performance.now() - stageStartedAt);
+    } else {
+      await downloadObjectInRanges({
+        destination: sourcePath,
+        totalBytes: sourceMetadata.ContentLength ?? 0,
+        readRange: (range, signal) => getObject(key, signal, range),
+        onProgress: (downloadedBytes, totalBytes) =>
+          reportProgress(2 + Math.floor((downloadedBytes / totalBytes) * 3), "downloading"),
+        onRetry: (offset, attempt, error) => {
+          logger.warn(
+            { err: error, sourceId: job.sourceId, offset, attempt },
+            "Retrying a stalled source video range",
+          );
+        },
+      });
+      downloadComplete = true;
+      stageDurationsMs.download = Math.round(performance.now() - stageStartedAt);
+    }
+
+    if (!streamingEncodeSucceeded) {
+      stage = "probe";
+      stageStartedAt = performance.now();
+      await reportProgress(6, "probing");
+      const probe = await probeMedia(sourcePath);
+      const streams = probe.streams;
+      const video = streams.find(
+        (stream) => stream.codec_type === "video" && !stream.disposition?.attached_pic,
+      );
+      const audio = streams.find((stream) => stream.codec_type === "audio");
+      if (!video) throw new Error("Uploaded file contains no video stream");
+
+      stageDurationsMs.probe = Math.round(performance.now() - stageStartedAt);
+      const scaleFilter = scaleFilterFor1080p(video);
+      stage = "ffmpeg";
+      stageStartedAt = performance.now();
+      await reportProgress(8, "encoding");
+      const onEncodeProgress = (fraction: number) =>
+        reportProgress(8 + Math.min(1, Math.max(0, fraction)) * 68, "encoding");
+      if (
+        !scaleFilter &&
+        video.codec_name === "h264" &&
+        ["yuv420p", "yuvj420p"].includes(video.pix_fmt ?? "")
+      ) {
+        try {
+          await runFfmpeg(sourcePath, outputDir, "copy", audio, undefined, probe.durationSeconds, onEncodeProgress);
+          logger.info({ sourceId: job.sourceId, videoCodec: video.codec_name }, "Created HLS using stream copy");
+        } catch (error) {
+          logger.warn({ err: error, sourceId: job.sourceId }, "Stream copy failed; retrying with fast encoding");
+          await rm(outputDir, { recursive: true, force: true });
+          await mkdir(outputDir, { recursive: true });
+          await runAdaptiveEncode(
+            sourcePath,
+            outputDir,
+            audio,
+            scaleFilter,
+            probe.durationSeconds,
+            onEncodeProgress,
+            job.sourceId,
+            publishPartialPlaylist,
+          );
+        }
+      } else {
+        logger.info(
+          {
+            sourceId: job.sourceId,
+            videoCodec: video.codec_name,
+            pixelFormat: video.pix_fmt,
+            width: video.width,
+            height: video.height,
+            scaledTo1080p: Boolean(scaleFilter),
+          },
+          "Re-encoding video for HLS compatibility",
+        );
         await runAdaptiveEncode(
           sourcePath,
           outputDir,
@@ -452,31 +579,9 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
           publishPartialPlaylist,
         );
       }
-    } else {
-      logger.info(
-        {
-          sourceId: job.sourceId,
-          videoCodec: video.codec_name,
-          pixelFormat: video.pix_fmt,
-          width: video.width,
-          height: video.height,
-          scaledTo1080p: Boolean(scaleFilter),
-        },
-        "Re-encoding video for HLS compatibility",
-      );
-      await runAdaptiveEncode(
-        sourcePath,
-        outputDir,
-        audio,
-        scaleFilter,
-        probe.durationSeconds,
-        onEncodeProgress,
-        job.sourceId,
-        publishPartialPlaylist,
-      );
+      stageDurationsMs.ffmpeg = Math.round(performance.now() - stageStartedAt);
     }
 
-    stageDurationsMs.ffmpeg = Math.round(performance.now() - stageStartedAt);
     stage = "segment-upload";
     stageStartedAt = performance.now();
     const assets = (await readdir(outputDir)).filter((asset) => asset.endsWith(".ts")).sort();
@@ -528,6 +633,7 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
       logger.info(timing, "HLS preparation met the 20-minute target");
     }
   } catch (error) {
+    await cleanupPublishedHls();
     logger.error({
       err: error,
       sourceId: job.sourceId,
