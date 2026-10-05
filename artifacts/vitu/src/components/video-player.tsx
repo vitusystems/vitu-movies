@@ -80,7 +80,7 @@ export function VideoPlayer({
   const [isPreparingPlayback, setIsPreparingPlayback] = useState(true);
   const [playbackError, setPlaybackError] = useState(false);
   const [playbackSrc, setPlaybackSrc] = useState(src);
-  const [compatibleStreamProgress, setCompatibleStreamProgress] = useState<number | null>(null);
+  const playbackSrcRef = useRef(src);
   const prepareMoviePlayback = usePrepareMoviePlayback();
   const fallbackTriedRef = useRef(false);
   const fallbackPositionRef = useRef<number | null>(null);
@@ -111,11 +111,11 @@ export function VideoPlayer({
 
   useEffect(() => {
     setPlaybackSrc(src);
+    playbackSrcRef.current = src;
     fallbackTriedRef.current = false;
     fallbackPositionRef.current = null;
     compatibleFallbackTriedRef.current = false;
     compatibleFallbackPreparingRef.current = false;
-    setCompatibleStreamProgress(null);
     playbackAttemptedRef.current = false;
     resumeAppliedRef.current = false;
     lastSavedPositionRef.current = 0;
@@ -220,6 +220,7 @@ export function VideoPlayer({
     if (playbackAttemptedRef.current) return;
     playbackAttemptedRef.current = true;
     resumeAppliedRef.current = true;
+    let restoredPosition = false;
     if (fallbackPositionRef.current !== null) {
       const fallbackPosition = fallbackPositionRef.current;
       const target = Number.isFinite(video.duration) && video.duration > 0
@@ -228,6 +229,7 @@ export function VideoPlayer({
       video.currentTime = Math.max(0, target);
       setCurrentTime(Math.max(0, target));
       fallbackPositionRef.current = null;
+      restoredPosition = true;
     } else if (resumeKey) {
       const savedSeconds = readSavedPosition(resumeKey);
       if (
@@ -240,9 +242,15 @@ export function VideoPlayer({
           setProgress((savedSeconds / video.duration) * 100);
         }
         lastSavedPositionRef.current = savedSeconds;
+        restoredPosition = true;
       } else if (savedSeconds !== null) {
         clearSavedPosition(resumeKey);
       }
+    }
+    if (!restoredPosition && /\.m3u8(?:$|[?#])/i.test(playbackSrcRef.current)) {
+      video.currentTime = 0;
+      setCurrentTime(0);
+      setProgress(0);
     }
     void video.play().catch(async () => {
       if (!video.isConnected) return;
@@ -295,8 +303,8 @@ export function VideoPlayer({
         resumeAppliedRef.current = false;
         setPlaybackError(false);
         setIsPreparingPlayback(true);
-        setCompatibleStreamProgress(0);
         void (async () => {
+          let playbackStarted = false;
           try {
             const deadline = Date.now() + 30 * 60 * 1000;
             while (Date.now() < deadline) {
@@ -306,23 +314,22 @@ export function VideoPlayer({
                 sourceId: sourceMatch[2],
               });
               if (compatibleFallbackRequestRef.current !== requestId) return;
-              setCompatibleStreamProgress(job.progress);
-              if (job.status === "ready" && job.playbackUrl) {
+              if (job.playbackUrl && !playbackStarted) {
+                playbackStarted = true;
                 compatibleFallbackPreparingRef.current = false;
-                setCompatibleStreamProgress(null);
+                playbackSrcRef.current = job.playbackUrl;
                 setPlaybackSrc(job.playbackUrl);
-                return;
               }
+              if (job.status === "ready") return;
               if (job.status === "failed") {
                 throw new Error(job.error || "Compatible playback could not be prepared");
               }
-              await new Promise((resolve) => setTimeout(resolve, 4000));
+              await new Promise((resolve) => setTimeout(resolve, 2000));
             }
             throw new Error("Compatible playback preparation timed out");
           } catch {
             if (compatibleFallbackRequestRef.current !== requestId) return;
             compatibleFallbackPreparingRef.current = false;
-            setCompatibleStreamProgress(null);
             setPlaybackError(true);
             setIsPreparingPlayback(false);
           }
@@ -349,6 +356,7 @@ export function VideoPlayer({
         maxBufferLength: 10,
         maxMaxBufferLength: 10,
         backBufferLength: 10,
+        startPosition: 0,
       });
       hls.loadSource(source);
       hls.attachMedia(video);
@@ -601,15 +609,11 @@ export function VideoPlayer({
           className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/75 text-white"
           role="status"
           aria-live="polite"
+          aria-label="Loading playback"
           data-testid="video-buffering"
         >
           <LoaderCircle size={56} className="animate-spin text-primary" aria-hidden="true" />
-          <span className="text-sm font-medium">Preparing your movie</span>
-          <span className="text-xs text-white/70">
-            {compatibleStreamProgress === null
-              ? "Playback will start as soon as the stream is ready."
-              : `Preparing a compatible stream · ${compatibleStreamProgress}%`}
-          </span>
+          <span className="sr-only">Loading playback</span>
         </div>
       )}
       {src && playbackError && (

@@ -467,7 +467,6 @@ function PlayerView({
   const videoViewRef = useRef<React.ComponentRef<typeof VideoView> | null>(null);
   const [isReady, setIsReady] = useState(false);
   const [playbackError, setPlaybackError] = useState(false);
-  const [compatibleStreamProgress, setCompatibleStreamProgress] = useState<number | null>(null);
 
   const player = useVideoPlayer(sourceUrl, (p) => {
     p.bufferOptions = {
@@ -477,6 +476,7 @@ function PlayerView({
     };
     p.timeUpdateEventInterval = 0.25;
   });
+  const activePlaybackUrlRef = useRef(url);
   const startSession = useStartMovieWatchSession();
   const updateSession = useUpdateMovieWatchSession();
   const sessionId = useRef<string | null>(null);
@@ -520,6 +520,7 @@ function PlayerView({
     if (playbackAttempted.current) return;
     playbackAttempted.current = true;
     resumeAppliedRef.current = true;
+    let restoredPosition = false;
     const savedSeconds = savedPositionRef.current;
     const view = videoViewRef.current as unknown as { nativeRef?: { current?: HTMLVideoElement | null } } | null;
     const browserVideo = isBrowserHls ? view?.nativeRef?.current : null;
@@ -530,11 +531,16 @@ function PlayerView({
     ) {
       if (browserVideo) browserVideo.currentTime = savedSeconds;
       else player.currentTime = savedSeconds;
+      restoredPosition = true;
     } else if (savedSeconds !== null) {
       savedPositionRef.current = null;
       void AsyncStorage.removeItem(resumeKey).catch((error) => {
         console.warn("Could not clear completed playback position:", error);
       });
+    }
+    if (!restoredPosition && /\.m3u8(?:$|[?#])/i.test(activePlaybackUrlRef.current)) {
+      if (browserVideo) browserVideo.currentTime = 0;
+      else player.currentTime = 0;
     }
     player.play();
     if (Platform.OS === "web") {
@@ -557,7 +563,7 @@ function PlayerView({
     const requestId = ++compatibleFallbackRequest.current;
     setPlaybackError(false);
     setIsReady(false);
-    setCompatibleStreamProgress(0);
+    let playbackStarted = false;
     try {
       const deadline = Date.now() + 30 * 60 * 1000;
       while (Date.now() < deadline) {
@@ -567,27 +573,26 @@ function PlayerView({
           sourceId: sourceMatch[2],
         });
         if (compatibleFallbackRequest.current !== requestId) return;
-        setCompatibleStreamProgress(job.progress);
-        if (job.status === "ready" && job.playbackUrl) {
+        if (job.playbackUrl && !playbackStarted) {
+          playbackStarted = true;
           compatibleFallbackPreparing.current = false;
-          setCompatibleStreamProgress(null);
+          activePlaybackUrlRef.current = job.playbackUrl;
           await persistResumePosition();
           playbackAttempted.current = false;
           resumeAppliedRef.current = false;
           mediaReadyRef.current = false;
           await player.replaceAsync(resolvePlaybackUrl(job.playbackUrl));
-          return;
         }
+        if (job.status === "ready") return;
         if (job.status === "failed") {
           throw new Error(job.error || "Compatible playback could not be prepared");
         }
-        await new Promise((resolve) => setTimeout(resolve, 4000));
+        await new Promise((resolve) => setTimeout(resolve, 2000));
       }
       throw new Error("Compatible playback preparation timed out");
     } catch {
       if (compatibleFallbackRequest.current !== requestId) return;
       compatibleFallbackPreparing.current = false;
-      setCompatibleStreamProgress(null);
       setPlaybackError(true);
       setIsReady(false);
     }
@@ -605,11 +610,11 @@ function PlayerView({
     resumeLoadedRef.current = false;
     resumeAppliedRef.current = false;
     savedPositionRef.current = null;
+    activePlaybackUrlRef.current = url;
     lastPositionSaveAtRef.current = 0;
     playbackAttempted.current = false;
     compatibleFallbackTried.current = false;
     compatibleFallbackPreparing.current = false;
-    setCompatibleStreamProgress(null);
     setIsReady(false);
     setPlaybackError(false);
     if (autoplayRetry.current) clearTimeout(autoplayRetry.current);
@@ -869,17 +874,12 @@ function PlayerView({
         <View
           testID="video-buffering"
           pointerEvents="none"
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel="Loading playback"
           style={[StyleSheet.absoluteFill, styles.bufferingOverlay]}
         >
           <ActivityIndicator color={colors.primary} size="large" />
-          <Text style={{ color: "#fff", fontFamily: "Inter_600SemiBold", fontSize: 14, marginTop: 14 }}>
-            {compatibleStreamProgress === null ? "Preparing your movie" : "Preparing a compatible stream"}
-          </Text>
-          <Text style={{ color: "rgba(255,255,255,0.75)", fontFamily: "Inter_400Regular", fontSize: 12, marginTop: 6 }}>
-            {compatibleStreamProgress === null
-              ? "Playback starts as soon as the stream is ready."
-              : `${compatibleStreamProgress}% complete`}
-          </Text>
         </View>
       ) : null}
       {playbackError ? (

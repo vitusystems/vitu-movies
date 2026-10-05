@@ -399,6 +399,31 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
     const scaleFilter = scaleFilterFor1080p(video);
     const outputDir = join(workDir, "hls");
     await mkdir(outputDir, { recursive: true });
+    const uploadedSegments = new Set<string>();
+    const publishPartialPlaylist = async (playlist: string) => {
+      const assets = playlist
+        .split(/\r?\n/)
+        .filter((line) => /^segment-[0-9]{5}\.ts$/.test(line));
+      if (assets.length === 0) return;
+
+      await uploadSegments(outputDir, job.sourceId, assets, async () => undefined, uploadedSegments);
+      await putObject(
+        `hls/${job.sourceId}/index.m3u8`,
+        Buffer.from(playlist),
+        "application/vnd.apple.mpegurl",
+      );
+      if (job.playbackUrl === null) {
+        const [streaming] = await db.update(mediaTranscodeJobsTable)
+          .set({ playbackUrl: hlsPublicUrl(job.sourceId), updatedAt: new Date() })
+          .where(and(
+            eq(mediaTranscodeJobsTable.sourceId, job.sourceId),
+            eq(mediaTranscodeJobsTable.leaseOwner, owner),
+            eq(mediaTranscodeJobsTable.status, "processing"),
+          ))
+          .returning();
+        if (streaming) Object.assign(job, toTranscodeJob(streaming));
+      }
+    };
     stage = "ffmpeg";
     stageStartedAt = performance.now();
     await reportProgress(8, "encoding");
@@ -416,7 +441,16 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
         logger.warn({ err: error, sourceId: job.sourceId }, "Stream copy failed; retrying with fast encoding");
         await rm(outputDir, { recursive: true, force: true });
         await mkdir(outputDir, { recursive: true });
-        await runAdaptiveEncode(sourcePath, outputDir, audio, scaleFilter, probe.durationSeconds, onEncodeProgress, job.sourceId);
+        await runAdaptiveEncode(
+          sourcePath,
+          outputDir,
+          audio,
+          scaleFilter,
+          probe.durationSeconds,
+          onEncodeProgress,
+          job.sourceId,
+          publishPartialPlaylist,
+        );
       }
     } else {
       logger.info(
@@ -430,7 +464,16 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
         },
         "Re-encoding video for HLS compatibility",
       );
-      await runAdaptiveEncode(sourcePath, outputDir, audio, scaleFilter, probe.durationSeconds, onEncodeProgress, job.sourceId);
+      await runAdaptiveEncode(
+        sourcePath,
+        outputDir,
+        audio,
+        scaleFilter,
+        probe.durationSeconds,
+        onEncodeProgress,
+        job.sourceId,
+        publishPartialPlaylist,
+      );
     }
 
     stageDurationsMs.ffmpeg = Math.round(performance.now() - stageStartedAt);
@@ -440,7 +483,7 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
     // Publish segments before the manifest: a manifest is the atomic readiness marker.
     await reportProgress(78, "uploading-segments");
     await uploadSegments(outputDir, job.sourceId, assets, (completed, total) =>
-      reportProgress(78 + (completed / total) * 20, "uploading-segments"));
+      reportProgress(78 + (completed / total) * 20, "uploading-segments"), uploadedSegments);
     stageDurationsMs.segmentUpload = Math.round(performance.now() - stageStartedAt);
     stage = "manifest-upload";
     stageStartedAt = performance.now();
@@ -523,6 +566,7 @@ async function runAdaptiveEncode(
   durationSeconds: number,
   onProgress: (fraction: number) => Promise<void>,
   sourceId: string,
+  onPlaylistUpdate?: (playlist: string) => Promise<void>,
 ): Promise<void> {
   activeEncodingWorkers += 1;
   const threadCount = Math.max(
@@ -531,7 +575,17 @@ async function runAdaptiveEncode(
   );
   logger.info({ sourceId, activeEncodingWorkers, threadCount }, "Starting adaptive HLS video encode");
   try {
-    await runFfmpeg(input, outputDir, "encode", audio, scaleFilter, durationSeconds, onProgress, threadCount);
+    await runFfmpeg(
+      input,
+      outputDir,
+      "encode",
+      audio,
+      scaleFilter,
+      durationSeconds,
+      onProgress,
+      threadCount,
+      onPlaylistUpdate,
+    );
   } finally {
     activeEncodingWorkers = Math.max(0, activeEncodingWorkers - 1);
   }
@@ -628,19 +682,23 @@ async function uploadSegments(
   sourceId: string,
   assets: string[],
   onProgress: (completed: number, total: number) => Promise<void>,
+  uploadedAssets: Set<string> = new Set(),
 ): Promise<void> {
+  const pendingAssets = assets.filter((asset) => !uploadedAssets.has(asset));
+  if (pendingAssets.length === 0) return;
   let nextIndex = 0;
-  let completed = 0;
+  let completed = assets.length - pendingAssets.length;
   const workers = Array.from(
-    { length: Math.min(SEGMENT_UPLOAD_CONCURRENCY, assets.length) },
+    { length: Math.min(SEGMENT_UPLOAD_CONCURRENCY, pendingAssets.length) },
     async () => {
-      while (nextIndex < assets.length) {
-        const asset = assets[nextIndex++];
+      while (nextIndex < pendingAssets.length) {
+        const asset = pendingAssets[nextIndex++];
         await putObject(
           `hls/${sourceId}/${asset}`,
           await readFile(join(outputDir, asset)),
           "video/mp2t",
         );
+        uploadedAssets.add(asset);
         completed += 1;
         await onProgress(completed, assets.length);
       }
@@ -660,6 +718,7 @@ function runFfmpeg(
   durationSeconds = 0,
   onProgress: (fraction: number) => Promise<void> = async () => undefined,
   threadCount = 1,
+  onPlaylistUpdate?: (playlist: string) => Promise<void>,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const args = ["-y", "-i", input, "-map", "0:V:0"];
@@ -686,9 +745,9 @@ function runFfmpeg(
     }
     args.push(
       "-f", "hls", "-hls_time", "10", "-hls_list_size", "0",
-      "-hls_playlist_type", "vod",
+      "-hls_playlist_type", "event",
     );
-    if (mode === "encode") args.push("-hls_flags", "independent_segments");
+    if (mode === "encode") args.push("-hls_flags", "independent_segments+temp_file");
     args.push(
       "-progress", "pipe:1", "-nostats",
       "-hls_segment_filename", join(outputDir, "segment-%05d.ts"),
@@ -696,6 +755,30 @@ function runFfmpeg(
     );
     const child = spawn("ffmpeg", args, { stdio: ["ignore", "pipe", "ignore"] });
     let progressBuffer = "";
+    let lastPublishedPlaylist = "";
+    let playlistPublishInFlight = false;
+    let playlistPublishQueue = Promise.resolve();
+    const queuePlaylistPublish = () => {
+      if (!onPlaylistUpdate || playlistPublishInFlight) return;
+      playlistPublishInFlight = true;
+      playlistPublishQueue = playlistPublishQueue.then(async () => {
+        try {
+          const playlist = await readFile(join(outputDir, "index.m3u8"), "utf8");
+          if (playlist === lastPublishedPlaylist) return;
+          await onPlaylistUpdate(playlist);
+          lastPublishedPlaylist = playlist;
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+            logger.warn({ err: error }, "Could not publish an in-progress HLS playlist");
+          }
+        }
+      }).finally(() => {
+        playlistPublishInFlight = false;
+      });
+    };
+    const playlistWatcher = onPlaylistUpdate
+      ? setInterval(queuePlaylistPublish, 750)
+      : undefined;
     child.stdout?.on("data", (chunk: Buffer) => {
       progressBuffer += chunk.toString("utf8");
       const lines = progressBuffer.split(/\r?\n/);
@@ -710,8 +793,14 @@ function runFfmpeg(
         void onProgress(Math.min(1, elapsedSeconds / durationSeconds));
       }
     });
-    child.once("error", reject);
+    child.once("error", (error) => {
+      if (playlistWatcher) clearInterval(playlistWatcher);
+      reject(error);
+    });
     child.once("exit", async (code) => {
+      if (playlistWatcher) clearInterval(playlistWatcher);
+      queuePlaylistPublish();
+      await playlistPublishQueue;
       if (code !== 0) return reject(new Error(`ffmpeg exited with ${code}`));
       try {
         const playlist = await readFile(join(outputDir, "index.m3u8"), "utf8");

@@ -241,7 +241,10 @@ router.get("/hls/:sourceId/:asset", async (req, res) => {
       "Content-Type",
       asset.endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : "video/mp2t",
     );
-    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.setHeader(
+      "Cache-Control",
+      asset === "index.m3u8" ? "no-store" : "public, max-age=31536000, immutable",
+    );
     if (object.contentLength !== undefined) res.setHeader("Content-Length", String(object.contentLength));
     object.body.on("error", () => {
       if (!res.headersSent) res.status(502);
