@@ -7,7 +7,12 @@ import { performance } from "node:perf_hooks";
 import { and, asc, eq, isNull, lt, or } from "drizzle-orm";
 import { db, mediaTranscodeJobsTable } from "@workspace/db";
 import { downloadObjectInRanges } from "./media-download";
-import { runStreamingHlsEncode, writeSourceChunkToFfmpeg } from "./media-stream-transcode";
+import {
+  canStreamCopyVideo,
+  probeStreamingInput,
+  runStreamingHlsEncode,
+  writeSourceChunkToFfmpeg,
+} from "./media-stream-transcode";
 import {
   deleteObject,
   getObject,
@@ -39,6 +44,7 @@ const WORKER_HEARTBEAT_MS = 30 * 1000;
 const SEGMENT_UPLOAD_CONCURRENCY = 8;
 const MAX_FFMPEG_THREADS = 2;
 const STREAMING_SOURCE_MIN_BYTES = 8 * 1024 * 1024;
+const STREAMING_PROBE_BYTES = 4 * 1024 * 1024;
 const TARGET_TRANSCODE_DURATION_MS = 20 * 60 * 1000;
 let activeEncodingWorkers = 0;
 
@@ -441,6 +447,36 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
     if ((sourceMetadata.ContentLength ?? 0) >= STREAMING_SOURCE_MIN_BYTES) {
       stage = "ffmpeg";
       stageStartedAt = performance.now();
+      const initialBytes = await readStreamingProbePrefix(key, sourceMetadata.ContentLength ?? 0);
+      const initialProbe = initialBytes ? await probeStreamingInput(initialBytes) : null;
+      const initialVideo = initialProbe?.streams.find(
+        (stream) => stream.codec_type === "video" && !stream.disposition?.attached_pic,
+      );
+      const initialAudio = initialProbe?.streams.find((stream) => stream.codec_type === "audio");
+      const videoMode = canStreamCopyVideo(initialVideo) ? "copy" : "encode";
+      const copyAudio = videoMode === "copy" && initialAudio?.codec_name === "aac";
+      if (videoMode === "copy") {
+        logger.info(
+          {
+            sourceId: job.sourceId,
+            videoCodec: initialVideo?.codec_name,
+            pixelFormat: initialVideo?.pix_fmt,
+            copyAudio,
+          },
+          "Streaming HLS using compatible source video",
+        );
+      } else {
+        logger.info(
+          {
+            sourceId: job.sourceId,
+            videoCodec: initialVideo?.codec_name,
+            pixelFormat: initialVideo?.pix_fmt,
+            width: initialVideo?.width,
+            height: initialVideo?.height,
+          },
+          "Streaming HLS with compatibility encoding",
+        );
+      }
       const threadCount = Math.max(
         1,
         Math.min(MAX_FFMPEG_THREADS, Math.floor(availableParallelism() / (activeEncodingWorkers + 1))),
@@ -451,12 +487,15 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
           outputDir,
           onPlaylistUpdate: publishPartialPlaylist,
           threadCount,
+          videoMode,
+          copyAudio,
           downloadTo: async (input, signal) => {
             let acceptingInput = true;
             await downloadObjectInRanges({
               destination: sourcePath,
               totalBytes: sourceMetadata.ContentLength ?? 0,
               chunkSize: 4 * 1024 * 1024,
+              initialBytes,
               readRange: (range, rangeSignal) => getObject(key, rangeSignal, range),
               onRangeDownloaded: async ({ bytes }) => {
                 if (acceptingInput) {
@@ -781,6 +820,40 @@ async function probeMedia(input: string): Promise<ProbeResult> {
       }
     });
   });
+}
+
+async function readStreamingProbePrefix(key: string, totalBytes: number): Promise<Buffer | undefined> {
+  const prefixLength = Math.min(totalBytes, STREAMING_PROBE_BYTES);
+  const rangeEnd = prefixLength - 1;
+  try {
+    const response = await getObject(key, undefined, `bytes=0-${rangeEnd}`);
+    const contentRange = /^bytes (\d+)-(\d+)\/(\d+)$/i.exec(response.contentRange ?? "");
+    if (
+      !contentRange
+      || Number(contentRange[1]) !== 0
+      || Number(contentRange[2]) !== rangeEnd
+      || Number(contentRange[3]) !== totalBytes
+      || (response.contentLength !== undefined && response.contentLength !== prefixLength)
+    ) {
+      response.body.destroy();
+      throw new Error("Source video returned an invalid probe byte range");
+    }
+    const chunks: Buffer[] = [];
+    let receivedBytes = 0;
+    for await (const chunk of response.body) {
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      chunks.push(bytes);
+      receivedBytes += bytes.length;
+    }
+    if (receivedBytes !== prefixLength) throw new Error("Source video probe range was incomplete");
+    return Buffer.concat(chunks, prefixLength);
+  } catch (error) {
+    logger.warn(
+      { err: error, sourceBytes: totalBytes },
+      "Could not inspect the initial source range; using compatibility encoding",
+    );
+    return undefined;
+  }
 }
 
 async function uploadSegments(

@@ -12,6 +12,7 @@ export interface ObjectRange {
 export interface RangedDownloadOptions {
   destination: string;
   totalBytes: number;
+  initialBytes?: Buffer;
   readRange: (range: string, signal: AbortSignal) => Promise<ObjectRange>;
   onProgress: (downloadedBytes: number, totalBytes: number) => Promise<void>;
   onRangeDownloaded?: (range: { start: number; end: number; totalBytes: number; bytes: Buffer }) => Promise<void>;
@@ -30,6 +31,7 @@ export async function downloadObjectInRanges(options: RangedDownloadOptions): Pr
   const {
     destination,
     totalBytes,
+    initialBytes,
     readRange,
     onProgress,
     onRangeDownloaded,
@@ -43,6 +45,9 @@ export async function downloadObjectInRanges(options: RangedDownloadOptions): Pr
   if (!Number.isSafeInteger(totalBytes) || totalBytes <= 0) {
     throw new Error("Source video has no valid content length");
   }
+  if (initialBytes && initialBytes.length > totalBytes) {
+    throw new Error("Initial source bytes exceed the source content length");
+  }
   if (!Number.isSafeInteger(chunkSize) || chunkSize <= 0) {
     throw new Error("Source video range size must be a positive integer");
   }
@@ -51,8 +56,17 @@ export async function downloadObjectInRanges(options: RangedDownloadOptions): Pr
   }
 
   throwIfAborted(signal);
-  await writeFile(destination, new Uint8Array());
-  let downloadedBytes = 0;
+  await writeFile(destination, initialBytes ?? new Uint8Array());
+  let downloadedBytes = initialBytes?.length ?? 0;
+  if (downloadedBytes > 0) {
+    await onRangeDownloaded?.({
+      start: 0,
+      end: downloadedBytes - 1,
+      totalBytes,
+      bytes: initialBytes!,
+    });
+    await onProgress(downloadedBytes, totalBytes);
+  }
 
   while (downloadedBytes < totalBytes) {
     throwIfAborted(signal);

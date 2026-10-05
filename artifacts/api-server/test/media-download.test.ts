@@ -53,6 +53,38 @@ test("retries an incomplete byte range without duplicating partial bytes", async
   }
 });
 
+test("uses a verified initial prefix without requesting it again", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "vitu-media-download-"));
+  const destination = join(directory, "source.bin");
+  const requestedRanges: string[] = [];
+  const streamedRanges: Buffer[] = [];
+
+  try {
+    await downloadObjectInRanges({
+      destination,
+      totalBytes: 8,
+      chunkSize: 4,
+      initialBytes: Buffer.from([1, 2, 3, 4]),
+      readRange: async (range) => {
+        requestedRanges.push(range);
+        return {
+          body: Readable.from([Buffer.from([5, 6, 7, 8])]),
+          contentLength: 4,
+          contentRange: "bytes 4-7/8",
+        };
+      },
+      onRangeDownloaded: async ({ bytes }) => streamedRanges.push(bytes),
+      onProgress: async () => undefined,
+    });
+
+    assert.deepEqual(requestedRanges, ["bytes=4-7"]);
+    assert.deepEqual([...await readFile(destination)], [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.deepEqual(streamedRanges.map((chunk) => [...chunk]), [[1, 2, 3, 4], [5, 6, 7, 8]]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("cancels a stalled source range without retrying", async () => {
   const directory = await mkdtemp(join(tmpdir(), "vitu-media-download-"));
   const destination = join(directory, "source.bin");

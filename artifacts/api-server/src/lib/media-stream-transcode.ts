@@ -11,11 +11,88 @@ export interface StreamingHlsOptions {
   onPlaylistUpdate?: (playlist: string) => Promise<void>;
   signal?: AbortSignal;
   threadCount?: number;
+  videoMode?: "copy" | "encode";
+  copyAudio?: boolean;
+}
+
+export interface StreamingProbe {
+  streams: Array<{
+    codec_type?: string;
+    codec_name?: string;
+    pix_fmt?: string;
+    width?: number;
+    height?: number;
+    disposition?: { attached_pic?: number };
+  }>;
+}
+
+/** Probe a bounded source prefix; incomplete or unsupported containers fail closed. */
+export async function probeStreamingInput(prefix: Buffer): Promise<StreamingProbe | null> {
+  return new Promise((resolve) => {
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn("ffprobe", [
+        "-v", "error",
+        "-show_entries", "stream=codec_type,codec_name,pix_fmt,width,height:stream_disposition=attached_pic",
+        "-of", "json",
+        "pipe:0",
+      ], { stdio: ["pipe", "pipe", "ignore"] });
+    } catch {
+      resolve(null);
+      return;
+    }
+    const chunks: Buffer[] = [];
+    if (!child.stdin || !child.stdout) {
+      child.kill("SIGTERM");
+      resolve(null);
+      return;
+    }
+    child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+    child.stdin.on("error", () => undefined);
+    child.once("error", () => resolve(null));
+    child.once("close", (code) => {
+      if (code !== 0) {
+        resolve(null);
+        return;
+      }
+      try {
+        const result = JSON.parse(Buffer.concat(chunks).toString("utf8")) as StreamingProbe;
+        resolve({ streams: result.streams ?? [] });
+      } catch {
+        resolve(null);
+      }
+    });
+    child.stdin.end(prefix);
+  });
+}
+
+export function canStreamCopyVideo(video: StreamingProbe["streams"][number] | undefined): boolean {
+  if (
+    video?.codec_type !== "video"
+    || video.codec_name !== "h264"
+    || !["yuv420p", "yuvj420p"].includes(video.pix_fmt ?? "")
+    || !video.width
+    || !video.height
+  ) {
+    return false;
+  }
+  const landscape = video.width >= video.height;
+  const maxWidth = landscape ? 1920 : 1080;
+  const maxHeight = landscape ? 1080 : 1920;
+  return video.width <= maxWidth && video.height <= maxHeight;
 }
 
 /** Feed a source into FFmpeg as it arrives and validate the finalized event playlist. */
 export async function runStreamingHlsEncode(options: StreamingHlsOptions): Promise<void> {
-  const { outputDir, downloadTo, onPlaylistUpdate, signal, threadCount = 1 } = options;
+  const {
+    outputDir,
+    downloadTo,
+    onPlaylistUpdate,
+    signal,
+    threadCount = 1,
+    videoMode = "encode",
+    copyAudio = false,
+  } = options;
   const abortController = new AbortController();
   const abortFromCaller = () => abortController.abort(getAbortError(signal));
   signal?.addEventListener("abort", abortFromCaller, { once: true });
@@ -26,15 +103,23 @@ export async function runStreamingHlsEncode(options: StreamingHlsOptions): Promi
     "-i", "pipe:0",
     "-map", "0:V:0",
     "-map", "0:a:0?",
-    "-vf", "scale=w='if(gte(iw,ih),min(1920,iw),min(1080,iw))':h='if(gte(iw,ih),min(1080,ih),min(1920,ih))':force_original_aspect_ratio=decrease:force_divisible_by=2",
-    "-c:v", "libx264",
-    "-preset", "ultrafast",
-    "-threads", String(threadCount),
-    "-pix_fmt", "yuv420p",
-    "-sc_threshold", "0",
-    "-force_key_frames", "expr:gte(t,n_forced*10)",
-    "-c:a", "aac",
-    "-b:a", "128k",
+  ];
+  if (videoMode === "copy") {
+    args.push("-c:v", "copy", "-bsf:v", "h264_mp4toannexb");
+  } else {
+    args.push(
+      "-vf", "scale=w='if(gte(iw,ih),min(1920,iw),min(1080,iw))':h='if(gte(iw,ih),min(1080,ih),min(1920,ih))':force_original_aspect_ratio=decrease:force_divisible_by=2",
+      "-c:v", "libx264",
+      "-preset", "ultrafast",
+      "-threads", String(threadCount),
+      "-pix_fmt", "yuv420p",
+      "-sc_threshold", "0",
+      "-force_key_frames", "expr:gte(t,n_forced*10)",
+    );
+  }
+  args.push("-c:a", copyAudio ? "copy" : "aac");
+  if (!copyAudio) args.push("-b:a", "128k");
+  args.push(
     "-f", "hls",
     "-hls_time", "10",
     "-hls_list_size", "0",
@@ -42,7 +127,7 @@ export async function runStreamingHlsEncode(options: StreamingHlsOptions): Promi
     "-hls_flags", "independent_segments+temp_file",
     "-hls_segment_filename", join(outputDir, "segment-%05d.ts"),
     join(outputDir, "index.m3u8"),
-  ];
+  );
   const child = spawn("ffmpeg", args, { stdio: ["pipe", "ignore", "ignore"] });
   const killOnAbort = () => {
     if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
