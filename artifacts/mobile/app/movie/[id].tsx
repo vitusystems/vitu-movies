@@ -468,7 +468,7 @@ function PlayerView({
 
   const player = useVideoPlayer(sourceUrl, (p) => {
     p.bufferOptions = {
-      minBufferForPlayback: 10,
+      minBufferForPlayback: 2,
       preferredForwardBufferDuration: 10,
       waitsToMinimizeStalling: false,
     };
