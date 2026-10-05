@@ -1,10 +1,16 @@
 ---
-name: HLS codec compatibility
-description: Preserve browser HLS playback while avoiding unnecessary video re-encoding.
+name: Browser video compatibility
+description: Choose browser-compatible video codecs without unnecessary re-encoding.
 ---
 
-For web HLS playback, stream-copy only broadly compatible H.264 4:2:0 video. Other codecs should be transcoded unless support is verified across the app's playback clients. Use progressive originals only when their container and codecs are supported; keep HLS as the compatibility fallback.
+For browser playback copies, stream-copy only broadly compatible 8-bit H.264 4:2:0 video. Other video codecs need conversion unless support is verified across the app's clients. Use an MP4 container with AAC audio and fast-start metadata; do not assume a successful HTTP response makes an uploaded container playable.
 
-**Why:** HLS remuxing avoids expensive video encoding for common uploads, but unsupported codecs can fail in browser players such as hls.js. Production MKV files also showed successful HTTP byte ranges while browsers rejected the Matroska container.
+**Why:** Copying compatible video avoids expensive and lossy re-encoding. Production MKV sources returned successful HTTP byte ranges while browsers rejected their container. The user approved MP4 compatibility copies rather than restoring HLS processing.
 
-**How to apply:** Before expanding stream-copy eligibility, verify the codec on web and mobile clients and confirm generated playlists and segments still play correctly.
+**How to apply:** Check container, video pixel format, and audio codec together. Verify both the stored response and decoding, not just the MIME header or range status.
+
+The platform's automated Chromium browser reported no H.264/AAC support during verification, so its demuxer rejection alone is not evidence that a valid MP4 is broken. Check browser codec support before changing an otherwise verified file.
+
+**Why:** The same stored MP4 decoded correctly with FFmpeg, while the test browser returned empty support for H.264 and AAC.
+
+**How to apply:** Distinguish test-environment codec limitations from application failures, and disclose unverified browser behavior instead of claiming a successful browser test.

@@ -202,8 +202,8 @@ export function Layout({ children }: { children: ReactNode }) {
                 VITU
               </span>
               <p className="text-sm text-muted-foreground">
-                Premium African Cinema — stream and download the best Ugandan
-                movies, anytime.
+                Premium African Cinema — stream and download the best
+                movies, anytime. Translated and clear copies 
               </p>
               {/* Social Links */}
               <div className="flex items-center gap-3 pt-1 flex-wrap">
@@ -339,7 +339,7 @@ export function Layout({ children }: { children: ReactNode }) {
               </p>
             </div>
             <p className="text-xs text-muted-foreground/50">
-              A Product of Vitusystems
+              A Product of Vitu Systems
             </p>
           </div>
         </div>

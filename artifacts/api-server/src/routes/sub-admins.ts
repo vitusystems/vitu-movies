@@ -273,8 +273,9 @@ router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, re
     return;
   }
   const b = body.data;
+  let playbackReady = false;
   try {
-    await verifyUploadedVideoUrls([b.videoUrl, ...episodeVideoUrls(b.seasons)]);
+    playbackReady = await verifyUploadedVideoUrls([b.videoUrl, ...episodeVideoUrls(b.seasons)]);
   } catch (error) {
     if (error instanceof InvalidMovieVideoSourceError) {
       res.status(400).json({ error: error.message });
@@ -301,11 +302,13 @@ router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, re
     actors: b.actors || null,
     vj: b.isClearCopy ? null : req.subAdmin!.displayName,
     uploadedById: req.subAdmin!.id,
-    isPublished: true,
+    isPublished: playbackReady,
   }).returning();
-  void notifyPublishedMovie(row).catch((error) =>
-    req.log.error({ err: error, movieId: row.id }, "Could not notify users about published VJ movie"),
-  );
+  if (row.isPublished) {
+    void notifyPublishedMovie(row).catch((error) =>
+      req.log.error({ err: error, movieId: row.id }, "Could not notify users about published VJ movie"),
+    );
+  }
   return res.status(201).json({ id: row.id });
 });
 

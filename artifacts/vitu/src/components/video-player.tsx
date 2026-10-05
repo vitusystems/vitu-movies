@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import Hls from "hls.js";
 import { useAuth } from "@clerk/react";
-import { Play, Pause, Volume2, VolumeX, Maximize, Minimize, SkipForward, SkipBack, Download, RotateCcw, RotateCw, LoaderCircle } from "lucide-react";
+import { Play, Pause, Volume2, VolumeX, Maximize, Minimize, SkipForward, SkipBack, Download, RotateCcw, RotateCw } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
 
@@ -259,7 +259,19 @@ export function VideoPlayer({
       setPlaybackError(true);
       setIsPreparingPlayback(false);
     };
-    const handleVideoError = () => failPlayback();
+    let retries = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const handleVideoError = () => {
+      console.warn("Movie playback could not start", { code: video.error?.code });
+      failPlayback();
+      if (retries < 2) {
+        retries++;
+        retryTimer = setTimeout(() => {
+          playbackAttemptedRef.current = false;
+          video.load();
+        }, 5000 * retries);
+      }
+    };
     video.addEventListener("error", handleVideoError);
     const isHls = /\.m3u8(?:$|[?#])/i.test(playbackSrc);
     const source = playbackSrc.startsWith("/") ? `${window.location.origin}${basePath}${playbackSrc}` : playbackSrc;
@@ -293,6 +305,7 @@ export function VideoPlayer({
     }
 
     return () => {
+      if (retryTimer) clearTimeout(retryTimer);
       video.removeEventListener("error", handleVideoError);
       hls?.destroy();
       video.removeAttribute("src");
@@ -313,6 +326,11 @@ export function VideoPlayer({
     if (isPlaying) {
       videoRef.current.pause();
     } else {
+      if (playbackError || videoRef.current.error) {
+        playbackAttemptedRef.current = false;
+        setPlaybackError(false);
+        videoRef.current.load();
+      }
       void videoRef.current.play().catch(() => setIsPlaying(false));
     }
   };
@@ -500,7 +518,6 @@ export function VideoPlayer({
     >
       <video
         ref={videoRef}
-        src={src}
         poster={poster}
         tabIndex={0}
         aria-label={`${downloadTitle || "Movie"} video player. Press OK to play or pause; use left and right to seek.`}
@@ -520,30 +537,8 @@ export function VideoPlayer({
         controlsList="nodownload"
         disablePictureInPicture
         playsInline
-        preload="metadata"
+        preload="auto"
       />
-
-      {src && isPreparingPlayback && !playbackError && (
-        <div
-          className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/75 text-white"
-          role="status"
-          aria-live="polite"
-          aria-label="Loading playback"
-          data-testid="video-buffering"
-        >
-          <LoaderCircle size={56} className="animate-spin text-primary" aria-hidden="true" />
-          <span className="sr-only">Loading playback</span>
-        </div>
-      )}
-      {src && playbackError && (
-        <div
-          className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/75 px-6 text-center text-sm text-white"
-          role="alert"
-          data-testid="video-playback-error"
-        >
-          This movie could not be loaded. Please try again later.
-        </div>
-      )}
 
       {/* Center Play/Pause Overlay */}
       {!isPlaying && !isPreparingPlayback && (

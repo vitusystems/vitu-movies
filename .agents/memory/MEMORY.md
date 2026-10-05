@@ -4,10 +4,10 @@
 - [Drizzle analytics grouping](analytics-grouping.md) — repeated bound date-bucket intervals can produce non-equivalent GROUP BY expressions in PostgreSQL.
 - [Date-only analytics keys](analytics-date-only-keys.md) — keep calendar bucket values as strings; OpenAPI date format can turn them into timestamps.
 - [Playback resume and offline progress](playback-resume-scope.md) — resume is local per profile and device; managed offline-download progress is currently mobile-only.
-- [HLS codec compatibility](progressive-video-buffering.md) — remux only broadly compatible H.264 4:2:0; transcode other inputs unless playback support is verified.
+- [Browser video compatibility](progressive-video-buffering.md) — copy compatible H.264 4:2:0 into fast-start MP4/AAC; verify container and browser codec support together.
 - [Monorepo package installs](pnpm-package-installs.md) — target the owning workspace package when the package helper attempts to add dependencies at the root.
 - [Smart-TV native targets](tv-native-targets.md) — native TV delivery is platform-specific; choose the target ecosystem before implementation.
 - [VJ views and payout rules](vj-view-payout-rules.md) — preserve lifetime device-per-movie views and pool only qualified paid-title watch time per VJ.
 - [Wasabi public vs. server access](wasabi-public-vs-api-access.md) — a public object URL returning 403 does not prove credentialed API reads will fail.
 - [Vitu preview forwarding](vitu-preview-forwarding.md) — Vite can bind successfully while the managed artifact preview intermittently returns 502.
-- [Direct original-file playback](streaming-publication-readiness.md) — Play uploaded video sources directly; retain a 10-second forward buffer where supported and leave stored originals intact.
+- [MP4 playback-copy rules](streaming-publication-readiness.md) — one-time MP4 copies are approved; preserve originals, disable HLS processing, and retain the supported 10-second buffer.

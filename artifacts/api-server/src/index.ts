@@ -1,6 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
 import { startPaymentExpiryScheduler } from "./routes/payments";
+import { startMp4PlaybackWorker, stopMp4PlaybackWorker } from "./lib/mp4-worker";
 
 const rawPort = process.env["PORT"];
 
@@ -16,12 +17,20 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-app.listen(port, (err) => {
+const server = app.listen(port, (err) => {
   if (err) {
     logger.error({ err }, "Error listening on port");
     process.exit(1);
   }
 
   startPaymentExpiryScheduler();
+  startMp4PlaybackWorker();
   logger.info({ port }, "Server listening");
 });
+
+const shutdown = () => {
+  server.close();
+  void stopMp4PlaybackWorker().finally(() => process.exit(0));
+};
+process.once("SIGTERM", shutdown);
+process.once("SIGINT", shutdown);

@@ -807,29 +807,6 @@ function PlayerView({
           </View>
         </View>
       ) : null}
-      {!isReady && !playbackError ? (
-        <View
-          testID="video-buffering"
-          pointerEvents="none"
-          accessible
-          accessibilityRole="progressbar"
-          accessibilityLabel="Loading playback"
-          style={[StyleSheet.absoluteFill, styles.bufferingOverlay]}
-        >
-          <ActivityIndicator color={colors.primary} size="large" />
-        </View>
-      ) : null}
-      {playbackError ? (
-        <View
-          testID="video-playback-error"
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, styles.bufferingOverlay]}
-        >
-          <Text style={{ color: "#fff", fontFamily: "Inter_600SemiBold", fontSize: 14, textAlign: "center" }}>
-            This movie could not be loaded.
-          </Text>
-        </View>
-      ) : null}
       <RemotePressable
         onPress={onClose}
         style={[styles.closeBtn, Platform.isTV && styles.tvCloseBtn]}

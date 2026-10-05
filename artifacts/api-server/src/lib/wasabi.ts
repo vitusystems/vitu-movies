@@ -14,6 +14,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { randomBytes } from "crypto";
 import { createHash } from "node:crypto";
 import type { Readable } from "node:stream";
+import { open, stat } from "node:fs/promises";
 
 const REGION = process.env.WASABI_REGION || "ap-southeast-2";
 const ENDPOINT = process.env.WASABI_ENDPOINT || `https://s3.${REGION}.wasabisys.com`;
@@ -131,6 +132,57 @@ export async function putObject(key: string, body: Buffer, contentType: string):
     Body: body,
     ContentType: contentType,
   }));
+}
+
+/** Private, short-lived read access for the compatibility-copy worker. Never log this URL. */
+export async function presignReadObject(key: string): Promise<string> {
+  return getSignedUrl(client(), new GetObjectCommand({ Bucket: BUCKET, Key: key }), {
+    expiresIn: 24 * 60 * 60,
+  });
+}
+
+/** Upload a completed playback copy with bounded memory; originals are never overwritten. */
+export async function uploadPlaybackFile(
+  key: string,
+  filePath: string,
+  signal: AbortSignal,
+  onProgress: (percent: number) => void,
+): Promise<void> {
+  if (!/^playback-mp4\/[a-f0-9]{64}\/video\.mp4$/.test(key)) {
+    throw new Error("Invalid playback-copy destination");
+  }
+  const { size } = await stat(filePath);
+  if (!size) throw new Error("Playback copy is empty");
+  const uploadId = await createMultipartUpload(key, "video/mp4");
+  const file = await open(filePath, "r");
+  const parts: CompletedPart[] = [];
+  const partSize = multipartVideoPartSizeForFile(size);
+  try {
+    for (let position = 0; position < size; position += partSize) {
+      signal.throwIfAborted();
+      const buffer = Buffer.allocUnsafe(Math.min(partSize, size - position));
+      let filled = 0;
+      while (filled < buffer.length) {
+        const { bytesRead } = await file.read(buffer, filled, buffer.length - filled, position + filled);
+        if (!bytesRead) throw new Error("Unexpected end of playback copy");
+        filled += bytesRead;
+      }
+      const partNumber = parts.length + 1;
+      const result = await client().send(new UploadPartCommand({
+        Bucket: BUCKET, Key: key, UploadId: uploadId, PartNumber: partNumber, Body: buffer,
+      }), { abortSignal: signal });
+      if (!result.ETag) throw new Error("Playback upload part has no ETag");
+      parts.push({ PartNumber: partNumber, ETag: result.ETag });
+      onProgress(Math.round(((position + buffer.length) / size) * 100));
+    }
+    signal.throwIfAborted();
+    await completeMultipartUpload(key, uploadId, parts);
+  } catch (error) {
+    await abortMultipartUpload(key, uploadId).catch(() => {});
+    throw error;
+  } finally {
+    await file.close();
+  }
 }
 
 export function makeKey(prefix: string, originalName: string): string {

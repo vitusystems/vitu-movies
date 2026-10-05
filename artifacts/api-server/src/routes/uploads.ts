@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { queueMp4PlaybackCopy } from "../lib/mp4-playback";
 import {
   AbortMultipartUploadBody,
   AbortMultipartUploadResponse,
@@ -157,6 +158,7 @@ router.post("/multipart/complete", requireAdminOrSubAdmin, async (req: SubAdminA
       res.status(409).json({ error: "Uploaded video size did not match" });
       return;
     }
+    await queueMp4PlaybackCopy(key);
     res.json(CompleteMultipartUploadResponse.parse({
       key,
       publicUrl: publicUrlFor(key),

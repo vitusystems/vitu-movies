@@ -22,6 +22,7 @@ import { canDownloadWithPlan, canEarnVjWatchHours, isSubscriptionActive } from "
 import { requireAdmin } from "../lib/admin-auth";
 import { isValidStoredVideoKey, keyFromPublicUrl, presignDownloadUrl, sourceIdForKey } from "../lib/wasabi";
 import { imageUrlForClient } from "../lib/media-url";
+import { hasMp4PlaybackCopy } from "../lib/mp4-playback";
 import {
   InvalidMovieVideoSourceError,
   notifyPublishedMovie,
@@ -138,7 +139,7 @@ router.get("/", async (req, res) => {
   const likeCounts = await getLikeCounts(movies.map((movie) => movie.id));
 
   return res.json({
-    movies: movies.map((movie) => formatMovie(movie, req, likeCounts.get(movie.id) ?? 0)),
+    movies: await Promise.all(movies.map((movie) => formatMovie(movie, req, likeCounts.get(movie.id) ?? 0))),
     total: Number(countResult[0]?.count ?? 0),
   });
 });
@@ -170,10 +171,10 @@ router.get("/admin", requireAdmin, async (req, res) => {
   const likeCounts = await getLikeCounts(movies.map((movie) => movie.id));
 
   return res.json({
-    movies: movies.map((movie) => ({
-      ...formatMovie(movie, req, likeCounts.get(movie.id) ?? 0),
+    movies: await Promise.all(movies.map(async (movie) => ({
+      ...await formatMovie(movie, req, likeCounts.get(movie.id) ?? 0),
       isPublished: movie.isPublished,
-    })),
+    }))),
     total: Number(countResult[0]?.count ?? 0),
   });
 });
@@ -186,7 +187,7 @@ router.get("/featured", async (req, res) => {
     .orderBy(desc(moviesTable.createdAt))
     .limit(5);
   const likeCounts = await getLikeCounts(movies.map((movie) => movie.id));
-  return res.json(movies.map((movie) => formatMovie(movie, req, likeCounts.get(movie.id) ?? 0)));
+  return res.json(await Promise.all(movies.map((movie) => formatMovie(movie, req, likeCounts.get(movie.id) ?? 0))));
 });
 
 router.get("/vjs", async (_req, res) => {
@@ -253,9 +254,9 @@ router.get("/:id/related", async (req, res) => {
     .slice(0, 8);
 
   const likeCounts = await getLikeCounts(related.map(({ movie }) => movie.id));
-  return res.json(related.map(({ movie }) =>
+  return res.json(await Promise.all(related.map(({ movie }) =>
     formatMovie(movie, req, likeCounts.get(movie.id) ?? 0),
-  ));
+  )));
 });
 
 router.get("/:id", async (req, res) => {
@@ -266,7 +267,7 @@ router.get("/:id", async (req, res) => {
     .where(and(eq(moviesTable.id, params.data.id), eq(moviesTable.isPublished, true))).limit(1);
   if (!movie[0]) return res.status(404).json({ error: "Movie not found" });
   const likeCounts = await getLikeCounts([movie[0].id]);
-  return res.json(formatMovie(movie[0], req, likeCounts.get(movie[0].id) ?? 0));
+  return res.json(await formatMovie(movie[0], req, likeCounts.get(movie[0].id) ?? 0));
 });
 
 router.post("/:id/view", async (req, res) => {
@@ -525,8 +526,9 @@ router.post("/", requireAdmin, async (req, res) => {
   const body = CreateMovieBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Invalid body" });
 
+  let playbackReady = false;
   try {
-    await verifyUploadedVideoUrls([
+    playbackReady = await verifyUploadedVideoUrls([
       body.data.videoUrl,
       ...episodeVideoUrls(body.data.seasons),
     ]);
@@ -539,12 +541,14 @@ router.post("/", requireAdmin, async (req, res) => {
   const movieValues = body.data.isClearCopy
     ? { ...body.data, vj: null }
     : body.data;
-  const [movie] = await db.insert(moviesTable).values({ ...movieValues, isPublished: true } as any).returning();
-  void notifyPublishedMovie(movie).catch((error) =>
-    req.log.error({ err: error, movieId: movie.id }, "Could not notify users about published movie"),
-  );
+  const [movie] = await db.insert(moviesTable).values({ ...movieValues, isPublished: playbackReady } as any).returning();
+  if (movie.isPublished) {
+    void notifyPublishedMovie(movie).catch((error) =>
+      req.log.error({ err: error, movieId: movie.id }, "Could not notify users about published movie"),
+    );
+  }
 
-  return res.status(201).json(formatMovie(movie, req));
+  return res.status(201).json(await formatMovie(movie, req));
 });
 
 router.put("/:id", requireAdmin, async (req, res) => {
@@ -562,8 +566,9 @@ router.put("/:id", requireAdmin, async (req, res) => {
     ? body.data.seasons
     : existing.seasons;
   const updatedVideoUrl = body.data.videoUrl ?? existing.videoUrl;
+  let playbackReady = false;
   try {
-    await verifyUploadedVideoUrls([
+    playbackReady = await verifyUploadedVideoUrls([
       updatedVideoUrl,
       ...episodeVideoUrls(updatedSeasons),
     ]);
@@ -577,17 +582,22 @@ router.put("/:id", requireAdmin, async (req, res) => {
     ? { ...body.data, vj: null }
     : body.data;
   const [movie] = await db.update(moviesTable)
-    .set({ ...movieValues, isPublished: true } as any)
+    .set({
+      ...movieValues,
+      isPublished: playbackReady || (existing.isPublished
+        && updatedVideoUrl === existing.videoUrl
+        && JSON.stringify(episodeVideoUrls(updatedSeasons)) === JSON.stringify(episodeVideoUrls(existing.seasons))),
+    } as any)
     .where(eq(moviesTable.id, params.data.id))
     .returning();
   if (!movie) return res.status(404).json({ error: "Movie not found" });
-  if (!existing.isPublished) {
+  if (!existing.isPublished && movie.isPublished) {
     void notifyPublishedMovie(movie).catch((error) =>
       req.log.error({ err: error, movieId: movie.id }, "Could not notify users about published movie"),
     );
   }
   const likeCounts = await getLikeCounts([movie.id]);
-  return res.json(formatMovie(movie, req, likeCounts.get(movie.id) ?? 0));
+  return res.json(await formatMovie(movie, req, likeCounts.get(movie.id) ?? 0));
 });
 
 router.delete("/:id", requireAdmin, async (req, res) => {
@@ -598,14 +608,20 @@ router.delete("/:id", requireAdmin, async (req, res) => {
   return res.json({ success: true, message: "Movie deleted" });
 });
 
-function formatMovie(movie: typeof moviesTable.$inferSelect, req: Request, likeCount = 0) {
-  const playbackUrlFor = (source: string): string | null => {
+async function formatMovie(movie: typeof moviesTable.$inferSelect, req: Request, likeCount = 0) {
+  const playbackUrlFor = async (source: string): Promise<string | null> => {
     const key = keyFromPublicUrl(source);
-    return key && isValidStoredVideoKey(key)
-      ? `/api/media/movie/${movie.id}/${sourceIdForKey(key)}`
-      : null;
+    if (!key || !isValidStoredVideoKey(key)) return null;
+    const originalPath = `/api/media/movie/${movie.id}/${sourceIdForKey(key)}`;
+    if (!/\.(?:mp4|m4v)$/i.test(key)) return `${originalPath}/playback.mp4`;
+    // Keep existing MP4 uploads playable while their fast-start copies are prepared.
+    const ready = await hasMp4PlaybackCopy(key).catch((error) => {
+      req.log?.warn?.({ err: error, movieId: movie.id }, "Could not check MP4-copy readiness");
+      return false;
+    });
+    return ready ? `${originalPath}/playback.mp4` : originalPath;
   };
-  const moviePlaybackUrl = playbackUrlFor(movie.videoUrl);
+  const moviePlaybackUrl = await playbackUrlFor(movie.videoUrl);
   const seasons = seasonsSchema.safeParse(movie.seasons);
   return {
     id: movie.id,
@@ -622,13 +638,13 @@ function formatMovie(movie: typeof moviesTable.$inferSelect, req: Request, likeC
     isSeries: movie.isSeries,
     duration: movie.duration,
     seasons: seasons.success
-      ? seasons.data.map((season) => ({
+      ? await Promise.all(seasons.data.map(async (season) => ({
         ...season,
-        episodes: season.episodes.map((episode) => {
-          const playbackUrl = playbackUrlFor(episode.url);
+        episodes: await Promise.all(season.episodes.map(async (episode) => {
+          const playbackUrl = await playbackUrlFor(episode.url);
           return { ...episode, ...(playbackUrl ? { playbackUrl } : {}) };
-        }),
-      }))
+        })),
+      })))
       : null,
     actors: movie.actors ?? null,
     vj: movie.isClearCopy ? null : movie.vj ?? null,

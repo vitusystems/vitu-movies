@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { db, moviesTable, seasonsSchema } from "@workspace/db";
-import { headObject, keyFromPublicUrl, isValidVideoKey } from "./wasabi";
+import { headObject, keyFromPublicUrl, isValidStoredVideoKey } from "./wasabi";
+import { hasMp4PlaybackCopy, queueMp4PlaybackCopy } from "./mp4-playback";
 import { sendPushToAll } from "./push-helpers";
 import { logger } from "./logger";
 
@@ -11,7 +12,7 @@ function videoKeysFromUrls(videoUrls: string[]): string[] {
   for (const url of videoUrls) {
     const key = keyFromPublicUrl(url);
     if (!key) continue;
-    if (!isValidVideoKey(key)) {
+    if (!isValidStoredVideoKey(key) || key.startsWith("playback-mp4/")) {
       throw new InvalidMovieVideoSourceError("Videos stored in Wasabi must be uploaded through the video uploader.");
     }
     keys.add(key);
@@ -26,10 +27,17 @@ function movieVideoKeys(movie: typeof moviesTable.$inferSelect): string[] {
   return videoKeysFromUrls([movie.videoUrl, ...episodeUrls]);
 }
 
-/** Confirm that every uploaded Wasabi source exists before a movie is made public. */
-export async function verifyUploadedVideoUrls(videoUrls: string[]): Promise<void> {
+/** Verify originals, queue their MP4 copies, and report whether publication is safe. */
+export async function verifyUploadedVideoUrls(videoUrls: string[]): Promise<boolean> {
   const keys = videoKeysFromUrls(videoUrls);
+  return prepareVideoKeys(keys);
+}
+
+async function prepareVideoKeys(keys: string[]): Promise<boolean> {
   await Promise.all(keys.map((key) => headObject(key)));
+  for (const key of keys) await queueMp4PlaybackCopy(key);
+  const readiness = await Promise.all(keys.map((key) => hasMp4PlaybackCopy(key)));
+  return readiness.every(Boolean);
 }
 
 export async function notifyPublishedMovie(movie: typeof moviesTable.$inferSelect): Promise<void> {
@@ -58,7 +66,7 @@ export async function notifyPublishedMovie(movie: typeof moviesTable.$inferSelec
 }
 
 /**
- * Publishes uploaded drafts once their source objects exist; HLS jobs are not required.
+ * Publish uploaded drafts only after every movie/episode has its compatible MP4.
  * The conditional update is the single-winner gate for subscriber notifications.
  */
 export async function publishReadyDraftMovies(): Promise<void> {
@@ -67,7 +75,8 @@ export async function publishReadyDraftMovies(): Promise<void> {
 
   for (const movie of drafts) {
     try {
-      await Promise.all(movieVideoKeys(movie).map((key) => headObject(key)));
+      const ready = await prepareVideoKeys(movieVideoKeys(movie));
+      if (!ready) continue;
     } catch (error) {
       logger.warn({ err: error, movieId: movie.id }, "Uploaded video source is not available; keeping movie unpublished");
       continue;

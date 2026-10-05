@@ -1,10 +1,16 @@
 ---
 name: Streaming publication readiness
-description: Vitu's publication rule for uploaded movies and series.
+description: Vitu's approved MP4 compatibility-copy and publication rules.
 ---
 
-**Rule:** Play the verified uploaded video source directly; do not queue or run HLS/transcode chunk processing. Keep uploaded originals, existing HLS objects, and historical job records intact. Players autoplay once the source is playable and do not show “Preparing your movie.” Keep a 10-second forward buffer where the player supports it.
+**Rule:** The user approved one-time browser-compatible MP4 playback copies. Keep uploaded originals unchanged, and keep existing HLS objects and historical jobs intact. Do not restart HLS/chunk processing. Players should attempt autoplay without visible loading or playback-error overlays, retaining a 10-second forward buffer where supported.
 
-**Why:** The user asked to load videos in their uploaded form and retain the 10-second buffer, rather than processing source files into chunks. Direct playback may not support every uploaded container or codec.
+**Why:** Original-only playback failed for production MKV uploads despite successful byte-range responses. The user chose MP4 copies to restore browser playback without changing uploaded originals or using HLS chunks.
 
-**How to apply:** Keep multipart uploads and the published-movie range proxy. Do not reintroduce processing triggers, retry routes, startup recovery, or player transcode fallbacks. Leave stored objects and legacy job rows untouched; direct-only playback can fail on browsers/devices that do not support a source's format.
+**How to apply:** Store compatible derivatives separately, use stable copy URLs for playback, and retain originals for original-file downloads. New movies and series should not become public until every required playback copy is ready. Compatibility preparation must remain isolated from preserved historical HLS jobs.
+
+**Operational constraint:** Long-film MP4 preparation requires an always-running worker. Autoscale can stop background work when idle; persisted jobs and leases allow recovery but do not guarantee uninterrupted completion.
+
+**Why:** The current publishing type was Autoscale when the compatibility pipeline was introduced, and Replit documentation confirms idle deployments can scale to zero.
+
+**How to apply:** Recommend an always-running deployment or worker for production preparation; do not silently change the deployment type or imply Autoscale guarantees completion.
