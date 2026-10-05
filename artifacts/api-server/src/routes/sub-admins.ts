@@ -7,6 +7,8 @@ import { issueSubAdminToken, revokeSubAdminToken, requireSubAdmin, type SubAdmin
 import { GetVjAnalyticsResponse, VjCreateMovieBody } from "@workspace/api-zod";
 import { getVjWatchStats, isVjWithdrawalUnlocked, VJ_PAYOUT_RATE_UGX } from "../lib/vj-earnings";
 import { imageUrlForClient } from "../lib/media-url";
+import { getMovieMp4Preparations, retryFailedMovieMp4 } from "../lib/mp4-management";
+import { VjRetryMovieMp4Params } from "@workspace/api-zod";
 import { ACCOUNT_PASSWORD_POLICY_MESSAGE, isValidAccountPassword } from "../lib/password-policy";
 import {
   InvalidMovieVideoSourceError,
@@ -319,6 +321,7 @@ router.get("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res
     .where(eq(moviesTable.uploadedById, req.subAdmin!.id))
     .orderBy(sql`${moviesTable.createdAt} desc`);
   const watchStats = await getVjWatchStats(req.subAdmin!.id);
+  const preparation = await getMovieMp4Preparations(rows);
   return res.json(rows.map((movie) => {
     return {
       id: movie.id,
@@ -333,8 +336,22 @@ router.get("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res
       isPublished: movie.isPublished,
       videoUrl: movie.videoUrl,
       seasons: movie.seasons,
+      mp4Preparation: preparation.get(movie.id)!,
     };
   }));
+});
+
+router.post("/me/movies/:id/mp4-retry", requireSubAdmin, async (req: SubAdminAuthedRequest, res): Promise<void> => {
+  const params = VjRetryMovieMp4Params.safeParse(req.params);
+  if (!params.success) { res.status(400).json({ error: "Invalid movie id" }); return; }
+  const [movie] = await db.select().from(moviesTable).where(and(
+    eq(moviesTable.id, params.data.id),
+    eq(moviesTable.uploadedById, req.subAdmin!.id),
+  ));
+  if (!movie) { res.status(404).json({ error: "Movie not found" }); return; }
+  const requeued = await retryFailedMovieMp4(movie);
+  if (!requeued) { res.status(409).json({ error: "No failed MP4 jobs to retry. Refresh the status." }); return; }
+  res.json({ requeued });
 });
 
 // ---- Admin: manage sub-admins ----

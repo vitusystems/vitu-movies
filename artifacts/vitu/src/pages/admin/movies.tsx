@@ -4,7 +4,9 @@ import {
   getGetMovieDownloadsQueryKey,
   getListMoviesQueryKey,
   useGetMovieDownloads,
+  type AdminMovieListResponse,
 } from "@workspace/api-client-react";
+import { Mp4PreparationStatus } from "@/components/mp4-preparation";
 import { AdminLayout } from "@/components/admin-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,14 +25,6 @@ import { adminJson } from "@/lib/vj-fetch";
 
 interface Episode { ep: number; title: string; url: string; }
 interface Season { season: number; episodes: Episode[]; }
-interface AdminMovie extends Record<string, any> {
-  id: number;
-  isPublished: boolean;
-}
-interface AdminMovieListResponse {
-  movies: AdminMovie[];
-  total: number;
-}
 
 const defaultEpisode = (ep: number): Episode => ({ ep, title: "", url: "" });
 const defaultSeason = (season: number): Season => ({ season, episodes: [defaultEpisode(1)] });
@@ -56,7 +50,7 @@ export default function AdminMovies() {
     queryClient.invalidateQueries({ queryKey: ["admin-movies"] }),
   ]);
 
-  const { data: moviesData, isLoading } = useQuery({
+  const { data: moviesData, isLoading, error: moviesError } = useQuery({
     queryKey: ["admin-movies", search, page],
     queryFn: () => {
       const params = new URLSearchParams({
@@ -496,6 +490,7 @@ export default function AdminMovies() {
         </Dialog>
 
         <div className="border border-border/50 rounded-xl bg-card overflow-hidden">
+          {moviesError && <p role="alert" className="p-3 text-sm text-destructive">Could not refresh movie preparation status. {moviesError.message}</p>}
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/50">
@@ -540,8 +535,10 @@ export default function AdminMovies() {
                         <Badge variant={movie.isPublished ? "secondary" : "outline"}>
                           {movie.isPublished ? "Published" : "Draft"}
                         </Badge>
-                        {[movie.videoUrl, ...(movie.seasons ?? []).flatMap((season: Season) => season.episodes.map((episode) => episode.url))]
-                          .filter(Boolean).map((url: string) => <StreamingPreparation key={url} videoUrl={url} />)}
+                        <Mp4PreparationStatus movieId={movie.id} preparation={movie.mp4Preparation} role="admin"
+                          onRetried={invalidateCatalog} />
+                        {[movie.videoUrl, ...(movie.seasons ?? []).flatMap((season) => season.episodes.map((episode) => episode.url))]
+                          .filter(Boolean).map((url) => <StreamingPreparation key={url} videoUrl={url} />)}
                       </div>
                     </TableCell>
                     <TableCell className="text-right">

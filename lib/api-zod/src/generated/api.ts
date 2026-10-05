@@ -225,6 +225,9 @@ export const AdminListMoviesQueryParams = zod.object({
   offset: zod.coerce.number().optional(),
 });
 
+export const adminListMoviesResponseMoviesItemTwoMp4PreparationVideosItemProgressMin = 0;
+export const adminListMoviesResponseMoviesItemTwoMp4PreparationVideosItemProgressMax = 100;
+
 export const AdminListMoviesResponse = zod.object({
   movies: zod.array(
     zod
@@ -267,10 +270,63 @@ export const AdminListMoviesResponse = zod.object({
       .and(
         zod.object({
           isPublished: zod.boolean(),
+          mp4Preparation: zod.object({
+            total: zod.number(),
+            ready: zod.number(),
+            failed: zod.number(),
+            active: zod.number(),
+            videos: zod.array(
+              zod.object({
+                label: zod.string(),
+                status: zod.enum([
+                  "pending",
+                  "processing",
+                  "ready",
+                  "failed",
+                  "missing",
+                  "external",
+                ]),
+                progress: zod
+                  .number()
+                  .min(
+                    adminListMoviesResponseMoviesItemTwoMp4PreparationVideosItemProgressMin,
+                  )
+                  .max(
+                    adminListMoviesResponseMoviesItemTwoMp4PreparationVideosItemProgressMax,
+                  ),
+                stage: zod.string(),
+                error: zod.string().nullable(),
+              }),
+            ),
+          }),
         }),
       ),
   ),
   total: zod.number(),
+});
+
+/**
+ * @summary Retry only failed MP4 copies for a movie and its episodes (admin)
+ */
+
+export const AdminRetryMovieMp4Params = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const AdminRetryMovieMp4Response = zod.object({
+  requeued: zod.number(),
+});
+
+/**
+ * @summary Retry failed MP4 copies for the authenticated VJ's own upload
+ */
+
+export const VjRetryMovieMp4Params = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const VjRetryMovieMp4Response = zod.object({
+  requeued: zod.number(),
 });
 
 /**
@@ -1539,8 +1595,11 @@ export const GetAdminVjAnalyticsResponse = zod.object({
 /**
  * @summary List movies uploaded by the current VJ
  */
+export const listVjMoviesResponseMp4PreparationVideosItemProgressMin = 0;
+export const listVjMoviesResponseMp4PreparationVideosItemProgressMax = 100;
+
 export const ListVjMoviesResponseItem = zod.object({
-  videoUrl: zod.string().optional(),
+  videoUrl: zod.string(),
   seasons: zod
     .array(
       zod.object({
@@ -1555,7 +1614,7 @@ export const ListVjMoviesResponseItem = zod.object({
         ),
       }),
     )
-    .nullish(),
+    .nullable(),
   id: zod.number(),
   title: zod.string(),
   imageUrl: zod.string(),
@@ -1566,6 +1625,31 @@ export const ListVjMoviesResponseItem = zod.object({
   watchHours: zod.number(),
   createdAt: zod.string(),
   isPublished: zod.boolean(),
+  mp4Preparation: zod.object({
+    total: zod.number(),
+    ready: zod.number(),
+    failed: zod.number(),
+    active: zod.number(),
+    videos: zod.array(
+      zod.object({
+        label: zod.string(),
+        status: zod.enum([
+          "pending",
+          "processing",
+          "ready",
+          "failed",
+          "missing",
+          "external",
+        ]),
+        progress: zod
+          .number()
+          .min(listVjMoviesResponseMp4PreparationVideosItemProgressMin)
+          .max(listVjMoviesResponseMp4PreparationVideosItemProgressMax),
+        stage: zod.string(),
+        error: zod.string().nullable(),
+      }),
+    ),
+  }),
 });
 export const ListVjMoviesResponse = zod.array(ListVjMoviesResponseItem);
 

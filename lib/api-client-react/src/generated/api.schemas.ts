@@ -348,10 +348,43 @@ export interface VjAnalytics {
   uploadsByMonth: VjMonthlyUploadsPoint[];
 }
 
-export interface VjMovie {
-  videoUrl?: string;
+export type Mp4VideoPreparationStatus =
+  (typeof Mp4VideoPreparationStatus)[keyof typeof Mp4VideoPreparationStatus];
+
+export const Mp4VideoPreparationStatus = {
+  pending: "pending",
+  processing: "processing",
+  ready: "ready",
+  failed: "failed",
+  missing: "missing",
+  external: "external",
+} as const;
+
+export interface Mp4VideoPreparation {
+  label: string;
+  status: Mp4VideoPreparationStatus;
+  /**
+   * @minimum 0
+   * @maximum 100
+   */
+  progress: number;
+  stage: string;
   /** @nullable */
-  seasons?: Season[] | null;
+  error: string | null;
+}
+
+export interface Mp4Preparation {
+  total: number;
+  ready: number;
+  failed: number;
+  active: number;
+  videos: Mp4VideoPreparation[];
+}
+
+export interface VjMovie {
+  videoUrl: string;
+  /** @nullable */
+  seasons: Season[] | null;
   id: number;
   title: string;
   imageUrl: string;
@@ -362,6 +395,7 @@ export interface VjMovie {
   watchHours: number;
   createdAt: string;
   isPublished: boolean;
+  mp4Preparation: Mp4Preparation;
 }
 
 export type CreateSubAdminBodyRole =
@@ -492,8 +526,13 @@ export interface Movie {
   createdAt: string;
 }
 
+export interface Mp4RetryResult {
+  requeued: number;
+}
+
 export type AdminMovie = Movie & {
   isPublished: boolean;
+  mp4Preparation: Mp4Preparation;
 };
 
 export interface AdminMovieListResponse {

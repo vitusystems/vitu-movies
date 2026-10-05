@@ -56,6 +56,7 @@ import type {
   MovieDownloads,
   MovieStats,
   MovieViewBody,
+  Mp4RetryResult,
   MultipartUploadAbortBody,
   MultipartUploadAbortResponse,
   MultipartUploadCompleteBody,
@@ -900,6 +901,174 @@ export function useAdminListMovies<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Retry only failed MP4 copies for a movie and its episodes (admin)
+ */
+export const getAdminRetryMovieMp4Url = (id: number) => {
+  return `/api/movies/${id}/mp4-retry`;
+};
+
+export const adminRetryMovieMp4 = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Mp4RetryResult> => {
+  return customFetch<Mp4RetryResult>(getAdminRetryMovieMp4Url(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getAdminRetryMovieMp4MutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminRetryMovieMp4>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminRetryMovieMp4>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["adminRetryMovieMp4"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminRetryMovieMp4>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return adminRetryMovieMp4(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminRetryMovieMp4MutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminRetryMovieMp4>>
+>;
+
+export type AdminRetryMovieMp4MutationError = ErrorType<void>;
+
+/**
+ * @summary Retry only failed MP4 copies for a movie and its episodes (admin)
+ */
+export const useAdminRetryMovieMp4 = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminRetryMovieMp4>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminRetryMovieMp4>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getAdminRetryMovieMp4MutationOptions(options));
+};
+
+/**
+ * @summary Retry failed MP4 copies for the authenticated VJ's own upload
+ */
+export const getVjRetryMovieMp4Url = (id: number) => {
+  return `/api/sub-admins/me/movies/${id}/mp4-retry`;
+};
+
+export const vjRetryMovieMp4 = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Mp4RetryResult> => {
+  return customFetch<Mp4RetryResult>(getVjRetryMovieMp4Url(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getVjRetryMovieMp4MutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof vjRetryMovieMp4>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof vjRetryMovieMp4>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["vjRetryMovieMp4"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof vjRetryMovieMp4>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return vjRetryMovieMp4(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type VjRetryMovieMp4MutationResult = NonNullable<
+  Awaited<ReturnType<typeof vjRetryMovieMp4>>
+>;
+
+export type VjRetryMovieMp4MutationError = ErrorType<void>;
+
+/**
+ * @summary Retry failed MP4 copies for the authenticated VJ's own upload
+ */
+export const useVjRetryMovieMp4 = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof vjRetryMovieMp4>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof vjRetryMovieMp4>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getVjRetryMovieMp4MutationOptions(options));
+};
 
 /**
  * @summary Get featured movies for hero display

@@ -24,6 +24,7 @@ import { isValidStoredVideoKey, keyFromPublicUrl, presignDownloadUrl, sourceIdFo
 import { imageUrlForClient } from "../lib/media-url";
 import { hasMp4PlaybackCopy } from "../lib/mp4-playback";
 import { streamingPlaybackUrl } from "../lib/streaming-playback";
+import { getMovieMp4Preparations, retryFailedMovieMp4 } from "../lib/mp4-management";
 import {
   InvalidMovieVideoSourceError,
   notifyPublishedMovie,
@@ -170,14 +171,28 @@ router.get("/admin", requireAdmin, async (req, res) => {
     db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(whereClause),
   ]);
   const likeCounts = await getLikeCounts(movies.map((movie) => movie.id));
+  const preparation = await getMovieMp4Preparations(movies);
 
   return res.json({
     movies: await Promise.all(movies.map(async (movie) => ({
       ...await formatMovie(movie, req, likeCounts.get(movie.id) ?? 0),
       isPublished: movie.isPublished,
+      mp4Preparation: preparation.get(movie.id)!,
     }))),
     total: Number(countResult[0]?.count ?? 0),
   });
+});
+
+router.post("/:id/mp4-retry", requireAdmin, async (req, res): Promise<void> => {
+  const params = GetMovieParams.safeParse(req.params);
+  if (!params.success || params.data.id < 1) {
+    res.status(400).json({ error: "Invalid movie id" }); return;
+  }
+  const [movie] = await db.select().from(moviesTable).where(eq(moviesTable.id, params.data.id));
+  if (!movie) { res.status(404).json({ error: "Movie not found" }); return; }
+  const requeued = await retryFailedMovieMp4(movie);
+  if (!requeued) { res.status(409).json({ error: "No failed MP4 jobs to retry. Refresh the status." }); return; }
+  res.json({ requeued });
 });
 
 router.get("/featured", async (req, res) => {

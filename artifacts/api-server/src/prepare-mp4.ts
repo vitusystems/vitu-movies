@@ -57,7 +57,8 @@ async function main() {
   if (runner.stopping) return;
   if (args.includes("--retry-failed")) {
     await db.update(mediaTranscodeJobsTable).set({
-      status: "pending", stage: "queued-mp4", error: null, updatedAt: new Date(),
+      status: "pending", stage: "queued-mp4", progress: 0, error: null,
+      playbackUrl: null, leaseOwner: null, leaseExpiresAt: null, updatedAt: new Date(),
     }).where(and(like(mediaTranscodeJobsTable.sourceId, "mp4:%"), eq(mediaTranscodeJobsTable.status, "failed")));
   }
   logger.info("MP4 playback sources queued");

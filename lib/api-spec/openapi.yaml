@@ -277,6 +277,52 @@ paths:
               schema:
                 $ref: "#/components/schemas/AdminMovieListResponse"
 
+  /movies/{id}/mp4-retry:
+    post:
+      operationId: adminRetryMovieMp4
+      tags: [movies]
+      summary: Retry only failed MP4 copies for a movie and its episodes (admin)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Failed jobs requeued atomically
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mp4RetryResult" }
+        "401":
+          description: Admin authentication required
+        "404":
+          description: Movie not found
+        "409":
+          description: No failed MP4 jobs to retry
+
+  /sub-admins/me/movies/{id}/mp4-retry:
+    post:
+      operationId: vjRetryMovieMp4
+      tags: [sub-admins]
+      summary: Retry failed MP4 copies for the authenticated VJ's own upload
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Failed jobs requeued atomically
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mp4RetryResult" }
+        "401":
+          description: VJ authentication required
+        "404":
+          description: Movie not found or not owned by this VJ
+        "409":
+          description: No failed MP4 jobs to retry
+
   /movies/featured:
     get:
       operationId: getFeaturedMovies
@@ -2136,7 +2182,9 @@ components:
           type: string
         isPublished:
           type: boolean
-      required: [id, title, imageUrl, isSeries, genre, year, viewCount, watchHours, createdAt, isPublished]
+        mp4Preparation:
+          $ref: "#/components/schemas/Mp4Preparation"
+      required: [id, title, imageUrl, isSeries, genre, year, viewCount, watchHours, createdAt, isPublished, mp4Preparation, videoUrl, seasons]
 
     CreateSubAdminBody:
       type: object
@@ -2347,6 +2395,36 @@ components:
           type: string
       required: [id, title, description, imageUrl, videoUrl, genre, year, rating, isFree, isFeatured, isSeries, isClearCopy, duration, viewCount, likeCount, createdAt]
 
+    Mp4VideoPreparation:
+      type: object
+      required: [label, status, progress, stage, error]
+      properties:
+        label: { type: string }
+        status:
+          type: string
+          enum: [pending, processing, ready, failed, missing, external]
+        progress: { type: integer, minimum: 0, maximum: 100 }
+        stage: { type: string }
+        error: { type: [string, "null"] }
+
+    Mp4Preparation:
+      type: object
+      required: [total, ready, failed, active, videos]
+      properties:
+        total: { type: integer }
+        ready: { type: integer }
+        failed: { type: integer }
+        active: { type: integer }
+        videos:
+          type: array
+          items: { $ref: "#/components/schemas/Mp4VideoPreparation" }
+
+    Mp4RetryResult:
+      type: object
+      required: [requeued]
+      properties:
+        requeued: { type: integer }
+
     AdminMovieListResponse:
       type: object
       properties:
@@ -2365,7 +2443,9 @@ components:
           properties:
             isPublished:
               type: boolean
-          required: [isPublished]
+            mp4Preparation:
+              $ref: "#/components/schemas/Mp4Preparation"
+          required: [isPublished, mp4Preparation]
 
     CreateMovieBody:
       type: object

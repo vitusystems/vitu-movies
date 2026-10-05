@@ -3,7 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db, pool, mediaTranscodeJobsTable, moviesTable, seasonsSchema } from "@workspace/db";
 import { logger } from "./logger";
 import { isWasabiConfigured, isValidStoredVideoKey, keyFromPublicUrl, publicUrlFor } from "./wasabi";
-import { hasMp4PlaybackCopy, invalidateMp4Readiness, mp4ObjectKey, queueMp4PlaybackCopy } from "./mp4-playback";
+import { hasMp4PlaybackCopy, invalidateMp4Readiness, mp4JobId, mp4ObjectKey, queueMp4PlaybackCopy } from "./mp4-playback";
 import { createMp4PlaybackCopy, safeMediaDiagnostic } from "./mp4-converter";
 import { publishReadyDraftMovies } from "./movie-publication";
 import { createStreamingPlayback } from "./streaming-converter";
@@ -38,7 +38,10 @@ export async function discoverMoviePlaybackCopies(): Promise<void> {
 }
 
 /** Global DB advisory lock bounds preparation to one film across API replicas. */
-export async function runOneMp4Job(): Promise<boolean> {
+export async function runOneMp4Job(sourceKey?: string): Promise<boolean> {
+  if (sourceKey && (!isValidStoredVideoKey(sourceKey) || sourceKey.startsWith("playback-mp4/"))) {
+    throw new Error("Invalid original video source");
+  }
   if (busy || stopping || !isWasabiConfigured) return false;
   busy = true;
   const connection = await pool.connect().catch((error) => { busy = false; throw error; });
@@ -58,6 +61,7 @@ export async function runOneMp4Job(): Promise<boolean> {
       WHERE source_id = (
         SELECT source_id FROM media_transcode_jobs
         WHERE (source_id LIKE 'mp4:%' OR source_id LIKE 'stream:%') AND source_key IS NOT NULL
+          ${sourceKey ? sql`AND source_id = ${mp4JobId(sourceKey)}` : sql``}
           AND (status = 'pending' OR (status = 'processing' AND (lease_expires_at IS NULL OR lease_expires_at < NOW())))
         ORDER BY CASE WHEN source_id LIKE 'stream:%' THEN 0 ELSE 1 END, created_at ASC LIMIT 1
         FOR UPDATE SKIP LOCKED

@@ -11,3 +11,4 @@
 - [Wasabi public vs. server access](wasabi-public-vs-api-access.md) — a public object URL returning 403 does not prove credentialed API reads will fail.
 - [Vitu preview forwarding](vitu-preview-forwarding.md) — Vite can bind successfully while the managed artifact preview intermittently returns 502.
 - [Streaming and publication rules](streaming-publication-readiness.md) — restore post-upload chunks and truthful progress; publish only verified video, preserve originals, and leave CDN aside.
+- [Route merge safety](merge-route-safety.md) — automatic merges can move code between similar handlers without markers; verify merged routes and permissions.

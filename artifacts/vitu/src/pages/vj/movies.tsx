@@ -5,35 +5,27 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Eye } from "lucide-react";
 import { Link } from "wouter";
+import type { VjMovie } from "@workspace/api-client-react";
+import { Mp4PreparationStatus } from "@/components/mp4-preparation";
 import { StreamingPreparation } from "@/components/streaming-preparation";
 
-interface Row {
-  id: number;
-  title: string;
-  imageUrl: string;
-  isSeries: boolean;
-  genre: string;
-  year: number;
-  viewCount: number;
-  watchHours: number;
-  createdAt: string;
-  isPublished: boolean;
-  videoUrl: string;
-  seasons?: { episodes: { url: string }[] }[];
-}
+type Row = VjMovie;
 
 export default function VjMovies() {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
     let mounted = true;
     const loadMovies = async () => {
       try {
         const data = await vjJson<Row[]>("/api/sub-admins/me/movies");
-        if (mounted) setRows(data);
-      } catch {
+        if (mounted) { setRows(data); setLoadError(null); }
+      } catch (error) {
         // Keep the last successful list visible if a background refresh fails.
+        if (mounted) setLoadError(error instanceof Error ? error.message : "Request failed");
       } finally {
         if (mounted) setLoading(false);
       }
@@ -44,7 +36,7 @@ export default function VjMovies() {
       mounted = false;
       window.clearInterval(interval);
     };
-  }, []);
+  }, [refresh]);
 
   return (
     <VjLayout>
@@ -54,6 +46,7 @@ export default function VjMovies() {
           <p className="text-sm text-muted-foreground mt-1">Unique device views and qualified watch hours by title. Earnings use the pooled total across your paid titles.</p>
         </div>
         <div className="border border-border/50 rounded-xl bg-card overflow-hidden">
+          {loadError && <p role="alert" className="p-3 text-sm text-destructive">Could not refresh movie preparation status. {loadError}</p>}
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/50">
@@ -73,8 +66,6 @@ export default function VjMovies() {
               ) : rows.map((m) => (
                 <TableRow key={m.id}>
                   <TableCell>
-                    {[m.videoUrl, ...(m.seasons ?? []).flatMap((season) => season.episodes.map((episode) => episode.url))]
-                      .filter(Boolean).map((url) => <StreamingPreparation key={url} videoUrl={url} authMode="vj" />)}
                     {m.isPublished ? (
                       <Link href={`/movie/${m.id}`} className="flex items-center gap-3 hover:text-primary">
                         <img src={m.imageUrl} alt={m.title} className="w-10 h-14 object-cover rounded bg-muted" />
@@ -106,6 +97,10 @@ export default function VjMovies() {
                     ) : (
                       <Badge variant="outline">Draft</Badge>
                     )}
+                    <Mp4PreparationStatus movieId={m.id} preparation={m.mp4Preparation} role="vj"
+                      onRetried={() => setRefresh((value) => value + 1)} />
+                    {[m.videoUrl, ...(m.seasons ?? []).flatMap((season) => season.episodes.map((episode) => episode.url))]
+                      .filter(Boolean).map((url) => <StreamingPreparation key={url} videoUrl={url} authMode="vj" />)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums"><span className="inline-flex items-center gap-1.5"><Eye size={14} className="text-muted-foreground" />{m.viewCount.toLocaleString()}</span></TableCell>
                   <TableCell className="text-right tabular-nums">{m.watchHours.toLocaleString(undefined, { maximumFractionDigits: 2 })}</TableCell>

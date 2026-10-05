@@ -24,6 +24,7 @@ await build({
     "clear-copy-movies.test": path.resolve(artifactDir, "test/clear-copy-movies.test.ts"),
     "mp4-playback.test": path.resolve(artifactDir, "test/mp4-playback.test.ts"),
     "mp4-runner-shutdown.test": path.resolve(artifactDir, "test/mp4-runner-shutdown.test.ts"),
+    "mp4-management.test": path.resolve(artifactDir, "test/mp4-management.test.ts"),
     "playback-fixture": path.resolve(artifactDir, "test/playback-fixture.ts"),
     "streaming-playback.test": path.resolve(artifactDir, "test/streaming-playback.test.ts"),
     "streaming-fixture": path.resolve(artifactDir, "test/streaming-fixture.ts"),
