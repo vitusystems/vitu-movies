@@ -238,7 +238,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
       toast({
         title: `${kind === "video" ? "Video" : "Image"} uploaded`,
         description: kind === "video"
-          ? `${file.name} uploaded. Playback preparation is running in the background.`
+          ? `${file.name} uploaded.`
           : file.name,
       });
     } catch (err: any) {

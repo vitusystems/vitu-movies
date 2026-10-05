@@ -209,88 +209,6 @@ export interface MultipartUploadAbortResponse {
   aborted: boolean;
 }
 
-export interface TranscodeUploadBody {
-  key: string;
-}
-
-export type TranscodeStatusStatus =
-  (typeof TranscodeStatusStatus)[keyof typeof TranscodeStatusStatus];
-
-export const TranscodeStatusStatus = {
-  pending: "pending",
-  processing: "processing",
-  ready: "ready",
-  failed: "failed",
-} as const;
-
-export interface TranscodeStatus {
-  sourceId: string;
-  status: TranscodeStatusStatus;
-  /**
-   * @minimum 0
-   * @maximum 100
-   */
-  progress: number;
-  stage: string;
-  /** @nullable */
-  playbackUrl: string | null;
-  /** @nullable */
-  error: string | null;
-}
-
-export type AdminTranscodeJobStatus =
-  (typeof AdminTranscodeJobStatus)[keyof typeof AdminTranscodeJobStatus];
-
-export const AdminTranscodeJobStatus = {
-  pending: "pending",
-  processing: "processing",
-  failed: "failed",
-} as const;
-
-export interface AdminTranscodeJob {
-  sourceId: string;
-  /** @nullable */
-  sourceKey: string | null;
-  status: AdminTranscodeJobStatus;
-  /**
-   * @minimum 0
-   * @maximum 100
-   */
-  progress: number;
-  stage: string;
-  /** @nullable */
-  error: string | null;
-  updatedAt: string;
-}
-
-export type VjFailedTranscodeJobStatus =
-  (typeof VjFailedTranscodeJobStatus)[keyof typeof VjFailedTranscodeJobStatus];
-
-export const VjFailedTranscodeJobStatus = {
-  failed: "failed",
-} as const;
-
-export interface VjFailedTranscodeJob {
-  sourceId: string;
-  /** @nullable */
-  sourceKey: string | null;
-  status: VjFailedTranscodeJobStatus;
-  /**
-   * @minimum 0
-   * @maximum 100
-   */
-  progress: number;
-  stage: string;
-  /** @nullable */
-  error: string | null;
-  updatedAt: string;
-}
-
-export interface TranscodeJobDeleteResponse {
-  success: boolean;
-  message: string;
-}
-
 export interface SubAdmin {
   id: number;
   username: string;
@@ -398,15 +316,6 @@ export interface VjAnalytics {
   uploadsByMonth: VjMonthlyUploadsPoint[];
 }
 
-export type VjMovieStreamingStatus =
-  (typeof VjMovieStreamingStatus)[keyof typeof VjMovieStreamingStatus];
-
-export const VjMovieStreamingStatus = {
-  processing: "processing",
-  failed: "failed",
-  ready: "ready",
-} as const;
-
 export interface VjMovie {
   id: number;
   title: string;
@@ -418,8 +327,6 @@ export interface VjMovie {
   watchHours: number;
   createdAt: string;
   isPublished: boolean;
-  streamingProgress: number;
-  streamingStatus: VjMovieStreamingStatus;
 }
 
 export type CreateSubAdminBodyRole =
@@ -550,39 +457,8 @@ export interface Movie {
   createdAt: string;
 }
 
-export type AdminMovieStreamingStatus =
-  (typeof AdminMovieStreamingStatus)[keyof typeof AdminMovieStreamingStatus];
-
-export const AdminMovieStreamingStatus = {
-  processing: "processing",
-  failed: "failed",
-  ready: "ready",
-} as const;
-
-export type MovieVideoProcessingJobStatus =
-  (typeof MovieVideoProcessingJobStatus)[keyof typeof MovieVideoProcessingJobStatus];
-
-export const MovieVideoProcessingJobStatus = {
-  pending: "pending",
-  processing: "processing",
-  ready: "ready",
-  failed: "failed",
-} as const;
-
-export interface MovieVideoProcessingJob {
-  sourceId: string;
-  sourceKey: string | null;
-  status: MovieVideoProcessingJobStatus;
-  progress: number;
-  stage: string;
-  error: string | null;
-}
-
 export type AdminMovie = Movie & {
   isPublished: boolean;
-  streamingProgress: number;
-  streamingStatus: AdminMovieStreamingStatus;
-  videoJobs: MovieVideoProcessingJob[];
 };
 
 export interface AdminMovieListResponse {

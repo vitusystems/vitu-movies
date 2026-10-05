@@ -99,10 +99,6 @@ export function sourceIdForKey(key: string): string {
   return createHash("sha256").update(key).digest("hex");
 }
 
-export function hlsPublicUrl(sourceId: string): string {
-  return `/api/media/hls/${encodeURIComponent(sourceId)}/index.m3u8`;
-}
-
 export async function headObject(key: string) {
   if (!isWasabiConfigured) throw new Error("Wasabi not configured");
   return client().send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }));

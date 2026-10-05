@@ -36,7 +36,6 @@ import {
   useRecordMovieDownload,
   useStartMovieWatchSession,
   useUpdateMovieWatchSession,
-  usePrepareMoviePlayback,
 } from "@workspace/api-client-react";
 
 const RESUME_MIN_SECONDS = 5;
@@ -463,7 +462,6 @@ function PlayerView({
   const isHlsSource = /\.m3u8(?:$|[?#])/i.test(url);
   const isBrowserHls = Platform.OS === "web" && isHlsSource;
   const sourceUrl = isBrowserHls ? null : resolvePlaybackUrl(url);
-  const prepareMoviePlayback = usePrepareMoviePlayback();
   const videoViewRef = useRef<React.ComponentRef<typeof VideoView> | null>(null);
   const [isReady, setIsReady] = useState(false);
   const [playbackError, setPlaybackError] = useState(false);
@@ -483,9 +481,6 @@ function PlayerView({
   const heartbeat = useRef<ReturnType<typeof setInterval> | null>(null);
   const playingRef = useRef(false);
   const playbackAttempted = useRef(false);
-  const compatibleFallbackTried = useRef(false);
-  const compatibleFallbackPreparing = useRef(false);
-  const compatibleFallbackRequest = useRef(0);
   const autoplayRetry = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resumeLoadedRef = useRef(false);
   const resumeAppliedRef = useRef(false);
@@ -554,56 +549,6 @@ function PlayerView({
     }
   }, [isBrowserHls, player, resumeKey]);
 
-  const prepareCompatiblePlayback = React.useCallback(async () => {
-    const sourceMatch = url.match(/\/api\/media\/movie\/(\d+)\/([a-f0-9]{64})(?:$|[?#])/i);
-    if (!sourceMatch || isHlsSource || compatibleFallbackTried.current) return;
-
-    compatibleFallbackTried.current = true;
-    compatibleFallbackPreparing.current = true;
-    const requestId = ++compatibleFallbackRequest.current;
-    setPlaybackError(false);
-    setIsReady(false);
-    let playbackStarted = false;
-    try {
-      const deadline = Date.now() + 30 * 60 * 1000;
-      while (Date.now() < deadline) {
-        if (compatibleFallbackRequest.current !== requestId) return;
-        const job = await prepareMoviePlayback.mutateAsync({
-          movieId: Number(sourceMatch[1]),
-          sourceId: sourceMatch[2],
-        });
-        if (compatibleFallbackRequest.current !== requestId) return;
-        if (job.playbackUrl && !playbackStarted) {
-          playbackStarted = true;
-          compatibleFallbackPreparing.current = false;
-          activePlaybackUrlRef.current = job.playbackUrl;
-          await persistResumePosition();
-          playbackAttempted.current = false;
-          resumeAppliedRef.current = false;
-          mediaReadyRef.current = false;
-          await player.replaceAsync(resolvePlaybackUrl(job.playbackUrl));
-        }
-        if (job.status === "ready") return;
-        if (job.status === "failed") {
-          throw new Error(job.error || "Compatible playback could not be prepared");
-        }
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-      }
-      throw new Error("Compatible playback preparation timed out");
-    } catch {
-      if (compatibleFallbackRequest.current !== requestId) return;
-      compatibleFallbackPreparing.current = false;
-      setPlaybackError(true);
-      setIsReady(false);
-    }
-  }, [
-    isHlsSource,
-    persistResumePosition,
-    player,
-    prepareMoviePlayback.mutateAsync,
-    url,
-  ]);
-
   useEffect(() => {
     let cancelled = false;
     mediaReadyRef.current = false;
@@ -613,8 +558,6 @@ function PlayerView({
     activePlaybackUrlRef.current = url;
     lastPositionSaveAtRef.current = 0;
     playbackAttempted.current = false;
-    compatibleFallbackTried.current = false;
-    compatibleFallbackPreparing.current = false;
     setIsReady(false);
     setPlaybackError(false);
     if (autoplayRetry.current) clearTimeout(autoplayRetry.current);
@@ -635,8 +578,6 @@ function PlayerView({
 
     return () => {
       cancelled = true;
-      compatibleFallbackRequest.current += 1;
-      compatibleFallbackPreparing.current = false;
       if (autoplayRetry.current) clearTimeout(autoplayRetry.current);
       autoplayRetry.current = null;
       if (resumeAppliedRef.current) void persistResumePosition();
@@ -732,17 +673,12 @@ function PlayerView({
       if (status === "readyToPlay") {
         handlePlaybackReady();
       } else if (status === "error") {
-        if (compatibleFallbackPreparing.current) return;
-        if (!isHlsSource && !compatibleFallbackTried.current) {
-          void prepareCompatiblePlayback();
-          return;
-        }
         setPlaybackError(true);
         setIsReady(false);
       }
     });
     return () => subscription.remove();
-  }, [handlePlaybackReady, isHlsSource, player, prepareCompatiblePlayback]);
+  }, [handlePlaybackReady, player]);
 
   useEffect(() => {
     if (isBrowserHls) return;

@@ -174,7 +174,7 @@ export default function VjUpload() {
           )}
           {hasVideoUpload && (
             <p role="status" className="text-sm text-muted-foreground">
-              Finish each source upload first. Playback preparation starts as soon as each video is stored and continues in the background.
+              Finish each source upload before publishing.
             </p>
           )}
           <div className="flex justify-end pt-2">

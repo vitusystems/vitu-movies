@@ -267,18 +267,6 @@ export const AdminListMoviesResponse = zod.object({
       .and(
         zod.object({
           isPublished: zod.boolean(),
-          streamingProgress: zod.number(),
-          streamingStatus: zod.enum(["processing", "failed", "ready"]),
-          videoJobs: zod.array(
-            zod.object({
-              sourceId: zod.string(),
-              sourceKey: zod.string().nullable(),
-              status: zod.enum(["pending", "processing", "ready", "failed"]),
-              progress: zod.number(),
-              stage: zod.string(),
-              error: zod.string().nullable(),
-            }),
-          ),
         }),
       ),
   ),
@@ -871,47 +859,6 @@ export const GetOnlineUsersResponse = zod.object({
 });
 
 /**
- * @summary Get queued and active video streaming preparation jobs
- */
-export const getAdminTranscodesResponseProgressMin = 0;
-export const getAdminTranscodesResponseProgressMax = 100;
-
-export const GetAdminTranscodesResponseItem = zod.object({
-  sourceId: zod.string(),
-  sourceKey: zod.string().nullable(),
-  status: zod.enum(["pending", "processing", "failed"]),
-  progress: zod
-    .number()
-    .min(getAdminTranscodesResponseProgressMin)
-    .max(getAdminTranscodesResponseProgressMax),
-  stage: zod.string(),
-  error: zod.string().nullable(),
-  updatedAt: zod.coerce.date(),
-});
-export const GetAdminTranscodesResponse = zod.array(
-  GetAdminTranscodesResponseItem,
-);
-
-/**
- * @summary Retry a failed video streaming preparation job
- */
-export const RetryAdminTranscodeParams = zod.object({
-  sourceId: zod.coerce.string(),
-});
-
-/**
- * @summary Remove a failed job without deleting its uploaded source
- */
-export const DeleteAdminTranscodeParams = zod.object({
-  sourceId: zod.coerce.string(),
-});
-
-export const DeleteAdminTranscodeResponse = zod.object({
-  success: zod.boolean(),
-  message: zod.string(),
-});
-
-/**
  * @summary Get download counts per movie
  */
 export const GetMovieDownloadsResponseItem = zod.object({
@@ -1331,77 +1278,6 @@ export const AbortMultipartUploadResponse = zod.object({
 });
 
 /**
- * @summary Start HLS transcoding for an uploaded video
- */
-export const TranscodeUploadBody = zod.object({
-  key: zod.string(),
-});
-
-/**
- * @summary Poll HLS transcoding status
- */
-export const GetTranscodeStatusParams = zod.object({
-  sourceId: zod.coerce.string(),
-});
-
-export const getTranscodeStatusResponseProgressMin = 0;
-export const getTranscodeStatusResponseProgressMax = 100;
-
-export const GetTranscodeStatusResponse = zod.object({
-  sourceId: zod.string(),
-  status: zod.enum(["pending", "processing", "ready", "failed"]),
-  progress: zod
-    .number()
-    .min(getTranscodeStatusResponseProgressMin)
-    .max(getTranscodeStatusResponseProgressMax),
-  stage: zod.string(),
-  playbackUrl: zod.string().nullable(),
-  error: zod.string().nullable(),
-});
-
-/**
- * @summary Prepare a browser-compatible stream for a published movie source
- */
-export const prepareMoviePlaybackPathSourceIdRegExp = new RegExp(
-  "^[a-f0-9]{64}$",
-);
-
-export const PrepareMoviePlaybackParams = zod.object({
-  movieId: zod.coerce.number(),
-  sourceId: zod.coerce.string().regex(prepareMoviePlaybackPathSourceIdRegExp),
-});
-
-export const prepareMoviePlaybackResponseProgressMin = 0;
-export const prepareMoviePlaybackResponseProgressMax = 100;
-
-export const PrepareMoviePlaybackResponse = zod.object({
-  sourceId: zod.string(),
-  status: zod.enum(["pending", "processing", "ready", "failed"]),
-  progress: zod
-    .number()
-    .min(prepareMoviePlaybackResponseProgressMin)
-    .max(prepareMoviePlaybackResponseProgressMax),
-  stage: zod.string(),
-  playbackUrl: zod.string().nullable(),
-  error: zod.string().nullable(),
-});
-
-/**
- * @summary Stream the stored source video with byte-range support
- */
-export const getOriginalVideoSourcePathSourceIdRegExp = new RegExp(
-  "^[a-f0-9]{64}$",
-);
-
-export const GetOriginalVideoSourceParams = zod.object({
-  sourceId: zod.coerce.string().regex(getOriginalVideoSourcePathSourceIdRegExp),
-});
-
-export const GetOriginalVideoSourceHeader = zod.object({
-  Range: zod.string().optional(),
-});
-
-/**
  * @summary VJ / sub-admin login
  */
 export const VjLoginBody = zod
@@ -1602,8 +1478,6 @@ export const ListVjMoviesResponseItem = zod.object({
   watchHours: zod.number(),
   createdAt: zod.string(),
   isPublished: zod.boolean(),
-  streamingProgress: zod.number(),
-  streamingStatus: zod.enum(["processing", "failed", "ready"]),
 });
 export const ListVjMoviesResponse = zod.array(ListVjMoviesResponseItem);
 
@@ -1656,47 +1530,6 @@ export const VjCreateMovieBody = zod.object({
     )
     .nullish(),
   actors: zod.string().nullish(),
-});
-
-/**
- * @summary List failed video jobs owned by the current VJ
- */
-export const listVjFailedTranscodesResponseProgressMin = 0;
-export const listVjFailedTranscodesResponseProgressMax = 100;
-
-export const ListVjFailedTranscodesResponseItem = zod.object({
-  sourceId: zod.string(),
-  sourceKey: zod.string().nullable(),
-  status: zod.enum(["failed"]),
-  progress: zod
-    .number()
-    .min(listVjFailedTranscodesResponseProgressMin)
-    .max(listVjFailedTranscodesResponseProgressMax),
-  stage: zod.string(),
-  error: zod.string().nullable(),
-  updatedAt: zod.coerce.date(),
-});
-export const ListVjFailedTranscodesResponse = zod.array(
-  ListVjFailedTranscodesResponseItem,
-);
-
-/**
- * @summary Retry a failed video job owned by the current VJ
- */
-export const RetryVjTranscodeParams = zod.object({
-  sourceId: zod.coerce.string(),
-});
-
-/**
- * @summary Remove this VJ's failed job without deleting its uploaded source
- */
-export const DeleteVjTranscodeParams = zod.object({
-  sourceId: zod.coerce.string(),
-});
-
-export const DeleteVjTranscodeResponse = zod.object({
-  success: zod.boolean(),
-  message: zod.string(),
 });
 
 /**

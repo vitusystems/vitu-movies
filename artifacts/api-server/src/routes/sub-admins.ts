@@ -1,6 +1,6 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
-import { db, subAdminsTable, moviesTable, withdrawalsTable, usersTable, vjDailyViewsTable, movieWatchSessionsTable, mediaTranscodeJobsTable } from "@workspace/db";
+import { db, subAdminsTable, moviesTable, withdrawalsTable, usersTable, vjDailyViewsTable, movieWatchSessionsTable } from "@workspace/db";
 import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { requireAdmin } from "../lib/admin-auth";
 import { issueSubAdminToken, revokeSubAdminToken, requireSubAdmin, type SubAdminAuthedRequest } from "../lib/sub-admin-auth";
@@ -8,14 +8,6 @@ import { GetVjAnalyticsResponse, VjCreateMovieBody } from "@workspace/api-zod";
 import { getVjWatchStats, isVjWithdrawalUnlocked, VJ_PAYOUT_RATE_UGX } from "../lib/vj-earnings";
 import { imageUrlForClient } from "../lib/media-url";
 import { ACCOUNT_PASSWORD_POLICY_MESSAGE, isValidAccountPassword } from "../lib/password-policy";
-import {
-  deleteFailedTranscode,
-  prepareVideoUrls,
-  retryFailedTranscode,
-  TranscodeJobAccessError,
-  TranscodeJobNotFoundError,
-  TranscodeJobStateError,
-} from "../lib/media-transcode";
 import {
   InvalidMovieVideoSourceError,
   notifyPublishedMovie,
@@ -274,56 +266,6 @@ router.get("/me/analytics", requireSubAdmin, async (req: SubAdminAuthedRequest, 
   res.json(await getVjAnalytics(req.subAdmin!.id));
 });
 
-router.get("/me/transcodes/failed", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
-  const rows = await db
-    .select({
-      sourceId: mediaTranscodeJobsTable.sourceId,
-      sourceKey: mediaTranscodeJobsTable.sourceKey,
-      status: mediaTranscodeJobsTable.status,
-      progress: mediaTranscodeJobsTable.progress,
-      stage: mediaTranscodeJobsTable.stage,
-      error: mediaTranscodeJobsTable.error,
-      updatedAt: mediaTranscodeJobsTable.updatedAt,
-    })
-    .from(mediaTranscodeJobsTable)
-    .where(and(
-      eq(mediaTranscodeJobsTable.ownerSubAdminId, req.subAdmin!.id),
-      eq(mediaTranscodeJobsTable.status, "failed"),
-    ))
-    .orderBy(desc(mediaTranscodeJobsTable.updatedAt))
-    .limit(100);
-  return res.json(rows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() })));
-});
-
-router.post("/me/transcodes/:sourceId/retry", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
-  const sourceId = typeof req.params.sourceId === "string" ? req.params.sourceId : "";
-  try {
-    const job = await retryFailedTranscode(sourceId, req.subAdmin!.id);
-    return res.status(202).json({
-      sourceId: job.sourceId,
-      status: job.status,
-      progress: job.progress,
-      stage: job.stage,
-      playbackUrl: job.playbackUrl,
-      error: job.error,
-    });
-  } catch (error) {
-    if (error instanceof TranscodeJobNotFoundError || error instanceof TranscodeJobAccessError) {
-      return res.status(404).json({ error: "Transcode job not found" });
-    }
-    if (error instanceof TranscodeJobStateError) return res.status(409).json({ error: error.message });
-    req.log.error({ err: error, sourceId, subAdminId: req.subAdmin!.id }, "VJ failed to retry transcode job");
-    return res.status(503).json({ error: "Unable to retry video processing" });
-  }
-});
-
-router.delete("/me/transcodes/:sourceId", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
-  const sourceId = typeof req.params.sourceId === "string" ? req.params.sourceId : "";
-  const deleted = await deleteFailedTranscode(sourceId, req.subAdmin!.id);
-  if (!deleted) return res.status(404).json({ error: "Failed transcode job not found" });
-  return res.json({ success: true, message: "Failed job removed. The uploaded source video was kept." });
-});
-
 router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
   const body = VjCreateMovieBody.safeParse(req.body);
   if (!body.success) {
@@ -361,9 +303,6 @@ router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, re
     uploadedById: req.subAdmin!.id,
     isPublished: true,
   }).returning();
-  void prepareVideoUrls([row.videoUrl, ...episodeVideoUrls(row.seasons)], req.subAdmin!.id).catch((error) =>
-    req.log.error({ err: error, movieId: row.id }, "Could not queue playback preparation for published VJ movie"),
-  );
   void notifyPublishedMovie(row).catch((error) =>
     req.log.error({ err: error, movieId: row.id }, "Could not notify users about published VJ movie"),
   );

@@ -24,11 +24,6 @@ import {
 } from "../lib/wasabi";
 import { requireAdmin } from "../lib/admin-auth";
 import { requireSubAdmin, type SubAdminAuthedRequest } from "../lib/sub-admin-auth";
-import {
-  getTranscodeStatusForApi,
-  startTranscode,
-  TranscodeJobAccessError,
-} from "../lib/media-transcode";
 
 const router = Router();
 
@@ -162,9 +157,6 @@ router.post("/multipart/complete", requireAdminOrSubAdmin, async (req: SubAdminA
       res.status(409).json({ error: "Uploaded video size did not match" });
       return;
     }
-    void startTranscode(key, req.subAdmin?.id).catch((err) => {
-      req.log?.error?.({ err }, "uploaded video stream preparation could not be queued");
-    });
     res.json(CompleteMultipartUploadResponse.parse({
       key,
       publicUrl: publicUrlFor(key),
@@ -198,48 +190,6 @@ router.post("/multipart/abort", requireAdminOrSubAdmin, async (req: SubAdminAuth
     req.log?.error?.({ err }, "multipart upload abort failed");
     res.status(500).json({ error: "Failed to cancel video upload" });
   }
-});
-
-router.post("/transcode", requireAdminOrSubAdmin, async (req: SubAdminAuthedRequest, res) => {
-  const key = req.body?.key;
-  if (typeof key !== "string") return res.status(400).json({ error: "key required" });
-  try {
-    const job = await startTranscode(key, req.subAdmin?.id);
-    return res.status(202).json({
-      sourceId: job.sourceId,
-      status: job.status,
-      progress: job.progress,
-      stage: job.stage,
-      playbackUrl: job.playbackUrl,
-      error: job.error,
-    });
-  } catch (err) {
-    if (err instanceof TranscodeJobAccessError) {
-      return res.status(404).json({ error: "Transcode job not found" });
-    }
-    const message = err instanceof Error ? err.message : "Invalid video key";
-    if (message.includes("valid videos/")) return res.status(400).json({ error: message });
-    req.log?.error?.({ err }, "transcode request failed");
-    return res.status(503).json({ error: "Unable to start transcoding" });
-  }
-});
-
-router.get("/transcode/:sourceId", requireAdminOrSubAdmin, async (req: SubAdminAuthedRequest, res) => {
-  const sourceId = typeof req.params.sourceId === "string" ? req.params.sourceId : "";
-  if (!/^[a-f0-9]{64}$/.test(sourceId)) {
-    return res.status(400).json({ error: "Invalid sourceId" });
-  }
-  res.setHeader("Cache-Control", "no-store");
-  const job = await getTranscodeStatusForApi(sourceId, req.subAdmin?.id);
-  if (!job) return res.status(404).json({ error: "Transcode job not found" });
-  return res.json({
-    sourceId: job.sourceId,
-    status: job.status,
-    progress: job.progress,
-    stage: job.stage,
-    playbackUrl: job.playbackUrl,
-    error: job.error,
-  });
 });
 
 export default router;
