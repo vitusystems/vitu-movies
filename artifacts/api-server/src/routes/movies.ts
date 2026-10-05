@@ -27,6 +27,7 @@ import {
   notifyPublishedMovie,
   verifyUploadedVideoUrls,
 } from "../lib/movie-publication";
+import { prepareVideoUrls } from "../lib/media-transcode";
 
 const router = Router();
 const MAX_WATCH_HEARTBEAT_SECONDS = 30;
@@ -540,6 +541,9 @@ router.post("/", requireAdmin, async (req, res) => {
     ? { ...body.data, vj: null }
     : body.data;
   const [movie] = await db.insert(moviesTable).values({ ...movieValues, isPublished: true } as any).returning();
+  void prepareVideoUrls([movie.videoUrl, ...episodeVideoUrls(movie.seasons)]).catch((error) =>
+    req.log.error({ err: error, movieId: movie.id }, "Could not queue playback preparation for published movie"),
+  );
   void notifyPublishedMovie(movie).catch((error) =>
     req.log.error({ err: error, movieId: movie.id }, "Could not notify users about published movie"),
   );
@@ -581,6 +585,14 @@ router.put("/:id", requireAdmin, async (req, res) => {
     .where(eq(moviesTable.id, params.data.id))
     .returning();
   if (!movie) return res.status(404).json({ error: "Movie not found" });
+  const existingVideoUrls = new Set([existing.videoUrl, ...episodeVideoUrls(existing.seasons)]);
+  const newlyAddedVideoUrls = [movie.videoUrl, ...episodeVideoUrls(movie.seasons)]
+    .filter((url) => !existingVideoUrls.has(url));
+  if (newlyAddedVideoUrls.length > 0) {
+    void prepareVideoUrls(newlyAddedVideoUrls).catch((error) =>
+      req.log.error({ err: error, movieId: movie.id }, "Could not queue playback preparation for updated movie"),
+    );
+  }
   if (!existing.isPublished) {
     void notifyPublishedMovie(movie).catch((error) =>
       req.log.error({ err: error, movieId: movie.id }, "Could not notify users about published movie"),

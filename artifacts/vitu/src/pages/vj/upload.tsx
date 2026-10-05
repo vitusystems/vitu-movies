@@ -85,7 +85,7 @@ export default function VjUpload() {
         queryClient.invalidateQueries({ queryKey: getListMoviesQueryKey() }),
         queryClient.invalidateQueries({ queryKey: getGetFeaturedMoviesQueryKey() }),
       ]);
-      toast({ title: "Movie uploaded", description: "Streaming chunks continue processing while the title stays out of the catalog." });
+      toast({ title: "Movie uploaded", description: "The title is in the catalog while its playback stream finishes preparing in the background." });
       setLocation("/vj/movies");
     } catch (err: any) {
       toast({ title: "Failed", description: err.message, variant: "destructive" });
@@ -174,7 +174,7 @@ export default function VjUpload() {
           )}
           {hasVideoUpload && (
             <p role="status" className="text-sm text-muted-foreground">
-              Finish each source upload first. Streaming chunks will prepare in the background after the movie is submitted.
+              Finish each source upload first. Playback preparation starts as soon as each video is stored and continues in the background.
             </p>
           )}
           <div className="flex justify-end pt-2">

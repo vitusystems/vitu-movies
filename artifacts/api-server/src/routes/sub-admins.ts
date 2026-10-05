@@ -10,6 +10,7 @@ import { imageUrlForClient } from "../lib/media-url";
 import { ACCOUNT_PASSWORD_POLICY_MESSAGE, isValidAccountPassword } from "../lib/password-policy";
 import {
   deleteFailedTranscode,
+  prepareVideoUrls,
   retryFailedTranscode,
   TranscodeJobAccessError,
   TranscodeJobNotFoundError,
@@ -360,6 +361,9 @@ router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, re
     uploadedById: req.subAdmin!.id,
     isPublished: true,
   }).returning();
+  void prepareVideoUrls([row.videoUrl, ...episodeVideoUrls(row.seasons)], req.subAdmin!.id).catch((error) =>
+    req.log.error({ err: error, movieId: row.id }, "Could not queue playback preparation for published VJ movie"),
+  );
   void notifyPublishedMovie(row).catch((error) =>
     req.log.error({ err: error, movieId: row.id }, "Could not notify users about published VJ movie"),
   );

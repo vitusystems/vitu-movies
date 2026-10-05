@@ -238,7 +238,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
       toast({
         title: `${kind === "video" ? "Video" : "Image"} uploaded`,
         description: kind === "video"
-          ? `${file.name} is uploaded and ready for progressive playback.`
+          ? `${file.name} uploaded. Playback preparation is running in the background.`
           : file.name,
       });
     } catch (err: any) {
@@ -306,7 +306,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
           <Progress value={progress} className="h-2" />
           <p data-testid="status-upload-progress" className="text-xs text-muted-foreground tabular-nums">
              {done
-               ? kind === "video" ? "Uploaded · ready to stream" : "Uploaded"
+               ? kind === "video" ? "Uploaded · preparing stream in background" : "Uploaded"
                 : uploadFailed
                   ? `Upload failed at ${progress}%`
                   : finalizing

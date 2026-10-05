@@ -162,6 +162,9 @@ router.post("/multipart/complete", requireAdminOrSubAdmin, async (req: SubAdminA
       res.status(409).json({ error: "Uploaded video size did not match" });
       return;
     }
+    void startTranscode(key, req.subAdmin?.id).catch((err) => {
+      req.log?.error?.({ err }, "uploaded video stream preparation could not be queued");
+    });
     res.json(CompleteMultipartUploadResponse.parse({
       key,
       publicUrl: publicUrlFor(key),
