@@ -535,7 +535,7 @@ export function VideoPlayer({
         controlsList="nodownload"
         disablePictureInPicture
         playsInline
-        preload="auto"
+        preload="metadata"
       />
 
       {src && isPreparingPlayback && !playbackError && (

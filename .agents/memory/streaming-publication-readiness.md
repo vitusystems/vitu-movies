@@ -3,8 +3,8 @@ name: Streaming publication readiness
 description: Vitu's publication rule for uploaded movies and series.
 ---
 
-**Rule:** Neither public catalog visibility nor a new-movie notification may happen until every required video has finished HLS chunk processing and is ready to play. Notify subscribers after successful VJ publication. Admins can manage all failed jobs; VJs can manage only their own. Deleting a failed job removes its processing record, not the uploaded source.
+**Rule:** New admin and VJ movie submissions may publish once every referenced Wasabi video object exists. Playback streams the original source through a movie-scoped HTTP byte-range endpoint; HLS conversion is not a publication requirement.
 
-**Why:** The user explicitly required this behavior for both Admin and VJ uploads, plus ownership-scoped failed-job controls and source preservation on delete.
+**Why:** The user replaced the earlier HLS-readiness requirement with immediate publication after upload and progressive playback, with a short forward buffer where the player supports it.
 
-**How to apply:** Enforce readiness server-side across create and edit paths; don't treat completion of the source-file upload as streaming readiness. Keep admins informed of active preparation progress. Send notifications only after readiness checks and a successful database insert.
+**How to apply:** Verify uploaded source objects server-side before setting `isPublished` and notifying users. Do not start or wait for transcode jobs on normal upload or edit paths. Keep the stream endpoint scoped to published movies and their exact video keys; continue using HLS routes only for compatibility with existing HLS links.

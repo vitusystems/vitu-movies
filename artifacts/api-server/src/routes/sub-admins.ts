@@ -1,24 +1,25 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { db, subAdminsTable, moviesTable, withdrawalsTable, usersTable, vjDailyViewsTable, movieWatchSessionsTable, mediaTranscodeJobsTable } from "@workspace/db";
-import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { requireAdmin } from "../lib/admin-auth";
 import { issueSubAdminToken, revokeSubAdminToken, requireSubAdmin, type SubAdminAuthedRequest } from "../lib/sub-admin-auth";
 import { GetVjAnalyticsResponse, VjCreateMovieBody } from "@workspace/api-zod";
 import { getVjWatchStats, isVjWithdrawalUnlocked, VJ_PAYOUT_RATE_UGX } from "../lib/vj-earnings";
 import { imageUrlForClient } from "../lib/media-url";
-import { isValidVideoKey, keyFromPublicUrl, sourceIdForKey } from "../lib/wasabi";
 import { ACCOUNT_PASSWORD_POLICY_MESSAGE, isValidAccountPassword } from "../lib/password-policy";
 import {
   deleteFailedTranscode,
-  InvalidVideoSourceError,
-  prepareVideoUrls,
   retryFailedTranscode,
   TranscodeJobAccessError,
   TranscodeJobNotFoundError,
   TranscodeJobStateError,
 } from "../lib/media-transcode";
-import { publishReadyDraftMovies } from "../lib/movie-publication";
+import {
+  InvalidMovieVideoSourceError,
+  notifyPublishedMovie,
+  verifyUploadedVideoUrls,
+} from "../lib/movie-publication";
 
 const router = Router();
 
@@ -330,17 +331,14 @@ router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, re
   }
   const b = body.data;
   try {
-    await prepareVideoUrls(
-      [b.videoUrl, ...episodeVideoUrls(b.seasons)],
-      req.subAdmin!.id,
-    );
+    await verifyUploadedVideoUrls([b.videoUrl, ...episodeVideoUrls(b.seasons)]);
   } catch (error) {
-    if (error instanceof InvalidVideoSourceError) {
+    if (error instanceof InvalidMovieVideoSourceError) {
       res.status(400).json({ error: error.message });
       return;
     }
-    req.log.warn("VJ movie publication blocked because video readiness could not be verified");
-    res.status(503).json({ error: "Unable to prepare the video for playback. Please check the upload and try again." });
+    req.log.warn({ err: error }, "VJ movie publication blocked because uploaded videos could not be verified");
+    res.status(503).json({ error: "Unable to verify the uploaded videos. Please check the upload and try again." });
     return;
   }
   const [row] = await db.insert(moviesTable).values({
@@ -360,10 +358,10 @@ router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, re
     actors: b.actors || null,
     vj: b.isClearCopy ? null : req.subAdmin!.displayName,
     uploadedById: req.subAdmin!.id,
-    isPublished: false,
+    isPublished: true,
   }).returning();
-  await publishReadyDraftMovies().catch((error) =>
-    req.log.error({ err: error, movieId: row.id }, "Could not publish ready VJ movie draft"),
+  void notifyPublishedMovie(row).catch((error) =>
+    req.log.error({ err: error, movieId: row.id }, "Could not notify users about published VJ movie"),
   );
   return res.status(201).json({ id: row.id });
 });
@@ -374,31 +372,8 @@ router.get("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res
     .from(moviesTable)
     .where(eq(moviesTable.uploadedById, req.subAdmin!.id))
     .orderBy(sql`${moviesTable.createdAt} desc`);
-  const videoKeysByMovie = new Map(rows.map((movie) => {
-    const keys = [...new Set([movie.videoUrl, ...episodeVideoUrls(movie.seasons)]
-      .map(keyFromPublicUrl)
-      .filter((key): key is string => Boolean(key && isValidVideoKey(key))))];
-    return [movie.id, keys];
-  }));
-  const sourceIds = [...new Set([...videoKeysByMovie.values()].flat().map(sourceIdForKey))];
-  const jobs = sourceIds.length
-    ? await db.select({
-      sourceId: mediaTranscodeJobsTable.sourceId,
-      status: mediaTranscodeJobsTable.status,
-      progress: mediaTranscodeJobsTable.progress,
-    }).from(mediaTranscodeJobsTable).where(inArray(mediaTranscodeJobsTable.sourceId, sourceIds))
-    : [];
-  const jobBySourceId = new Map(jobs.map((job) => [job.sourceId, job]));
   const watchStats = await getVjWatchStats(req.subAdmin!.id);
   return res.json(rows.map((movie) => {
-    const videoJobs = (videoKeysByMovie.get(movie.id) ?? [])
-      .map((key) => jobBySourceId.get(sourceIdForKey(key)));
-    const streamingProgress = videoJobs.length
-      ? Math.round(videoJobs.reduce((sum, job) => sum + (job?.progress ?? 0), 0) / videoJobs.length)
-      : movie.isPublished ? 100 : 0;
-    const streamingStatus = videoJobs.some((job) => job?.status === "failed")
-      ? "failed"
-      : movie.isPublished ? "ready" : "processing";
     return {
       id: movie.id,
       title: movie.title,
@@ -410,8 +385,6 @@ router.get("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res
       watchHours: watchStats.byMovieId.get(movie.id)?.watchHours ?? 0,
       createdAt: movie.createdAt.toISOString(),
       isPublished: movie.isPublished,
-      streamingProgress,
-      streamingStatus,
     };
   }));
 });

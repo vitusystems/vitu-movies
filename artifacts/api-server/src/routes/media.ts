@@ -1,6 +1,14 @@
 import { Router } from "express";
+import { and, eq } from "drizzle-orm";
+import { db, moviesTable, seasonsSchema } from "@workspace/db";
 import { getTranscodeSourceKey } from "../lib/media-transcode";
-import { getObject, isValidImageKey, isValidVideoKey } from "../lib/wasabi";
+import {
+  getObject,
+  isValidImageKey,
+  isValidVideoKey,
+  keyFromPublicUrl,
+  sourceIdForKey,
+} from "../lib/wasabi";
 
 const router = Router();
 const SOURCE_ID = /^[a-f0-9]{64}$/;
@@ -13,6 +21,70 @@ const IMAGE_CONTENT_TYPES = new Set([
   "image/png",
   "image/webp",
 ]);
+
+router.get("/movie/:movieId/:sourceId", async (req, res): Promise<void> => {
+  const movieId = Number(req.params.movieId);
+  const sourceId = typeof req.params.sourceId === "string" ? req.params.sourceId : "";
+  if (!Number.isSafeInteger(movieId) || movieId <= 0 || !SOURCE_ID.test(sourceId)) {
+    res.status(400).json({ error: "Invalid movie video path" });
+    return;
+  }
+
+  const [movie] = await db.select({
+    videoUrl: moviesTable.videoUrl,
+    seasons: moviesTable.seasons,
+  })
+    .from(moviesTable)
+    .where(and(eq(moviesTable.id, movieId), eq(moviesTable.isPublished, true)))
+    .limit(1);
+  if (!movie) {
+    res.status(404).json({ error: "Movie not found" });
+    return;
+  }
+
+  const parsedSeasons = seasonsSchema.safeParse(movie.seasons);
+  const episodeUrls = parsedSeasons.success
+    ? parsedSeasons.data.flatMap((season) => season.episodes.map((episode) => episode.url))
+    : [];
+  const key = [movie.videoUrl, ...episodeUrls]
+    .map(keyFromPublicUrl)
+    .find((candidate): candidate is string =>
+      Boolean(candidate && isValidVideoKey(candidate) && sourceIdForKey(candidate) === sourceId),
+    );
+  if (!key) {
+    res.status(404).json({ error: "Movie video not found" });
+    return;
+  }
+
+  const abortController = new AbortController();
+  res.on("close", () => {
+    if (!res.writableEnded) abortController.abort();
+  });
+  try {
+    const object = await getObject(key, abortController.signal, req.header("range") ?? undefined);
+    const contentType = object.contentType?.split(";")[0]?.trim().toLowerCase()
+      || (key.toLowerCase().endsWith(".mp4") ? "video/mp4" : "application/octet-stream");
+    res.setHeader("Content-Type", contentType);
+    res.setHeader("Accept-Ranges", "bytes");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    if (object.contentLength !== undefined) res.setHeader("Content-Length", String(object.contentLength));
+    if (object.contentRange) {
+      res.status(206);
+      res.setHeader("Content-Range", object.contentRange);
+    }
+    object.body.on("error", (err) => {
+      req.log?.error?.({ err, movieId, sourceId }, "Progressive video stream failed");
+      if (!res.headersSent) res.status(502);
+      res.end();
+    });
+    object.body.pipe(res);
+  } catch (err) {
+    if (abortController.signal.aborted) return;
+    req.log?.error?.({ err, movieId, sourceId }, "Progressive video stream failed");
+    res.status(502).json({ error: "Video stream is temporarily unavailable" });
+  }
+});
 
 router.get("/source/:sourceId", async (req, res): Promise<void> => {
   const sourceId = typeof req.params.sourceId === "string" ? req.params.sourceId : "";

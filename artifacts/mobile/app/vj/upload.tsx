@@ -20,7 +20,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { VjScaffold } from "@/components/VjScaffold";
 import { useColors } from "@/hooks/useColors";
-import { getVjToken, vjFetch, vjJson } from "@/lib/vj-fetch";
+import { getVjToken, vjJson } from "@/lib/vj-fetch";
 import { getGetFeaturedMoviesQueryKey, getListMoviesQueryKey } from "@workspace/api-client-react";
 
 const baseUrl = process.env.EXPO_PUBLIC_DOMAIN ? `https://${process.env.EXPO_PUBLIC_DOMAIN}` : "";
@@ -29,13 +29,6 @@ interface PresignResponse {
   uploadUrl: string;
   publicUrl: string;
   key: string;
-}
-
-interface TranscodeResponse {
-  sourceId: string;
-  status: "pending" | "processing" | "ready" | "failed";
-  playbackUrl?: string | null;
-  error?: string;
 }
 
 interface FilePick {
@@ -49,57 +42,16 @@ interface UploadState {
   uploading: boolean;
   progress: number;
   publicUrl: string | null;
-  processing: boolean;
-  processingFailed: boolean;
 }
 interface Episode { ep: number; title: string; url: string; }
 interface Season { season: number; episodes: Episode[]; }
-interface EpisodeTranscodeState {
-  key: string;
-  url: string;
-  status: "processing" | "failed";
-}
 
 const initial: UploadState = {
   picked: null,
   uploading: false,
   progress: 0,
   publicUrl: null,
-  processing: false,
-  processingFailed: false,
 };
-
-async function waitForTranscode(key: string): Promise<void> {
-  const started = Date.now();
-  const queued = await vjJson<TranscodeResponse>("/api/uploads/transcode", {
-    method: "POST",
-    body: JSON.stringify({ key }),
-  });
-  if (queued.status === "failed") throw new Error(queued.error || "Video processing failed");
-  if (queued.status === "ready") return;
-  while (Date.now() - started < 60 * 60 * 1000) {
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-    const statusResponse = await vjFetch(
-      `/api/uploads/transcode/${encodeURIComponent(queued.sourceId)}`,
-    );
-    if (statusResponse.status === 404) {
-      const restarted = await vjJson<TranscodeResponse>("/api/uploads/transcode", {
-        method: "POST",
-        body: JSON.stringify({ key }),
-      });
-      if (restarted.status === "ready") return;
-      if (restarted.status === "failed") {
-        throw new Error(restarted.error || "Video processing failed");
-      }
-      continue;
-    }
-    const status = await statusResponse.json() as TranscodeResponse;
-    if (!statusResponse.ok) throw new Error(status.error || "Video processing status failed");
-    if (status.status === "ready") return;
-    if (status.status === "failed") throw new Error(status.error || "Video processing failed");
-  }
-  throw new Error("Video processing timed out. Please try again.");
-}
 
 export default function VjUploadScreen() {
   const colors = useColors();
@@ -123,7 +75,6 @@ export default function VjUploadScreen() {
   const [isSeries, setIsSeries] = useState(false);
   const [isClearCopy, setIsClearCopy] = useState(false);
   const [seasons, setSeasons] = useState<Season[]>([]);
-  const [episodeTranscodes, setEpisodeTranscodes] = useState<Record<string, EpisodeTranscodeState>>({});
   const [uploadingEpisodeKey, setUploadingEpisodeKey] = useState<string | null>(null);
   const [episodeUploadProgress, setEpisodeUploadProgress] = useState(0);
   const [submitting, setSubmitting] = useState(false);
@@ -153,8 +104,6 @@ export default function VjUploadScreen() {
       uploading: true,
       progress: 0,
       publicUrl: null,
-      processing: false,
-      processingFailed: false,
     });
 
     try {
@@ -190,23 +139,11 @@ export default function VjUploadScreen() {
         uploading: false,
         progress: 1,
         publicUrl: presign.publicUrl,
-        processing: kind === "video",
-        processingFailed: false,
       });
       if (kind === "image") {
         setPosterUrl(presign.publicUrl);
       } else {
         setVideoUrl(presign.publicUrl);
-        void waitForTranscode(presign.key)
-          .then(() => setter((current) => current.publicUrl === presign.publicUrl
-            ? { ...current, processing: false }
-            : current))
-          .catch((error) => {
-            console.warn("Video uploaded, but background streaming preparation failed", error);
-            setter((current) => current.publicUrl === presign.publicUrl
-              ? { ...current, processing: false, processingFailed: true }
-              : current);
-          });
       }
     } catch (err) {
       setter(initial);
@@ -266,23 +203,6 @@ export default function VjUploadScreen() {
             : episode),
         }
         : season));
-      setEpisodeTranscodes((current) => ({
-        ...current,
-        [episodeKey]: { key: presign.key, url: presign.publicUrl, status: "processing" },
-      }));
-      void waitForTranscode(presign.key)
-        .then(() => setEpisodeTranscodes((current) => {
-          if (current[episodeKey]?.key !== presign.key) return current;
-          const next = { ...current };
-          delete next[episodeKey];
-          return next;
-        }))
-        .catch((error) => {
-          console.warn(`Episode ${episodeKey} uploaded, but background streaming preparation failed`, error);
-          setEpisodeTranscodes((current) => current[episodeKey]?.key === presign.key
-            ? { ...current, [episodeKey]: { key: presign.key, url: presign.publicUrl, status: "failed" } }
-            : current);
-        });
     } catch (err) {
       Alert.alert("Episode upload failed", err instanceof Error ? err.message : "Unknown error");
     } finally {
@@ -291,23 +211,9 @@ export default function VjUploadScreen() {
     }
   };
 
-  const blockingEpisode = isSeries
-    ? seasons.flatMap((season) => season.episodes.map((episode) => {
-      const state = episodeTranscodes[`${season.season}:${episode.ep}`];
-      return state?.url === episode.url ? state : undefined;
-    })).find(Boolean)
-    : undefined;
-  const blockingMainVideo = !isSeries && (video.uploading || video.processing || video.processingFailed);
-
   const submit = async () => {
-    if (blockingMainVideo || blockingEpisode || (isSeries && uploadingEpisodeKey)) {
-      const failed = video.processingFailed || blockingEpisode?.status === "failed";
-      Alert.alert(
-        failed ? "Video preparation failed" : "Videos are still preparing",
-        failed
-          ? "Re-upload the affected video before publishing."
-          : "Wait until every video is streaming-ready before publishing.",
-      );
+    if (video.uploading || uploadingEpisodeKey) {
+      Alert.alert("Upload in progress", "Wait for the video upload to finish before publishing.");
       return;
     }
     const finalPosterUrl = posterUrl || poster.publicUrl;
@@ -394,10 +300,7 @@ export default function VjUploadScreen() {
             <Field
               label={isClearCopy ? "Clear-copy video URL" : "Video URL"}
               value={videoUrl}
-                onChangeText={(value) => {
-                  setVideoUrl(value);
-                  setVideo((current) => ({ ...current, processing: false, processingFailed: false }));
-                }}
+                onChangeText={setVideoUrl}
               autoCapitalize="none"
               keyboardType="url"
               colors={colors}
@@ -446,25 +349,18 @@ export default function VjUploadScreen() {
           ) : null}
         </View>
 
-          {isSeries && blockingEpisode ? (
-            <Text style={{ color: blockingEpisode.status === "failed" ? colors.destructive : colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 12, marginTop: 16 }}>
-              {blockingEpisode.status === "failed"
-                ? "An episode failed streaming preparation. Upload it again before publishing."
-                : "Preparing episode streams. Publishing will be enabled when every episode is ready."}
-            </Text>
-          ) : null}
           <Pressable
           onPress={submit}
-            disabled={submitting || poster.uploading || (!isSeries && (video.uploading || video.processing || video.processingFailed)) || !!uploadingEpisodeKey || !!blockingEpisode}
+            disabled={submitting || poster.uploading || (!isSeries && video.uploading) || !!uploadingEpisodeKey}
           style={({ pressed }) => [
             styles.publishBtn,
-              { backgroundColor: colors.primary, marginTop: 24, opacity: pressed || submitting || poster.uploading || (!isSeries && (video.uploading || video.processing || video.processingFailed)) || uploadingEpisodeKey || blockingEpisode ? 0.7 : 1 },
+              { backgroundColor: colors.primary, marginTop: 24, opacity: pressed || submitting || poster.uploading || (!isSeries && video.uploading) || uploadingEpisodeKey ? 0.7 : 1 },
           ]}
         >
           {submitting
             ? <ActivityIndicator color={colors.primaryForeground} />
               : <Text style={{ color: colors.primaryForeground, fontFamily: "Inter_700Bold", fontSize: 15 }}>
-                {blockingMainVideo && video.processingFailed ? "Re-upload video" : blockingEpisode?.status === "failed" ? "Re-upload episode" : blockingEpisode ? "Preparing videos…" : "Publish movie"}
+                Publish movie
               </Text>}
         </Pressable>
       </KeyboardAwareScrollView>
@@ -503,11 +399,7 @@ function UploaderTile({
       <Text style={{ color: done ? colors.primary : colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 11, marginTop: 2 }}>
         {state.uploading
           ? state.progress >= 1 ? "Finishing upload…" : `Uploading ${Math.round(state.progress * 100)}%`
-          : state.processing
-            ? "Uploaded · preparing chunks…"
-            : state.processingFailed
-              ? "Uploaded ✓ · streaming prep failed"
-          : done ? "Uploaded ✓" : "Tap to choose"}
+          : done ? "Uploaded · ready to stream ✓" : "Tap to choose"}
       </Text>
       {state.uploading ? (
         <View style={{ marginTop: 8, height: 3, width: "80%", backgroundColor: colors.secondary, borderRadius: 2, overflow: "hidden" }}>

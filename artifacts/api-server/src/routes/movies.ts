@@ -2,7 +2,7 @@ import { Router, type Request } from "express";
 import { randomUUID } from "node:crypto";
 import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
-import { moviesTable, downloadsTable, usersTable, likesTable, vjDailyViewsTable, movieWatchSessionsTable, movieDeviceViewsTable, mediaTranscodeJobsTable, seasonsSchema } from "@workspace/db";
+import { moviesTable, downloadsTable, usersTable, likesTable, vjDailyViewsTable, movieWatchSessionsTable, movieDeviceViewsTable, seasonsSchema } from "@workspace/db";
 import { eq, ilike, and, sql, or, desc, inArray, ne, count } from "drizzle-orm";
 import {
   ListMoviesQueryParams,
@@ -20,10 +20,13 @@ import {
 } from "@workspace/api-zod";
 import { canDownloadWithPlan, canEarnVjWatchHours, isSubscriptionActive } from "../lib/subscription-entitlements";
 import { requireAdmin } from "../lib/admin-auth";
-import { hlsPublicUrl, isValidVideoKey, keyFromPublicUrl, presignDownloadUrl, sourceIdForKey } from "../lib/wasabi";
+import { isValidVideoKey, keyFromPublicUrl, presignDownloadUrl, sourceIdForKey } from "../lib/wasabi";
 import { imageUrlForClient } from "../lib/media-url";
-import { InvalidVideoSourceError, prepareVideoUrls } from "../lib/media-transcode";
-import { publishReadyDraftMovies } from "../lib/movie-publication";
+import {
+  InvalidMovieVideoSourceError,
+  notifyPublishedMovie,
+  verifyUploadedVideoUrls,
+} from "../lib/movie-publication";
 
 const router = Router();
 const MAX_WATCH_HEARTBEAT_SECONDS = 30;
@@ -164,56 +167,13 @@ router.get("/admin", requireAdmin, async (req, res) => {
     db.select().from(moviesTable).where(whereClause).limit(limit).offset(offset).orderBy(desc(moviesTable.createdAt)),
     db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(whereClause),
   ]);
-  const videoKeysByMovie = new Map(movies.map((movie) => {
-    const seasons = seasonsSchema.safeParse(movie.seasons);
-    const urls = [movie.videoUrl, ...(seasons.success ? seasons.data.flatMap((season) => season.episodes.map((episode) => episode.url)) : [])];
-    const keys = [...new Set(urls
-      .map(keyFromPublicUrl)
-      .filter((key): key is string => Boolean(key && isValidVideoKey(key))))];
-    return [movie.id, keys];
-  }));
-  const sourceIds = [...new Set([...videoKeysByMovie.values()].flat().map(sourceIdForKey))];
-  const jobs = sourceIds.length
-    ? await db.select({
-      sourceId: mediaTranscodeJobsTable.sourceId,
-      sourceKey: mediaTranscodeJobsTable.sourceKey,
-      status: mediaTranscodeJobsTable.status,
-      progress: mediaTranscodeJobsTable.progress,
-      stage: mediaTranscodeJobsTable.stage,
-      error: mediaTranscodeJobsTable.error,
-    }).from(mediaTranscodeJobsTable).where(inArray(mediaTranscodeJobsTable.sourceId, sourceIds))
-    : [];
-  const jobBySourceId = new Map(jobs.map((job) => [job.sourceId, job]));
   const likeCounts = await getLikeCounts(movies.map((movie) => movie.id));
 
   return res.json({
-    movies: movies.map((movie) => {
-      const videoJobs = (videoKeysByMovie.get(movie.id) ?? []).map((key) => {
-        const sourceId = sourceIdForKey(key);
-        const job = jobBySourceId.get(sourceId);
-        return {
-          sourceId,
-          sourceKey: job?.sourceKey ?? key,
-          status: job?.status ?? "pending",
-          progress: job?.progress ?? 0,
-          stage: job?.stage ?? "starting",
-          error: job?.error ?? null,
-        };
-      });
-      const progress = videoJobs.length
-        ? Math.round(videoJobs.reduce((sum, job) => sum + job.progress, 0) / videoJobs.length)
-        : movie.isPublished ? 100 : 0;
-      const streamingStatus = videoJobs.some((job) => job.status === "failed")
-        ? "failed"
-        : movie.isPublished ? "ready" : "processing";
-      return {
-        ...formatMovie(movie, req, likeCounts.get(movie.id) ?? 0),
-        isPublished: movie.isPublished,
-        streamingProgress: progress,
-        streamingStatus,
-        videoJobs,
-      };
-    }),
+    movies: movies.map((movie) => ({
+      ...formatMovie(movie, req, likeCounts.get(movie.id) ?? 0),
+      isPublished: movie.isPublished,
+    })),
     total: Number(countResult[0]?.count ?? 0),
   });
 });
@@ -566,22 +526,22 @@ router.post("/", requireAdmin, async (req, res) => {
   if (!body.success) return res.status(400).json({ error: "Invalid body" });
 
   try {
-    await prepareVideoUrls([
+    await verifyUploadedVideoUrls([
       body.data.videoUrl,
       ...episodeVideoUrls(body.data.seasons),
     ]);
   } catch (error) {
-    if (error instanceof InvalidVideoSourceError) return res.status(400).json({ error: error.message });
-    req.log.error({ err: error }, "Could not verify movie video readiness");
-    return res.status(503).json({ error: "Unable to prepare video playback. Please check the upload and try again." });
+    if (error instanceof InvalidMovieVideoSourceError) return res.status(400).json({ error: error.message });
+    req.log.error({ err: error }, "Could not verify uploaded movie videos");
+    return res.status(503).json({ error: "Unable to verify the uploaded videos. Please check the upload and try again." });
   }
 
   const movieValues = body.data.isClearCopy
     ? { ...body.data, vj: null }
     : body.data;
-  const [movie] = await db.insert(moviesTable).values({ ...movieValues, isPublished: false } as any).returning();
-  await publishReadyDraftMovies().catch((error) =>
-    req.log.error({ err: error, movieId: movie.id }, "Could not publish ready movie draft"),
+  const [movie] = await db.insert(moviesTable).values({ ...movieValues, isPublished: true } as any).returning();
+  void notifyPublishedMovie(movie).catch((error) =>
+    req.log.error({ err: error, movieId: movie.id }, "Could not notify users about published movie"),
   );
 
   return res.status(201).json(formatMovie(movie, req));
@@ -603,26 +563,29 @@ router.put("/:id", requireAdmin, async (req, res) => {
     : existing.seasons;
   const updatedVideoUrl = body.data.videoUrl ?? existing.videoUrl;
   try {
-    const videos = await prepareVideoUrls([
+    await verifyUploadedVideoUrls([
       updatedVideoUrl,
       ...episodeVideoUrls(updatedSeasons),
     ]);
-    if (videos.some((video) => video.status !== "ready")) {
-      return res.status(409).json({
-        error: "Movie not updated. Wait until streaming preparation is complete for every video, then try again.",
-      });
-    }
   } catch (error) {
-    if (error instanceof InvalidVideoSourceError) return res.status(400).json({ error: error.message });
-    req.log.error({ err: error }, "Could not verify movie video readiness");
-    return res.status(503).json({ error: "Unable to prepare video playback. Please check the upload and try again." });
+    if (error instanceof InvalidMovieVideoSourceError) return res.status(400).json({ error: error.message });
+    req.log.error({ err: error }, "Could not verify uploaded movie videos");
+    return res.status(503).json({ error: "Unable to verify the uploaded videos. Please check the upload and try again." });
   }
 
   const movieValues = body.data.isClearCopy
     ? { ...body.data, vj: null }
     : body.data;
-  const [movie] = await db.update(moviesTable).set(movieValues as any).where(eq(moviesTable.id, params.data.id)).returning();
+  const [movie] = await db.update(moviesTable)
+    .set({ ...movieValues, isPublished: true } as any)
+    .where(eq(moviesTable.id, params.data.id))
+    .returning();
   if (!movie) return res.status(404).json({ error: "Movie not found" });
+  if (!existing.isPublished) {
+    void notifyPublishedMovie(movie).catch((error) =>
+      req.log.error({ err: error, movieId: movie.id }, "Could not notify users about published movie"),
+    );
+  }
   const likeCounts = await getLikeCounts([movie.id]);
   return res.json(formatMovie(movie, req, likeCounts.get(movie.id) ?? 0));
 });
@@ -638,7 +601,9 @@ router.delete("/:id", requireAdmin, async (req, res) => {
 function formatMovie(movie: typeof moviesTable.$inferSelect, req: Request, likeCount = 0) {
   const playbackUrlFor = (source: string): string | null => {
     const key = keyFromPublicUrl(source);
-    return key?.startsWith("videos/") ? hlsPublicUrl(sourceIdForKey(key)) : null;
+    return key && isValidVideoKey(key)
+      ? `/api/media/movie/${movie.id}/${sourceIdForKey(key)}`
+      : null;
   };
   const moviePlaybackUrl = playbackUrlFor(movie.videoUrl);
   const seasons = seasonsSchema.safeParse(movie.seasons);
