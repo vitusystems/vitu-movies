@@ -1,13 +1,12 @@
-import { createWriteStream } from "node:fs";
 import { mkdir, readFile, readdir, rm } from "node:fs/promises";
-import { Transform, type Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
+import { availableParallelism } from "node:os";
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { and, asc, eq, isNull, lt, or } from "drizzle-orm";
 import { db, mediaTranscodeJobsTable } from "@workspace/db";
+import { downloadObjectInRanges } from "./media-download";
 import {
   getObject,
   headObject,
@@ -36,7 +35,9 @@ const MAX_RETAINED_COMPLETED = 128;
 const WORKER_LEASE_MS = 2 * 60 * 1000;
 const WORKER_HEARTBEAT_MS = 30 * 1000;
 const SEGMENT_UPLOAD_CONCURRENCY = 8;
-const SOURCE_DOWNLOAD_IDLE_TIMEOUT_MS = 2 * 60 * 1000;
+const MAX_FFMPEG_THREADS = 2;
+const TARGET_TRANSCODE_DURATION_MS = 20 * 60 * 1000;
+let activeEncodingWorkers = 0;
 
 export function sourceIdForVideoKey(key: string): string {
   if (!isValidVideoKey(key)) throw new Error("Only valid videos/ object keys can be transcoded");
@@ -322,59 +323,66 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
   const workDir = join("/tmp", `vitu-hls-${randomUUID()}`);
   const startedAt = performance.now();
   const stageDurationsMs: Record<string, number> = {};
-  let sourceDownloadAbort: AbortController | undefined;
-  let sourceDownloadIdleTimer: ReturnType<typeof setTimeout> | undefined;
-  let sourceBody: Readable | undefined;
   let stage = "download";
   let stageStartedAt = performance.now();
   const reportProgress = createProgressReporter(job, owner);
-  const resetSourceDownloadIdleTimer = () => {
-    if (sourceDownloadIdleTimer) clearTimeout(sourceDownloadIdleTimer);
-    sourceDownloadIdleTimer = setTimeout(() => {
-      const error = new Error("Source video download stalled without receiving data");
-      sourceDownloadAbort?.abort();
-      sourceBody?.destroy(error);
-    }, SOURCE_DOWNLOAD_IDLE_TIMEOUT_MS);
+  let heartbeatInFlight = false;
+  const renewLease = async () => {
+    if (heartbeatInFlight) return;
+    heartbeatInFlight = true;
+    try {
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        try {
+          const [renewed] = await db.update(mediaTranscodeJobsTable)
+            .set({
+              leaseExpiresAt: new Date(Date.now() + WORKER_LEASE_MS),
+              updatedAt: new Date(),
+            })
+            .where(and(
+              eq(mediaTranscodeJobsTable.sourceId, job.sourceId),
+              eq(mediaTranscodeJobsTable.leaseOwner, owner),
+              eq(mediaTranscodeJobsTable.status, "processing"),
+            ))
+            .returning({ sourceId: mediaTranscodeJobsTable.sourceId });
+          if (!renewed) {
+            logger.warn({ sourceId: job.sourceId }, "Transcode worker no longer owns its lease");
+            return;
+          }
+          return;
+        } catch (error) {
+          if (attempt === 3) {
+            logger.error({ err: error, sourceId: job.sourceId }, "Could not renew transcode worker lease after retries");
+            return;
+          }
+          await new Promise((resolve) => setTimeout(resolve, attempt * 500));
+        }
+      }
+    } finally {
+      heartbeatInFlight = false;
+    }
   };
   const heartbeat = setInterval(() => {
-    const now = new Date();
-    void db.update(mediaTranscodeJobsTable)
-      .set({
-        leaseExpiresAt: new Date(now.getTime() + WORKER_LEASE_MS),
-        updatedAt: now,
-      })
-      .where(and(
-        eq(mediaTranscodeJobsTable.sourceId, job.sourceId),
-        eq(mediaTranscodeJobsTable.leaseOwner, owner),
-        eq(mediaTranscodeJobsTable.status, "processing"),
-      ))
-      .catch((error) => logger.error({ err: error, sourceId: job.sourceId }, "Could not renew transcode worker lease"));
+    void renewLease();
   }, WORKER_HEARTBEAT_MS);
 
   try {
     await mkdir(workDir, { recursive: true });
     const sourcePath = join(workDir, "source.mp4");
     await reportProgress(2, "downloading");
-    sourceDownloadAbort = new AbortController();
-    resetSourceDownloadIdleTimer();
-    const source = await getObject(key, sourceDownloadAbort.signal);
-    sourceBody = source.body;
-    let downloadedBytes = 0;
-    const totalBytes = source.contentLength ?? 0;
-    const downloadProgress = new Transform({
-      transform(chunk: Buffer, _encoding, callback) {
-        downloadedBytes += chunk.length;
-        resetSourceDownloadIdleTimer();
-        if (totalBytes > 0) {
-          const fraction = Math.min(1, downloadedBytes / totalBytes);
-          void reportProgress(2 + Math.floor(fraction * 3), "downloading");
-        }
-        callback(null, chunk);
+    const sourceMetadata = await headObject(key);
+    await downloadObjectInRanges({
+      destination: sourcePath,
+      totalBytes: sourceMetadata.ContentLength ?? 0,
+      readRange: (range, signal) => getObject(key, signal, range),
+      onProgress: (downloadedBytes, totalBytes) =>
+        reportProgress(2 + Math.floor((downloadedBytes / totalBytes) * 3), "downloading"),
+      onRetry: (offset, attempt, error) => {
+        logger.warn(
+          { err: error, sourceId: job.sourceId, offset, attempt },
+          "Retrying a stalled source video range",
+        );
       },
     });
-    await pipeline(source.body, downloadProgress, createWriteStream(sourcePath));
-    if (sourceDownloadIdleTimer) clearTimeout(sourceDownloadIdleTimer);
-    sourceDownloadIdleTimer = undefined;
     stageDurationsMs.download = Math.round(performance.now() - stageStartedAt);
     stage = "probe";
     stageStartedAt = performance.now();
@@ -408,7 +416,7 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
         logger.warn({ err: error, sourceId: job.sourceId }, "Stream copy failed; retrying with fast encoding");
         await rm(outputDir, { recursive: true, force: true });
         await mkdir(outputDir, { recursive: true });
-        await runFfmpeg(sourcePath, outputDir, "encode", audio, scaleFilter, probe.durationSeconds, onEncodeProgress);
+        await runAdaptiveEncode(sourcePath, outputDir, audio, scaleFilter, probe.durationSeconds, onEncodeProgress, job.sourceId);
       }
     } else {
       logger.info(
@@ -422,7 +430,7 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
         },
         "Re-encoding video for HLS compatibility",
       );
-      await runFfmpeg(sourcePath, outputDir, "encode", audio, scaleFilter, probe.durationSeconds, onEncodeProgress);
+      await runAdaptiveEncode(sourcePath, outputDir, audio, scaleFilter, probe.durationSeconds, onEncodeProgress, job.sourceId);
     }
 
     stageDurationsMs.ffmpeg = Math.round(performance.now() - stageStartedAt);
@@ -471,10 +479,10 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
       totalDurationMs,
       endToEndMs,
     };
-    if (endToEndMs > 180_000) {
-      logger.warn(timing, "HLS preparation exceeded the three-minute target");
+    if (endToEndMs > TARGET_TRANSCODE_DURATION_MS) {
+      logger.warn(timing, "HLS preparation exceeded the 20-minute target");
     } else {
-      logger.info(timing, "HLS preparation met the three-minute target");
+      logger.info(timing, "HLS preparation met the 20-minute target");
     }
   } catch (error) {
     logger.error({
@@ -503,8 +511,29 @@ async function runTranscode(key: string, job: TranscodeJob, owner: string, queue
     if (failed) Object.assign(job, toTranscodeJob(failed));
   } finally {
     clearInterval(heartbeat);
-    if (sourceDownloadIdleTimer) clearTimeout(sourceDownloadIdleTimer);
     await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+async function runAdaptiveEncode(
+  input: string,
+  outputDir: string,
+  audio: ProbeStream | undefined,
+  scaleFilter: string | undefined,
+  durationSeconds: number,
+  onProgress: (fraction: number) => Promise<void>,
+  sourceId: string,
+): Promise<void> {
+  activeEncodingWorkers += 1;
+  const threadCount = Math.max(
+    1,
+    Math.min(MAX_FFMPEG_THREADS, Math.floor(availableParallelism() / activeEncodingWorkers)),
+  );
+  logger.info({ sourceId, activeEncodingWorkers, threadCount }, "Starting adaptive HLS video encode");
+  try {
+    await runFfmpeg(input, outputDir, "encode", audio, scaleFilter, durationSeconds, onProgress, threadCount);
+  } finally {
+    activeEncodingWorkers = Math.max(0, activeEncodingWorkers - 1);
   }
 }
 
@@ -630,6 +659,7 @@ function runFfmpeg(
   scaleFilter?: string,
   durationSeconds = 0,
   onProgress: (fraction: number) => Promise<void> = async () => undefined,
+  threadCount = 1,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const args = ["-y", "-i", input, "-map", "0:V:0"];
@@ -641,7 +671,7 @@ function runFfmpeg(
       args.push(
         "-c:v", "libx264",
         "-preset", "ultrafast",
-        "-threads", "1",
+        "-threads", String(threadCount),
         "-pix_fmt", "yuv420p",
         "-sc_threshold", "0",
         "-force_key_frames", "expr:gte(t,n_forced*10)",
