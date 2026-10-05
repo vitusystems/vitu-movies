@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { UploadCloud, X, CheckCircle2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { StreamingPreparation } from "@/components/streaming-preparation";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -23,6 +24,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
   const [uploadFailed, setUploadFailed] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [uploadedVideoUrl, setUploadedVideoUrl] = useState<string | null>(null);
   const operationRef = useRef(0);
   const xhrsRef = useRef(new Set<XMLHttpRequest>());
   const retryFileRef = useRef<File | null>(null);
@@ -62,6 +64,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
     retryFileRef.current = file;
     if (kind === "video") onUploadStateChange?.(true);
     setFilename(file.name);
+    setUploadedVideoUrl(null);
     setDone(false);
     setUploadFailed(false);
     setFinalizing(false);
@@ -234,6 +237,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
       setUploadFailed(false);
       setStatusMessage(null);
       onUploaded(publicUrl);
+      if (kind === "video") setUploadedVideoUrl(publicUrl);
       if (kind === "video") onUploadStateChange?.(false);
       toast({
         title: `${kind === "video" ? "Video" : "Image"} uploaded`,
@@ -267,6 +271,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
     if (kind === "video") onUploadStateChange?.(false);
     setProgress(null);
     setFilename(null);
+    setUploadedVideoUrl(null);
     setDone(false);
     setUploadFailed(false);
     setFinalizing(false);
@@ -332,6 +337,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
            )}
         </div>
       )}
+      {kind === "video" && uploadedVideoUrl && <StreamingPreparation videoUrl={uploadedVideoUrl} authMode={authMode} />}
     </div>
   );
 }

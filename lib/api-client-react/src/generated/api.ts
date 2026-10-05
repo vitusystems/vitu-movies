@@ -41,9 +41,11 @@ import type {
   ErrorResponse,
   GetAnalyticsParams,
   GetPaymentAnalyticsParams,
+  GetUploadedStreamingParams,
   GrantSubscriptionBody,
   HealthStatus,
   IncrementMovieView200,
+  LegacyStreamingPreparation,
   ListMovies200,
   ListMoviesParams,
   ListMyPaymentsParams,
@@ -68,6 +70,9 @@ import type {
   PresignUploadBody,
   PresignUploadResponse,
   ReceiveMarzPayWebhookBody,
+  RetryUploadedStreaming200,
+  StreamingPreparation,
+  StreamingRetryInput,
   SubAdmin,
   SubAdminWithEarnings,
   SubscriptionPlan,
@@ -4179,6 +4184,377 @@ export const usePresignUpload = <
   TContext
 > => {
   return useMutation(getPresignUploadMutationOptions(options));
+};
+
+/**
+ * @summary Check verified video chunk preparation progress as admin or uploader VJ
+ */
+export const getGetUploadedStreamingUrl = (
+  params: GetUploadedStreamingParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/uploads/streaming?${stringifiedParams}`
+    : `/api/uploads/streaming`;
+};
+
+export const getUploadedStreaming = async (
+  params: GetUploadedStreamingParams,
+  options?: RequestInit,
+): Promise<StreamingPreparation> => {
+  return customFetch<StreamingPreparation>(getGetUploadedStreamingUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetUploadedStreamingQueryKey = (
+  params?: GetUploadedStreamingParams,
+) => {
+  return [`/api/uploads/streaming`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetUploadedStreamingQueryOptions = <
+  TData = Awaited<ReturnType<typeof getUploadedStreaming>>,
+  TError = ErrorType<void>,
+>(
+  params: GetUploadedStreamingParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getUploadedStreaming>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetUploadedStreamingQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getUploadedStreaming>>
+  > = ({ signal }) =>
+    getUploadedStreaming(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getUploadedStreaming>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetUploadedStreamingQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getUploadedStreaming>>
+>;
+export type GetUploadedStreamingQueryError = ErrorType<void>;
+
+/**
+ * @summary Check verified video chunk preparation progress as admin or uploader VJ
+ */
+
+export function useGetUploadedStreaming<
+  TData = Awaited<ReturnType<typeof getUploadedStreaming>>,
+  TError = ErrorType<void>,
+>(
+  params: GetUploadedStreamingParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getUploadedStreaming>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetUploadedStreamingQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @deprecated
+ * @summary Compatibility route for already-open upload tabs
+ */
+export const getStartLegacyStreamingUrl = () => {
+  return `/api/uploads/transcode`;
+};
+
+export const startLegacyStreaming = async (
+  streamingRetryInput: StreamingRetryInput,
+  options?: RequestInit,
+): Promise<LegacyStreamingPreparation> => {
+  return customFetch<LegacyStreamingPreparation>(getStartLegacyStreamingUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(streamingRetryInput),
+  });
+};
+
+export const getStartLegacyStreamingMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof startLegacyStreaming>>,
+    TError,
+    { data: BodyType<StreamingRetryInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof startLegacyStreaming>>,
+  TError,
+  { data: BodyType<StreamingRetryInput> },
+  TContext
+> => {
+  const mutationKey = ["startLegacyStreaming"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof startLegacyStreaming>>,
+    { data: BodyType<StreamingRetryInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return startLegacyStreaming(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type StartLegacyStreamingMutationResult = NonNullable<
+  Awaited<ReturnType<typeof startLegacyStreaming>>
+>;
+export type StartLegacyStreamingMutationBody = BodyType<StreamingRetryInput>;
+export type StartLegacyStreamingMutationError = ErrorType<unknown>;
+
+/**
+ * @deprecated
+ * @summary Compatibility route for already-open upload tabs
+ */
+export const useStartLegacyStreaming = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof startLegacyStreaming>>,
+    TError,
+    { data: BodyType<StreamingRetryInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof startLegacyStreaming>>,
+  TError,
+  { data: BodyType<StreamingRetryInput> },
+  TContext
+> => {
+  return useMutation(getStartLegacyStreamingMutationOptions(options));
+};
+
+/**
+ * @deprecated
+ * @summary Compatibility progress route for already-open upload tabs
+ */
+export const getGetLegacyStreamingUrl = (sourceId: string) => {
+  return `/api/uploads/transcode/${sourceId}`;
+};
+
+export const getLegacyStreaming = async (
+  sourceId: string,
+  options?: RequestInit,
+): Promise<LegacyStreamingPreparation> => {
+  return customFetch<LegacyStreamingPreparation>(
+    getGetLegacyStreamingUrl(sourceId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetLegacyStreamingQueryKey = (sourceId: string) => {
+  return [`/api/uploads/transcode/${sourceId}`] as const;
+};
+
+export const getGetLegacyStreamingQueryOptions = <
+  TData = Awaited<ReturnType<typeof getLegacyStreaming>>,
+  TError = ErrorType<unknown>,
+>(
+  sourceId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLegacyStreaming>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetLegacyStreamingQueryKey(sourceId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getLegacyStreaming>>
+  > = ({ signal }) =>
+    getLegacyStreaming(sourceId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!sourceId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getLegacyStreaming>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetLegacyStreamingQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getLegacyStreaming>>
+>;
+export type GetLegacyStreamingQueryError = ErrorType<unknown>;
+
+/**
+ * @deprecated
+ * @summary Compatibility progress route for already-open upload tabs
+ */
+
+export function useGetLegacyStreaming<
+  TData = Awaited<ReturnType<typeof getLegacyStreaming>>,
+  TError = ErrorType<unknown>,
+>(
+  sourceId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLegacyStreaming>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetLegacyStreamingQueryOptions(sourceId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Retry failed video chunk preparation as admin or uploader VJ
+ */
+export const getRetryUploadedStreamingUrl = () => {
+  return `/api/uploads/streaming/retry`;
+};
+
+export const retryUploadedStreaming = async (
+  streamingRetryInput: StreamingRetryInput,
+  options?: RequestInit,
+): Promise<RetryUploadedStreaming200> => {
+  return customFetch<RetryUploadedStreaming200>(
+    getRetryUploadedStreamingUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(streamingRetryInput),
+    },
+  );
+};
+
+export const getRetryUploadedStreamingMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryUploadedStreaming>>,
+    TError,
+    { data: BodyType<StreamingRetryInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof retryUploadedStreaming>>,
+  TError,
+  { data: BodyType<StreamingRetryInput> },
+  TContext
+> => {
+  const mutationKey = ["retryUploadedStreaming"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof retryUploadedStreaming>>,
+    { data: BodyType<StreamingRetryInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return retryUploadedStreaming(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RetryUploadedStreamingMutationResult = NonNullable<
+  Awaited<ReturnType<typeof retryUploadedStreaming>>
+>;
+export type RetryUploadedStreamingMutationBody = BodyType<StreamingRetryInput>;
+export type RetryUploadedStreamingMutationError = ErrorType<void>;
+
+/**
+ * @summary Retry failed video chunk preparation as admin or uploader VJ
+ */
+export const useRetryUploadedStreaming = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryUploadedStreaming>>,
+    TError,
+    { data: BodyType<StreamingRetryInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof retryUploadedStreaming>>,
+  TError,
+  { data: BodyType<StreamingRetryInput> },
+  TContext
+> => {
+  return useMutation(getRetryUploadedStreamingMutationOptions(options));
 };
 
 /**

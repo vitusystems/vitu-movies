@@ -1079,6 +1079,91 @@ paths:
               schema:
                 $ref: "#/components/schemas/PresignUploadResponse"
 
+  /uploads/streaming:
+    get:
+      operationId: getUploadedStreaming
+      tags: [uploads]
+      summary: Check verified video chunk preparation progress as admin or uploader VJ
+      parameters:
+        - in: query
+          name: key
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Current streaming preparation state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StreamingPreparation"
+        "401":
+          description: Upload authentication required
+        "404":
+          description: No owned streaming job
+  /uploads/transcode:
+    post:
+      operationId: startLegacyStreaming
+      deprecated: true
+      tags: [uploads]
+      summary: Compatibility route for already-open upload tabs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StreamingRetryInput"
+      responses:
+        "202":
+          description: Queued streaming preparation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyStreamingPreparation"
+  /uploads/transcode/{sourceId}:
+    get:
+      operationId: getLegacyStreaming
+      deprecated: true
+      tags: [uploads]
+      summary: Compatibility progress route for already-open upload tabs
+      parameters:
+        - in: path
+          name: sourceId
+          required: true
+          schema: { type: string, pattern: "^[a-f0-9]{64}$" }
+      responses:
+        "200":
+          description: Current streaming preparation progress
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyStreamingPreparation"
+  /uploads/streaming/retry:
+    post:
+      operationId: retryUploadedStreaming
+      tags: [uploads]
+      summary: Retry failed video chunk preparation as admin or uploader VJ
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StreamingRetryInput"
+      responses:
+        "200":
+          description: Failed preparation queued again
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success]
+                properties:
+                  success: { type: boolean }
+        "401":
+          description: Upload authentication required
+        "404":
+          description: No owned streaming job
+        "409":
+          description: Preparation is not failed
   /uploads/multipart/start:
     post:
       operationId: startMultipartUpload
@@ -1518,6 +1603,27 @@ paths:
 
 components:
   schemas:
+    StreamingRetryInput:
+      type: object
+      required: [key]
+      properties:
+        key: { type: string }
+    LegacyStreamingPreparation:
+      allOf:
+        - $ref: "#/components/schemas/StreamingPreparation"
+        - type: object
+          required: [sourceId]
+          properties:
+            sourceId: { type: string }
+    StreamingPreparation:
+      type: object
+      required: [status, progress, stage, error, playbackUrl]
+      properties:
+        status: { type: string, enum: [pending, processing, ready, failed] }
+        progress: { type: integer, minimum: 0, maximum: 100 }
+        stage: { type: string }
+        error: { type: [string, "null"] }
+        playbackUrl: { type: [string, "null"] }
     MarzPayCheckoutInput:
       type: object
       properties:
@@ -2004,6 +2110,12 @@ components:
     VjMovie:
       type: object
       properties:
+        videoUrl:
+          type: string
+        seasons:
+          type: [array, "null"]
+          items:
+            $ref: "#/components/schemas/Season"
         id:
           type: integer
         title:

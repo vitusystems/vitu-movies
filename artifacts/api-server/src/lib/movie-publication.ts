@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { db, moviesTable, seasonsSchema } from "@workspace/db";
 import { headObject, keyFromPublicUrl, isValidStoredVideoKey } from "./wasabi";
-import { hasMp4PlaybackCopy, queueMp4PlaybackCopy } from "./mp4-playback";
+import { queueStreamingPlayback, streamingPlaybackUrl } from "./streaming-playback";
 import { sendPushToAll } from "./push-helpers";
 import { logger } from "./logger";
 
@@ -35,8 +35,8 @@ export async function verifyUploadedVideoUrls(videoUrls: string[]): Promise<bool
 
 async function prepareVideoKeys(keys: string[]): Promise<boolean> {
   await Promise.all(keys.map((key) => headObject(key)));
-  for (const key of keys) await queueMp4PlaybackCopy(key);
-  const readiness = await Promise.all(keys.map((key) => hasMp4PlaybackCopy(key)));
+  for (const key of keys) await queueStreamingPlayback(key);
+  const readiness = await Promise.all(keys.map((key) => streamingPlaybackUrl(key)));
   return readiness.every(Boolean);
 }
 
@@ -66,7 +66,7 @@ export async function notifyPublishedMovie(movie: typeof moviesTable.$inferSelec
 }
 
 /**
- * Publish uploaded drafts only after every movie/episode has its compatible MP4.
+ * Publish uploaded drafts only after every movie/episode has verified streaming chunks.
  * The conditional update is the single-winner gate for subscriber notifications.
  */
 export async function publishReadyDraftMovies(): Promise<void> {

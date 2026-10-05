@@ -1,16 +1,22 @@
 ---
 name: Streaming publication readiness
-description: Vitu's approved MP4 compatibility-copy and publication rules.
+description: Vitu's latest streaming-chunk, original-file preservation and publication rules.
 ---
 
-**Rule:** The user approved one-time browser-compatible MP4 playback copies. Keep uploaded originals unchanged, and keep existing HLS objects and historical jobs intact. Do not restart HLS/chunk processing. Players should attempt autoplay without visible loading or playback-error overlays, retaining a 10-second forward buffer where supported.
+**Rule:** The user wants streaming chunks processed immediately after upload, real progress to 100%, visible failures for admins/VJs, and publication only after preparation succeeds. Leave CDN setup aside. Keep original uploads, existing MP4 copies and historical HLS objects/jobs intact.
 
-**Why:** Original-only playback failed for production MKV uploads despite successful byte-range responses. The user chose MP4 copies to restore browser playback without changing uploaded originals or using HLS chunks.
+**Why:** The user explicitly changed direction again: "leave cdn" and "fix the streaming chunks processing". This supersedes their earlier no-HLS and CDN requests.
 
-**How to apply:** Store compatible derivatives separately, use stable copy URLs for playback, and retain originals for original-file downloads. New movies and series should not become public until every required playback copy is ready. Compatibility preparation must remain isolated from preserved historical HLS jobs.
+**How to apply:** Store new streaming derivatives separately from originals and historical jobs. Verify all referenced chunks before exposing a completed playlist or publishing a movie/series. Preserve existing compatible playback for older titles and original-file downloads. Players should attempt autoplay without loading/error overlays, retaining the supported 10-second forward buffer.
 
-**Operational constraint:** Long-film MP4 preparation requires an always-running worker. Autoscale can stop background work when idle; persisted jobs and leases allow recovery but do not guarantee uninterrupted completion.
+**Operational constraint:** Long-film streaming/MP4 preparation requires an always-running worker. Autoscale can stop background work when idle; persisted jobs and leases allow recovery but do not guarantee uninterrupted completion.
 
-**Why:** The current publishing type was Autoscale when the compatibility pipeline was introduced, and Replit documentation confirms idle deployments can scale to zero.
+**Why:** Publishing metadata was Autoscale when checked on 2026-10-05, and Replit documentation confirms idle deployments can scale to zero.
 
 **How to apply:** Recommend an always-running deployment or worker for production preparation; do not silently change the deployment type or imply Autoscale guarantees completion.
+
+**Compatibility constraint:** Keep older upload-processing requests compatible while already-open uploader tabs still use them.
+
+**Why:** Live clients repeatedly received 404s from removed processing routes while showing stuck progress. Updating the current frontend alone does not replace JavaScript already running in open tabs.
+
+**How to apply:** Preserve a compatibility adapter to the current queue rather than deleting old processing routes immediately. Keep old jobs intact, enforce uploader ownership, and return real progress/errors.

@@ -5,6 +5,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Eye } from "lucide-react";
 import { Link } from "wouter";
+import { StreamingPreparation } from "@/components/streaming-preparation";
 
 interface Row {
   id: number;
@@ -17,6 +18,8 @@ interface Row {
   watchHours: number;
   createdAt: string;
   isPublished: boolean;
+  videoUrl: string;
+  seasons?: { episodes: { url: string }[] }[];
 }
 
 export default function VjMovies() {
@@ -70,6 +73,8 @@ export default function VjMovies() {
               ) : rows.map((m) => (
                 <TableRow key={m.id}>
                   <TableCell>
+                    {[m.videoUrl, ...(m.seasons ?? []).flatMap((season) => season.episodes.map((episode) => episode.url))]
+                      .filter(Boolean).map((url) => <StreamingPreparation key={url} videoUrl={url} authMode="vj" />)}
                     {m.isPublished ? (
                       <Link href={`/movie/${m.id}`} className="flex items-center gap-3 hover:text-primary">
                         <img src={m.imageUrl} alt={m.title} className="w-10 h-14 object-cover rounded bg-muted" />

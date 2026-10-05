@@ -81,7 +81,7 @@ export function runMediaCommand(
   });
 }
 
-async function probeMedia(input: string, signal: AbortSignal): Promise<Probe> {
+export async function probeMedia(input: string, signal: AbortSignal): Promise<Probe> {
   const text = await runMediaCommand("ffprobe", [
     "-v", "error", "-rw_timeout", "60000000", "-show_streams", "-show_format", "-of", "json", input,
   ], signal, undefined, 120_000);

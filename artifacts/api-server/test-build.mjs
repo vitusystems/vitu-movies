@@ -25,6 +25,8 @@ await build({
     "mp4-playback.test": path.resolve(artifactDir, "test/mp4-playback.test.ts"),
     "mp4-runner-shutdown.test": path.resolve(artifactDir, "test/mp4-runner-shutdown.test.ts"),
     "playback-fixture": path.resolve(artifactDir, "test/playback-fixture.ts"),
+    "streaming-playback.test": path.resolve(artifactDir, "test/streaming-playback.test.ts"),
+    "streaming-fixture": path.resolve(artifactDir, "test/streaming-fixture.ts"),
   },
   outdir: outputDir,
   platform: "node",

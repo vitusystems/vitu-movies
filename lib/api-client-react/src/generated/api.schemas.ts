@@ -5,6 +5,38 @@
  * Vitu Movies API
  * OpenAPI spec version: 0.1.0
  */
+export interface StreamingRetryInput {
+  key: string;
+}
+
+export type StreamingPreparationStatus =
+  (typeof StreamingPreparationStatus)[keyof typeof StreamingPreparationStatus];
+
+export const StreamingPreparationStatus = {
+  pending: "pending",
+  processing: "processing",
+  ready: "ready",
+  failed: "failed",
+} as const;
+
+export interface StreamingPreparation {
+  status: StreamingPreparationStatus;
+  /**
+   * @minimum 0
+   * @maximum 100
+   */
+  progress: number;
+  stage: string;
+  /** @nullable */
+  error: string | null;
+  /** @nullable */
+  playbackUrl: string | null;
+}
+
+export type LegacyStreamingPreparation = StreamingPreparation & {
+  sourceId: string;
+};
+
 export interface MarzPayCheckoutInput {
   /** @minimum 1 */
   planId: number;
@@ -317,6 +349,9 @@ export interface VjAnalytics {
 }
 
 export interface VjMovie {
+  videoUrl?: string;
+  /** @nullable */
+  seasons?: Season[] | null;
   id: number;
   title: string;
   imageUrl: string;
@@ -954,3 +989,11 @@ export const GetAnalyticsRange = {
   month: "month",
   year: "year",
 } as const;
+
+export type GetUploadedStreamingParams = {
+  key: string;
+};
+
+export type RetryUploadedStreaming200 = {
+  success: boolean;
+};

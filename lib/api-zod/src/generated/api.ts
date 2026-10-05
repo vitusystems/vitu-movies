@@ -1190,6 +1190,78 @@ export const PresignUploadResponse = zod.object({
 });
 
 /**
+ * @summary Check verified video chunk preparation progress as admin or uploader VJ
+ */
+export const GetUploadedStreamingQueryParams = zod.object({
+  key: zod.coerce.string(),
+});
+
+export const getUploadedStreamingResponseProgressMin = 0;
+export const getUploadedStreamingResponseProgressMax = 100;
+
+export const GetUploadedStreamingResponse = zod.object({
+  status: zod.enum(["pending", "processing", "ready", "failed"]),
+  progress: zod
+    .number()
+    .min(getUploadedStreamingResponseProgressMin)
+    .max(getUploadedStreamingResponseProgressMax),
+  stage: zod.string(),
+  error: zod.string().nullable(),
+  playbackUrl: zod.string().nullable(),
+});
+
+/**
+ * @deprecated
+ * @summary Compatibility route for already-open upload tabs
+ */
+export const StartLegacyStreamingBody = zod.object({
+  key: zod.string(),
+});
+
+/**
+ * @deprecated
+ * @summary Compatibility progress route for already-open upload tabs
+ */
+export const getLegacyStreamingPathSourceIdRegExp = new RegExp(
+  "^[a-f0-9]{64}$",
+);
+
+export const GetLegacyStreamingParams = zod.object({
+  sourceId: zod.coerce.string().regex(getLegacyStreamingPathSourceIdRegExp),
+});
+
+export const getLegacyStreamingResponseOneProgressMin = 0;
+export const getLegacyStreamingResponseOneProgressMax = 100;
+
+export const GetLegacyStreamingResponse = zod
+  .object({
+    status: zod.enum(["pending", "processing", "ready", "failed"]),
+    progress: zod
+      .number()
+      .min(getLegacyStreamingResponseOneProgressMin)
+      .max(getLegacyStreamingResponseOneProgressMax),
+    stage: zod.string(),
+    error: zod.string().nullable(),
+    playbackUrl: zod.string().nullable(),
+  })
+  .and(
+    zod.object({
+      sourceId: zod.string(),
+    }),
+  );
+
+/**
+ * @summary Retry failed video chunk preparation as admin or uploader VJ
+ */
+export const RetryUploadedStreamingBody = zod.object({
+  key: zod.string(),
+});
+
+export const RetryUploadedStreamingResponse = zod.object({
+  success: zod.boolean(),
+});
+
+/**
  * @summary Start a multipart Wasabi upload for a video
  */
 
@@ -1468,6 +1540,22 @@ export const GetAdminVjAnalyticsResponse = zod.object({
  * @summary List movies uploaded by the current VJ
  */
 export const ListVjMoviesResponseItem = zod.object({
+  videoUrl: zod.string().optional(),
+  seasons: zod
+    .array(
+      zod.object({
+        season: zod.number(),
+        episodes: zod.array(
+          zod.object({
+            ep: zod.number(),
+            title: zod.string(),
+            url: zod.string(),
+            playbackUrl: zod.string().nullish(),
+          }),
+        ),
+      }),
+    )
+    .nullish(),
   id: zod.number(),
   title: zod.string(),
   imageUrl: zod.string(),

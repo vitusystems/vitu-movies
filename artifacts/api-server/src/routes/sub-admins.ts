@@ -331,6 +331,8 @@ router.get("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res
       watchHours: watchStats.byMovieId.get(movie.id)?.watchHours ?? 0,
       createdAt: movie.createdAt.toISOString(),
       isPublished: movie.isPublished,
+      videoUrl: movie.videoUrl,
+      seasons: movie.seasons,
     };
   }));
 });

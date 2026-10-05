@@ -1,12 +1,13 @@
 import { Router } from "express";
-import { and, eq } from "drizzle-orm";
-import { db, moviesTable, seasonsSchema } from "@workspace/db";
+import { and, eq, or, sql } from "drizzle-orm";
+import { db, moviesTable, seasonsSchema, mediaTranscodeJobsTable } from "@workspace/db";
 import {
   getObject,
   isValidImageKey,
   isValidStoredVideoKey,
   keyFromPublicUrl,
   sourceIdForKey,
+  publicUrlFor,
 } from "../lib/wasabi";
 import { hasMp4PlaybackCopy, mp4ObjectKey, queueMp4PlaybackCopy } from "../lib/mp4-playback";
 
@@ -153,6 +154,56 @@ router.get("/hls/:sourceId/:asset", async (req, res) => {
     return object.body.pipe(res);
   } catch {
     return res.status(404).json({ error: "Media asset not found" });
+  }
+});
+
+router.get("/streaming/:sourceId/:attempt/:asset", async (req, res): Promise<void> => {
+  const sourceId = String(req.params.sourceId);
+  const attempt = String(req.params.attempt);
+  const asset = String(req.params.asset);
+  if (!SOURCE_ID.test(sourceId) || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(attempt) || !ASSET.test(asset)) {
+    res.status(400).json({ error: "Invalid streaming path" }); return;
+  }
+  const [job] = await db.select().from(mediaTranscodeJobsTable).where(and(
+    eq(mediaTranscodeJobsTable.sourceId, `stream:${sourceId}`),
+    eq(mediaTranscodeJobsTable.status, "ready"),
+    eq(mediaTranscodeJobsTable.playbackUrl, `/api/media/streaming/${sourceId}/${attempt}/index.m3u8`),
+  )).limit(1);
+  if (!job?.sourceKey) { res.status(404).json({ error: "Streaming video not ready" }); return; }
+  const originalUrl = publicUrlFor(job.sourceKey);
+  const [published] = await db.select({ id: moviesTable.id }).from(moviesTable).where(and(
+    eq(moviesTable.isPublished, true),
+    or(eq(moviesTable.videoUrl, originalUrl), sql`EXISTS (
+      SELECT 1 FROM jsonb_array_elements(
+        CASE WHEN jsonb_typeof(${moviesTable.seasons}) = 'array' THEN ${moviesTable.seasons} ELSE '[]'::jsonb END
+      ) AS season
+      CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(season->'episodes') = 'array' THEN season->'episodes' ELSE '[]'::jsonb END
+      ) AS episode WHERE episode->>'url' = ${originalUrl}
+    )`),
+  )).limit(1);
+  if (!published) { res.status(404).json({ error: "Movie not published" }); return; }
+  const controller = new AbortController();
+  res.on("close", () => { if (!res.writableEnded) controller.abort(); });
+  try {
+    const object = await getObject(`streaming-hls/${sourceId}/${attempt}/${asset}`, controller.signal, req.header("range"));
+    res.setHeader("Content-Type", asset.endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : "video/mp2t");
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Accept-Ranges", "bytes");
+    if (object.contentLength !== undefined) res.setHeader("Content-Length", object.contentLength);
+    if (object.contentRange) { res.status(206); res.setHeader("Content-Range", object.contentRange); }
+    object.body.on("error", (error) => {
+      if (controller.signal.aborted) return;
+      req.log.error({ err: error, sourceId, asset }, "Streaming chunk delivery failed");
+      res.destroy();
+    });
+    if (req.method === "HEAD") { object.body.destroy(); res.end(); return; }
+    object.body.pipe(res);
+  } catch (error) {
+    if (controller.signal.aborted) return;
+    req.log.error({ err: error, sourceId, asset }, "Streaming asset could not be loaded");
+    res.status(502).json({ error: "Streaming asset temporarily unavailable" });
   }
 });
 

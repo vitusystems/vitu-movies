@@ -23,6 +23,7 @@ import { requireAdmin } from "../lib/admin-auth";
 import { isValidStoredVideoKey, keyFromPublicUrl, presignDownloadUrl, sourceIdForKey } from "../lib/wasabi";
 import { imageUrlForClient } from "../lib/media-url";
 import { hasMp4PlaybackCopy } from "../lib/mp4-playback";
+import { streamingPlaybackUrl } from "../lib/streaming-playback";
 import {
   InvalidMovieVideoSourceError,
   notifyPublishedMovie,
@@ -612,6 +613,8 @@ async function formatMovie(movie: typeof moviesTable.$inferSelect, req: Request,
   const playbackUrlFor = async (source: string): Promise<string | null> => {
     const key = keyFromPublicUrl(source);
     if (!key || !isValidStoredVideoKey(key)) return null;
+    const streamingUrl = await streamingPlaybackUrl(key);
+    if (streamingUrl) return streamingUrl;
     const originalPath = `/api/media/movie/${movie.id}/${sourceIdForKey(key)}`;
     if (!/\.(?:mp4|m4v)$/i.test(key)) return `${originalPath}/playback.mp4`;
     // Keep existing MP4 uploads playable while their fast-start copies are prepared.

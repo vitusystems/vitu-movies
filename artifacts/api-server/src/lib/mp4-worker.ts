@@ -6,6 +6,8 @@ import { isWasabiConfigured, isValidStoredVideoKey, keyFromPublicUrl, publicUrlF
 import { hasMp4PlaybackCopy, invalidateMp4Readiness, mp4ObjectKey, queueMp4PlaybackCopy } from "./mp4-playback";
 import { createMp4PlaybackCopy, safeMediaDiagnostic } from "./mp4-converter";
 import { publishReadyDraftMovies } from "./movie-publication";
+import { createStreamingPlayback } from "./streaming-converter";
+import { setStreamingWorkerWakeUp } from "./streaming-playback";
 
 const owner = randomUUID();
 let busy = false;
@@ -13,6 +15,9 @@ let stopping = false;
 let current: AbortController | null = null;
 let scheduler: ReturnType<typeof setInterval> | null = null;
 let lastDiscoveryAt = 0;
+let ticking = false;
+let currentIsStreaming = false;
+let preempted = false;
 
 export async function discoverMoviePlaybackCopies(): Promise<void> {
   if (stopping) return;
@@ -48,13 +53,13 @@ export async function runOneMp4Job(): Promise<boolean> {
     if (!locked || stopping) return false;
     const claimed = await db.execute<{ source_id: string; source_key: string }>(sql`
       UPDATE media_transcode_jobs SET
-        status = 'processing', stage = 'starting-mp4', error = NULL,
+        status = 'processing', stage = 'starting', progress = 0, error = NULL,
         lease_owner = ${owner}, lease_expires_at = NOW() + INTERVAL '2 minutes', updated_at = NOW()
       WHERE source_id = (
         SELECT source_id FROM media_transcode_jobs
-        WHERE source_id LIKE 'mp4:%' AND source_key IS NOT NULL
+        WHERE (source_id LIKE 'mp4:%' OR source_id LIKE 'stream:%') AND source_key IS NOT NULL
           AND (status = 'pending' OR (status = 'processing' AND (lease_expires_at IS NULL OR lease_expires_at < NOW())))
-        ORDER BY created_at ASC LIMIT 1
+        ORDER BY CASE WHEN source_id LIKE 'stream:%' THEN 0 ELSE 1 END, created_at ASC LIMIT 1
         FOR UPDATE SKIP LOCKED
       )
       RETURNING source_id, source_key
@@ -67,34 +72,59 @@ export async function runOneMp4Job(): Promise<boolean> {
     if (stopping) controller.abort();
     let stage = "starting-mp4";
     let progress = 0;
+    let lastAdvanceAt = Date.now();
+    let lastPersistAt = 0;
+    const streaming = job.source_id.startsWith("stream:");
+    currentIsStreaming = streaming;
+    preempted = false;
     const ownedJob = and(
       eq(mediaTranscodeJobsTable.sourceId, job.source_id),
       eq(mediaTranscodeJobsTable.leaseOwner, owner),
+      eq(mediaTranscodeJobsTable.status, "processing"),
     );
-    heartbeat = setInterval(() => {
+    const persistProgress = () => {
+      lastPersistAt = Date.now();
       logger.info({ sourceId: job.source_id, stage, progress }, "MP4 playback preparation progress");
       void db.update(mediaTranscodeJobsTable).set({
-        stage, progress, updatedAt: new Date(),
+        stage, progress: sql`GREATEST(progress, ${progress})`, updatedAt: new Date(),
         leaseExpiresAt: new Date(Date.now() + 120_000),
       }).where(ownedJob).returning({ id: mediaTranscodeJobsTable.sourceId }).then((rows) => {
         if (!rows.length) controller.abort();
-      }).catch(() => controller.abort());
-    }, 20_000);
+      }).catch((error) => {
+        logger.error({ err: error, sourceId: job.source_id }, "Playback progress could not be saved");
+        controller.abort();
+      });
+    };
+    heartbeat = setInterval(() => {
+      if (Date.now() - lastAdvanceAt > 15 * 60_000) {
+        controller.abort(new Error("Preparation stopped making progress for 15 minutes. Retry this video."));
+      }
+      persistProgress();
+    }, 5_000);
+    const onProgress = (nextStage: string, percent: number) => {
+      if (nextStage !== stage || percent > progress) lastAdvanceAt = Date.now();
+      stage = nextStage;
+      progress = Math.max(progress, percent);
+      if (Date.now() - lastPersistAt >= 2000) persistProgress();
+    };
     logger.info({ sourceId: job.source_id }, "MP4 playback preparation started");
     try {
       controller.signal.throwIfAborted();
-      if (!await hasMp4PlaybackCopy(job.source_key)) {
-        controller.signal.throwIfAborted();
-        await createMp4PlaybackCopy(job.source_key, controller.signal, (nextStage, percent) => {
-          stage = nextStage;
-          progress = percent;
-        });
+      let playbackUrl: string;
+      if (streaming) {
+        playbackUrl = await createStreamingPlayback(job.source_key, controller.signal, onProgress);
+      } else {
+        if (!await hasMp4PlaybackCopy(job.source_key)) {
+          controller.signal.throwIfAborted();
+          await createMp4PlaybackCopy(job.source_key, controller.signal, onProgress);
+        }
+        playbackUrl = publicUrlFor(mp4ObjectKey(job.source_key));
       }
       controller.signal.throwIfAborted();
       invalidateMp4Readiness(job.source_key);
       await db.update(mediaTranscodeJobsTable).set({
-        status: "ready", stage: "ready-mp4", progress: 100, error: null,
-        playbackUrl: publicUrlFor(mp4ObjectKey(job.source_key)),
+        status: "ready", stage: streaming ? "ready-streaming" : "ready-mp4", progress: 100, error: null,
+        playbackUrl,
         leaseOwner: null, leaseExpiresAt: null, updatedAt: new Date(),
       }).where(ownedJob);
       logger.info({ sourceId: job.source_id }, "MP4 playback copy is ready");
@@ -104,12 +134,14 @@ export async function runOneMp4Job(): Promise<boolean> {
         );
       }
     } catch (error) {
-      const message = safeMediaDiagnostic(error instanceof Error ? error.message : "MP4 preparation failed");
+      const reason = controller.signal.reason instanceof Error ? controller.signal.reason : error;
+      const message = safeMediaDiagnostic(reason instanceof Error ? reason.message : "Playback preparation failed");
       await db.update(mediaTranscodeJobsTable).set({
-        status: stopping ? "pending" : "failed", stage: stopping ? "queued-mp4" : "failed-mp4",
-        error: stopping ? null : message, leaseOwner: null, leaseExpiresAt: null, updatedAt: new Date(),
+        status: stopping || preempted ? "pending" : "failed",
+        stage: stopping || preempted ? "queued" : "failed",
+        error: stopping || preempted ? null : message, leaseOwner: null, leaseExpiresAt: null, updatedAt: new Date(),
       }).where(ownedJob);
-      if (stopping) {
+      if (stopping || preempted) {
         logger.info({ sourceId: job.source_id }, "MP4 preparation interrupted; job requeued");
       } else {
         logger.error({ sourceId: job.source_id, message }, "MP4 playback preparation did not complete");
@@ -128,7 +160,8 @@ export async function runOneMp4Job(): Promise<boolean> {
 export function startMp4PlaybackWorker(): void {
   if (scheduler || !isWasabiConfigured) return;
   const tick = async () => {
-    if (busy || stopping) return;
+    if (ticking || busy || stopping) return;
+    ticking = true;
     try {
       if (Date.now() - lastDiscoveryAt > 300_000) {
         await discoverMoviePlaybackCopies();
@@ -140,9 +173,19 @@ export function startMp4PlaybackWorker(): void {
       while (!stopping && await runOneMp4Job()) {}
     } catch (error) {
       logger.error({ err: error }, "MP4 playback worker failed");
+    } finally {
+      ticking = false;
     }
   };
   scheduler = setInterval(() => { void tick(); }, 15_000);
+  setStreamingWorkerWakeUp(() => {
+    // A new upload must not wait behind hours of optional MP4 backfill.
+    if (current && !currentIsStreaming) {
+      preempted = true;
+      current.abort();
+    }
+    void tick();
+  });
   scheduler.unref();
   void tick();
 }

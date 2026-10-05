@@ -3,6 +3,7 @@ import {
   PutObjectCommand,
   GetObjectCommand,
   DeleteObjectCommand,
+  DeleteObjectsCommand,
   HeadObjectCommand,
   CreateMultipartUploadCommand,
   UploadPartCommand,
@@ -15,6 +16,7 @@ import { randomBytes } from "crypto";
 import { createHash } from "node:crypto";
 import type { Readable } from "node:stream";
 import { open, stat } from "node:fs/promises";
+import { createReadStream } from "node:fs";
 
 const REGION = process.env.WASABI_REGION || "ap-southeast-2";
 const ENDPOINT = process.env.WASABI_ENDPOINT || `https://s3.${REGION}.wasabisys.com`;
@@ -100,9 +102,11 @@ export function sourceIdForKey(key: string): string {
   return createHash("sha256").update(key).digest("hex");
 }
 
-export async function headObject(key: string) {
+export async function headObject(key: string, signal?: AbortSignal) {
   if (!isWasabiConfigured) throw new Error("Wasabi not configured");
-  return client().send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }));
+  return client().send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }), {
+    abortSignal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(30_000)]),
+  });
 }
 
 export async function getObject(
@@ -132,6 +136,35 @@ export async function putObject(key: string, body: Buffer, contentType: string):
     Body: body,
     ContentType: contentType,
   }));
+}
+
+/** Stream private HLS assets with bounded memory and a finite per-chunk timeout. */
+export async function putObjectFile(
+  key: string, path: string, contentType: string, signal: AbortSignal,
+): Promise<void> {
+  if (!/^streaming-hls\/[a-f0-9]{64}\/[a-f0-9-]{36}\/(?:index\.m3u8|segment-\d{5}\.ts)$/.test(key)) {
+    throw new Error("Invalid streaming destination");
+  }
+  const { size } = await stat(path);
+  if (!size) throw new Error("Streaming asset is empty");
+  const body = createReadStream(path);
+  try {
+    await client().send(new PutObjectCommand({
+      Bucket: BUCKET, Key: key, Body: body, ContentLength: size, ContentType: contentType,
+    }), { abortSignal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]) });
+  } finally { body.destroy(); }
+}
+
+export async function deleteStreamingAssets(keys: string[]): Promise<void> {
+  if (keys.some((key) => !/^streaming-hls\/[a-f0-9]{64}\/[a-f0-9-]{36}\/(?:index\.m3u8|segment-\d{5}\.ts)$/.test(key))) {
+    throw new Error("Invalid streaming cleanup destination");
+  }
+  for (let offset = 0; offset < keys.length; offset += 1000) {
+    const result = await client().send(new DeleteObjectsCommand({
+      Bucket: BUCKET, Delete: { Objects: keys.slice(offset, offset + 1000).map((Key) => ({ Key })), Quiet: true },
+    }), { abortSignal: AbortSignal.timeout(10_000) });
+    if (result.Errors?.length) throw new Error("Some incomplete streaming assets could not be cleaned up");
+  }
 }
 
 /** Private, short-lived read access for the compatibility-copy worker. Never log this URL. */
