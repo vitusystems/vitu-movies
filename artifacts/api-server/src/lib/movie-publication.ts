@@ -1,9 +1,6 @@
-import { and, eq, inArray } from "drizzle-orm";
-import { db, mediaTranscodeJobsTable, moviesTable, seasonsSchema } from "@workspace/db";
+import { and, eq } from "drizzle-orm";
+import { db, moviesTable, seasonsSchema } from "@workspace/db";
 import { headObject, keyFromPublicUrl, isValidStoredVideoKey } from "./wasabi";
-import { streamingJobId } from "./streaming-playback";
-import { processStreamingImmediately } from "./streaming-runner";
-import { isBrowserPlayableMp4Key, publicUrlFor } from "./wasabi";
 import { sendPushToAll } from "./push-helpers";
 import { logger } from "./logger";
 
@@ -29,35 +26,11 @@ function movieVideoKeys(movie: typeof moviesTable.$inferSelect): string[] {
   return videoKeysFromUrls([movie.videoUrl, ...episodeUrls]);
 }
 
-/** Verify originals, queue browser-compatible streams, and report current readiness. */
-export async function verifyUploadedVideoUrls(videoUrls: string[], ownerSubAdminId?: number): Promise<boolean> {
+/** Verify uploaded source objects; movie playback uses signed original files directly. */
+export async function verifyUploadedVideoUrls(videoUrls: string[], _ownerSubAdminId?: number): Promise<boolean> {
   const keys = videoKeysFromUrls(videoUrls);
-  return prepareVideoKeys(keys, ownerSubAdminId);
-}
-
-async function prepareVideoKeys(keys: string[], ownerSubAdminId?: number): Promise<boolean> {
   await Promise.all(keys.map((key) => headObject(key)));
-  for (const key of keys) {
-    if (!isBrowserPlayableMp4Key(key)) await processStreamingImmediately(key, ownerSubAdminId);
-  }
-  return (await movieStreamingReadinessForKeys(keys)).every(Boolean);
-}
-
-async function movieStreamingReadinessForKeys(keys: string[]): Promise<boolean[]> {
-  if (!keys.length) return [];
-  const processedKeys = keys.filter((key) => !isBrowserPlayableMp4Key(key));
-  if (processedKeys.length === 0) return keys.map(() => true);
-  const ids = [...new Set(processedKeys.map(streamingJobId))];
-  const jobs = await db.select({
-    sourceId: mediaTranscodeJobsTable.sourceId,
-    status: mediaTranscodeJobsTable.status,
-    progress: mediaTranscodeJobsTable.progress,
-    playbackUrl: mediaTranscodeJobsTable.playbackUrl,
-  }).from(mediaTranscodeJobsTable).where(inArray(mediaTranscodeJobsTable.sourceId, ids));
-  const ready = new Set(jobs.filter((job) =>
-    job.status === "ready" && job.progress === 100 && Boolean(job.playbackUrl),
-  ).map((job) => job.sourceId));
-  return keys.map((key) => isBrowserPlayableMp4Key(key) || ready.has(streamingJobId(key)));
+  return true;
 }
 
 export async function getMovieStreamingReadiness(
@@ -72,16 +45,18 @@ export async function getMovieStreamingReadiness(
       keysByMovie.set(movie.id, keys);
       keys.forEach((key) => allKeys.add(key));
     } catch {
-      keysByMovie.set(movie.id, []);
       result.set(movie.id, false);
     }
   }
-  const keys = [...allKeys];
-  const states = await movieStreamingReadinessForKeys(keys);
-  const readyByKey = new Map(keys.map((key, index) => [key, states[index]]));
+  const objectChecks = await Promise.all([...allKeys].map(async (key) => {
+    try { await headObject(key); return [key, true] as const; }
+    catch { return [key, false] as const; }
+  }));
+  const exists = new Map(objectChecks);
   for (const movie of movies) {
-    if (result.has(movie.id)) continue;
-    result.set(movie.id, (keysByMovie.get(movie.id) ?? []).every((key) => readyByKey.get(key) === true));
+    if (!result.has(movie.id)) {
+      result.set(movie.id, (keysByMovie.get(movie.id) ?? []).every((key) => exists.get(key) === true));
+    }
   }
   return result;
 }
@@ -109,31 +84,6 @@ export async function notifyPublishedMovie(movie: typeof moviesTable.$inferSelec
       { action: "dismiss", title: "Dismiss" },
     ],
   });
-}
-
-/** Publish saved drafts as soon as the last required non-MP4 stream is ready. */
-export async function publishDraftMoviesForVideo(key: string): Promise<void> {
-  const drafts = await db.select().from(moviesTable).where(eq(moviesTable.isPublished, false));
-  const sourceUrl = publicUrlFor(key);
-  for (const movie of drafts) {
-    const urls = movieVideoKeys(movie);
-    if (!urls.includes(key) && movie.videoUrl !== sourceUrl) continue;
-    await publishMovieWhenReady(movie.id);
-  }
-}
-
-/** Keep old drafts in the recoverable queue without publishing them automatically. */
-export async function prepareDraftMovieStreamsImmediately(): Promise<void> {
-  const drafts = await db.select().from(moviesTable).where(eq(moviesTable.isPublished, false));
-  if (drafts.length === 0) return;
-
-  for (const movie of drafts) {
-    try {
-      await prepareVideoKeys(movieVideoKeys(movie), movie.uploadedById ?? undefined);
-    } catch (error) {
-      logger.warn({ err: error, movieId: movie.id }, "Uploaded video source is not available; keeping movie unpublished");
-    }
-  }
 }
 
 export async function publishMovieWhenReady(movieId: number): Promise<"not-found" | "not-ready" | "already-published" | "published"> {

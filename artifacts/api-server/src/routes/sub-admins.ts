@@ -346,7 +346,7 @@ router.post("/me/movies/:id/publish", requireSubAdmin, async (req: SubAdminAuthe
   if (!movie) { res.status(404).json({ error: "Movie not found" }); return; }
   const result = await publishMovieWhenReady(movie.id);
   if (result === "not-ready") {
-    res.status(409).json({ error: "Streaming preparation is not complete yet." }); return;
+    res.status(409).json({ error: "Uploaded movie source files are not available yet." }); return;
   }
   if (result === "not-found") { res.status(404).json({ error: "Movie not found" }); return; }
   res.json({ success: true, isPublished: true });

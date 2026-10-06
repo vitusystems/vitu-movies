@@ -111,12 +111,6 @@ async function runConversion(connection: AdvisoryConnection, sourceId: string, k
       status: "ready", progress: 100, stage: "ready-streaming", error: null, playbackUrl,
       leaseOwner: null, leaseExpiresAt: null, updatedAt: new Date(),
     }).where(ownedJob);
-    try {
-      const publication = await import("./movie-publication");
-      await publication.publishDraftMoviesForVideo(key);
-    } catch (error) {
-      logger.error({ err: error, sourceId }, "Stream is ready but automatic draft publication failed");
-    }
     logger.info({ sourceId }, "Streaming conversion completed immediately after upload");
   } catch (error) {
     const reason = controller.signal.reason instanceof Error ? controller.signal.reason : error;

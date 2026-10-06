@@ -10,5 +10,5 @@
 - [VJ views and payout rules](vj-view-payout-rules.md) — preserve lifetime device-per-movie views and pool only qualified paid-title watch time per VJ.
 - [Wasabi public vs. server access](wasabi-public-vs-api-access.md) — a public object URL returning 403 does not prove credentialed API reads will fail.
 - [Vitu preview forwarding](vitu-preview-forwarding.md) — Vite can bind successfully while the managed artifact preview intermittently returns 502.
-- [Streaming and publication rules](streaming-publication-readiness.md) — restore post-upload chunks and truthful progress; publish only verified video, preserve originals, and leave CDN aside.
+- [Direct Wasabi movie playback](streaming-publication-readiness.md) — publish original uploads with fresh signed playback URLs; do not generate HLS chunks or MP4 copies.
 - [Route merge safety](merge-route-safety.md) — automatic merges can move code between similar handlers without markers; verify merged routes and permissions.

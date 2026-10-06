@@ -5,7 +5,6 @@ import { logger } from "./logger";
 import { isWasabiConfigured, isValidStoredVideoKey, keyFromPublicUrl, publicUrlFor } from "./wasabi";
 import { hasMp4PlaybackCopy, invalidateMp4Readiness, mp4JobId, mp4ObjectKey, queueMp4PlaybackCopy } from "./mp4-playback";
 import { createMp4PlaybackCopy, safeMediaDiagnostic } from "./mp4-converter";
-import { prepareDraftMovieStreamsImmediately } from "./movie-publication";
 import { createStreamingPlayback } from "./streaming-converter";
 
 const owner = randomUUID();
@@ -176,28 +175,7 @@ export async function runOneMp4Job(sourceKey?: string): Promise<boolean> {
 }
 
 export function startMp4PlaybackWorker(): void {
-  if (scheduler || !isWasabiConfigured) return;
-  const tick = async () => {
-    if (ticking || busy || stopping) return;
-    ticking = true;
-    try {
-      if (Date.now() - lastDiscoveryAt > 300_000) {
-        await discoverMoviePlaybackCopies();
-        if (stopping) return;
-        await prepareDraftMovieStreamsImmediately();
-        lastDiscoveryAt = Date.now();
-      }
-      // Drain serially rather than waiting another interval between short jobs.
-      while (!stopping && await runOneMp4Job()) {}
-    } catch (error) {
-      logger.error({ err: error }, "MP4 playback worker failed");
-    } finally {
-      ticking = false;
-    }
-  };
-  scheduler = setInterval(() => { void tick(); }, 15_000);
-  scheduler.unref();
-  void tick();
+  logger.info("MP4 playback conversion is disabled");
 }
 
 export async function stopMp4PlaybackWorker(): Promise<void> {

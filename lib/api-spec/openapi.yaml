@@ -271,7 +271,7 @@ paths:
             type: integer
       responses:
         "200":
-          description: Admin movie library, including unpublished drafts and per-video progress
+          description: Admin movie library, including unpublished drafts and source-object availability
           content:
             application/json:
               schema:
@@ -289,16 +289,13 @@ paths:
           schema: { type: integer, minimum: 1 }
       responses:
         "200":
-          description: Failed jobs requeued atomically
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Mp4RetryResult" }
+          description: No longer supported
         "401":
           description: Admin authentication required
         "404":
           description: Movie not found
         "409":
-          description: Legacy endpoint no longer retries MP4 conversion
+          description: No longer supported
         "410":
           description: MP4 conversion is disabled; the original upload is used
 
@@ -306,7 +303,7 @@ paths:
     post:
       operationId: adminPublishMovie
       tags: [movies]
-      summary: Publish a movie after all of its streaming sources are verified
+      summary: Publish a movie after all of its uploaded source files are verified
       parameters:
         - in: path
           name: id
@@ -323,7 +320,7 @@ paths:
         "404":
           description: Movie not found
         "409":
-          description: Streaming preparation is not complete
+          description: Uploaded source files are unavailable
 
   /sub-admins/me/movies/{id}/mp4-retry:
     post:
@@ -337,10 +334,7 @@ paths:
           schema: { type: integer, minimum: 1 }
       responses:
         "200":
-          description: Failed jobs requeued atomically
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Mp4RetryResult" }
+          description: No longer supported
         "401":
           description: VJ authentication required
         "404":
@@ -348,7 +342,7 @@ paths:
         "410":
           description: MP4 conversion is disabled; the original upload is used
         "409":
-          description: No failed MP4 jobs to retry
+          description: No longer supported
 
   /sub-admins/me/movies/{id}/publish:
     post:
@@ -1179,7 +1173,7 @@ paths:
     get:
       operationId: getUploadedStreaming
       tags: [uploads]
-      summary: Check verified video chunk preparation progress as admin or uploader VJ
+      summary: Deprecated video conversion progress route
       parameters:
         - in: query
           name: key
@@ -1195,13 +1189,15 @@ paths:
         "401":
           description: Upload authentication required
         "404":
-          description: No owned streaming job
+          description: No upload found
+        "410":
+          description: Video conversion is disabled; use the source file
   /uploads/transcode:
     post:
       operationId: startLegacyStreaming
       deprecated: true
       tags: [uploads]
-      summary: Compatibility route for already-open upload tabs
+      summary: Deprecated legacy conversion route
       requestBody:
         required: true
         content:
@@ -1209,35 +1205,27 @@ paths:
             schema:
               $ref: "#/components/schemas/StreamingRetryInput"
       responses:
-        "202":
-          description: Queued streaming preparation
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/LegacyStreamingPreparation"
+        "410":
+          description: Video conversion is disabled; use the source file
   /uploads/transcode/{sourceId}:
     get:
       operationId: getLegacyStreaming
       deprecated: true
       tags: [uploads]
-      summary: Compatibility progress route for already-open upload tabs
+      summary: Deprecated legacy conversion progress route
       parameters:
         - in: path
           name: sourceId
           required: true
           schema: { type: string, pattern: "^[a-f0-9]{64}$" }
       responses:
-        "200":
-          description: Current streaming preparation progress
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/LegacyStreamingPreparation"
+        "410":
+          description: Video conversion is disabled; use the source file
   /uploads/streaming/retry:
     post:
       operationId: retryUploadedStreaming
       tags: [uploads]
-      summary: Retry failed video chunk preparation as admin or uploader VJ
+      summary: Deprecated video conversion retry route
       requestBody:
         required: true
         content:
@@ -1245,15 +1233,8 @@ paths:
             schema:
               $ref: "#/components/schemas/StreamingRetryInput"
       responses:
-        "200":
-          description: Failed preparation queued again
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [success]
-                properties:
-                  success: { type: boolean }
+        "410":
+          description: Video conversion is disabled; use the source file
         "401":
           description: Upload authentication required
         "404":

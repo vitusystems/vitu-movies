@@ -20,10 +20,8 @@ import {
 } from "@workspace/api-zod";
 import { canDownloadWithPlan, canEarnVjWatchHours, isSubscriptionActive } from "../lib/subscription-entitlements";
 import { requireAdmin } from "../lib/admin-auth";
-import { isValidStoredVideoKey, keyFromPublicUrl, presignDownloadUrl, sourceIdForKey } from "../lib/wasabi";
+import { isValidStoredVideoKey, keyFromPublicUrl, presignDownloadUrl, presignPlaybackUrl } from "../lib/wasabi";
 import { imageUrlForClient } from "../lib/media-url";
-import { hasMp4PlaybackCopy } from "../lib/mp4-playback";
-import { streamingPlaybackUrl } from "../lib/streaming-playback";
 import {
   InvalidMovieVideoSourceError,
   getMovieStreamingReadiness,
@@ -191,7 +189,7 @@ router.post("/:id/publish", requireAdmin, async (req, res): Promise<void> => {
   const result = await publishMovieWhenReady(params.data.id);
   if (result === "not-found") { res.status(404).json({ error: "Movie not found" }); return; }
   if (result === "not-ready") {
-    res.status(409).json({ error: "Streaming preparation is not complete yet." }); return;
+    res.status(409).json({ error: "Uploaded movie source files are not available yet." }); return;
   }
   res.json({ success: true, isPublished: true });
 });
@@ -625,19 +623,7 @@ async function formatMovie(movie: typeof moviesTable.$inferSelect, req: Request,
   const playbackUrlFor = async (source: string): Promise<string | null> => {
     const key = keyFromPublicUrl(source);
     if (!key || !isValidStoredVideoKey(key)) return null;
-    const streamingUrl = await streamingPlaybackUrl(key);
-    if (streamingUrl) return streamingUrl;
-    const originalPath = `/api/media/movie/${movie.id}/${sourceIdForKey(key)}`;
-    if (!/\.(?:mp4|m4v)$/i.test(key)) {
-      const legacyCopyReady = await hasMp4PlaybackCopy(key).catch(() => false);
-      return legacyCopyReady ? `${originalPath}/playback.mp4` : originalPath;
-    }
-    // MP4 uploads already play directly in browsers; never wait for a derivative.
-    const ready = await hasMp4PlaybackCopy(key).catch((error) => {
-      req.log?.warn?.({ err: error, movieId: movie.id }, "Could not check MP4-copy readiness");
-      return false;
-    });
-    return ready ? `${originalPath}/playback.mp4` : originalPath;
+    return presignPlaybackUrl(source);
   };
   const moviePlaybackUrl = await playbackUrlFor(movie.videoUrl);
   const seasons = seasonsSchema.safeParse(movie.seasons);

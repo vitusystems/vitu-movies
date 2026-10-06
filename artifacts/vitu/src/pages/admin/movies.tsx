@@ -18,7 +18,6 @@ import { Plus, Edit, Trash2, Search, PlusCircle, Minus, ChevronDown, ChevronUp, 
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { MediaUploader } from "@/components/video-uploader";
-import { StreamingPreparation } from "@/components/streaming-preparation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminJson } from "@/lib/vj-fetch";
 
@@ -552,8 +551,6 @@ export default function AdminMovies() {
                         <Badge variant={movie.isPublished ? "secondary" : "outline"}>
                           {movie.isPublished ? "Published" : "Draft"}
                         </Badge>
-                        {[movie.videoUrl, ...(movie.seasons ?? []).flatMap((season) => season.episodes.map((episode) => episode.url))]
-                          .filter(Boolean).map((url) => <StreamingPreparation key={url} videoUrl={url} />)}
                       </div>
                     </TableCell>
                     <TableCell className="text-right">

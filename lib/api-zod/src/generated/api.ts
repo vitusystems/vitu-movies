@@ -282,12 +282,8 @@ export const AdminRetryMovieMp4Params = zod.object({
   id: zod.coerce.number().min(1),
 });
 
-export const AdminRetryMovieMp4Response = zod.object({
-  requeued: zod.number(),
-});
-
 /**
- * @summary Publish a movie after all of its streaming sources are verified
+ * @summary Publish a movie after all of its uploaded source files are verified
  */
 
 export const AdminPublishMovieParams = zod.object({
@@ -305,10 +301,6 @@ export const AdminPublishMovieResponse = zod.object({
 
 export const VjRetryMovieMp4Params = zod.object({
   id: zod.coerce.number().min(1),
-});
-
-export const VjRetryMovieMp4Response = zod.object({
-  requeued: zod.number(),
 });
 
 /**
@@ -1241,7 +1233,7 @@ export const PresignUploadResponse = zod.object({
 });
 
 /**
- * @summary Check verified video chunk preparation progress as admin or uploader VJ
+ * @summary Deprecated video conversion progress route
  */
 export const GetUploadedStreamingQueryParams = zod.object({
   key: zod.coerce.string(),
@@ -1263,7 +1255,7 @@ export const GetUploadedStreamingResponse = zod.object({
 
 /**
  * @deprecated
- * @summary Compatibility route for already-open upload tabs
+ * @summary Deprecated legacy conversion route
  */
 export const StartLegacyStreamingBody = zod.object({
   key: zod.string(),
@@ -1271,7 +1263,7 @@ export const StartLegacyStreamingBody = zod.object({
 
 /**
  * @deprecated
- * @summary Compatibility progress route for already-open upload tabs
+ * @summary Deprecated legacy conversion progress route
  */
 export const getLegacyStreamingPathSourceIdRegExp = new RegExp(
   "^[a-f0-9]{64}$",
@@ -1281,35 +1273,11 @@ export const GetLegacyStreamingParams = zod.object({
   sourceId: zod.coerce.string().regex(getLegacyStreamingPathSourceIdRegExp),
 });
 
-export const getLegacyStreamingResponseOneProgressMin = 0;
-export const getLegacyStreamingResponseOneProgressMax = 100;
-
-export const GetLegacyStreamingResponse = zod
-  .object({
-    status: zod.enum(["pending", "processing", "ready", "failed"]),
-    progress: zod
-      .number()
-      .min(getLegacyStreamingResponseOneProgressMin)
-      .max(getLegacyStreamingResponseOneProgressMax),
-    stage: zod.string(),
-    error: zod.string().nullable(),
-    playbackUrl: zod.string().nullable(),
-  })
-  .and(
-    zod.object({
-      sourceId: zod.string(),
-    }),
-  );
-
 /**
- * @summary Retry failed video chunk preparation as admin or uploader VJ
+ * @summary Deprecated video conversion retry route
  */
 export const RetryUploadedStreamingBody = zod.object({
   key: zod.string(),
-});
-
-export const RetryUploadedStreamingResponse = zod.object({
-  success: zod.boolean(),
 });
 
 /**

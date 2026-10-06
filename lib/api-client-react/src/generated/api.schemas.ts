@@ -1037,7 +1037,3 @@ export const GetAnalyticsRange = {
 export type GetUploadedStreamingParams = {
   key: string;
 };
-
-export type RetryUploadedStreaming200 = {
-  success: boolean;
-};

@@ -3,7 +3,6 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { UploadCloud, X, CheckCircle2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { StreamingPreparation } from "@/components/streaming-preparation";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 const VIDEO_FILE_ACCEPT = "video/*,.3g2,.3gp,.asf,.avi,.f4v,.flv,.m2v,.m2ts,.m4v,.mkv,.mov,.mp4,.mpeg,.mpg,.mts,.mxf,.ogv,.rm,.rmvb,.ts,.vob,.webm,.wmv";
@@ -338,7 +337,6 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
            )}
         </div>
       )}
-      {kind === "video" && uploadedVideoUrl && <StreamingPreparation videoUrl={uploadedVideoUrl} authMode={authMode} />}
     </div>
   );
 }

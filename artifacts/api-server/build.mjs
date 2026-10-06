@@ -17,7 +17,6 @@ async function buildAll() {
   await esbuild({
     entryPoints: [
       path.resolve(artifactDir, "src/index.ts"),
-      path.resolve(artifactDir, "src/prepare-mp4.ts"),
     ],
     platform: "node",
     bundle: true,

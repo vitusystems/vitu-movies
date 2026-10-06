@@ -45,7 +45,6 @@ import type {
   GrantSubscriptionBody,
   HealthStatus,
   IncrementMovieView200,
-  LegacyStreamingPreparation,
   ListMovies200,
   ListMoviesParams,
   ListMyPaymentsParams,
@@ -57,7 +56,6 @@ import type {
   MoviePublishResponse,
   MovieStats,
   MovieViewBody,
-  Mp4RetryResult,
   MultipartUploadAbortBody,
   MultipartUploadAbortResponse,
   MultipartUploadCompleteBody,
@@ -72,7 +70,6 @@ import type {
   PresignUploadBody,
   PresignUploadResponse,
   ReceiveMarzPayWebhookBody,
-  RetryUploadedStreaming200,
   StreamingPreparation,
   StreamingRetryInput,
   SubAdmin,
@@ -913,8 +910,8 @@ export const getAdminRetryMovieMp4Url = (id: number) => {
 export const adminRetryMovieMp4 = async (
   id: number,
   options?: RequestInit,
-): Promise<Mp4RetryResult> => {
-  return customFetch<Mp4RetryResult>(getAdminRetryMovieMp4Url(id), {
+): Promise<void> => {
+  return customFetch<void>(getAdminRetryMovieMp4Url(id), {
     ...options,
     method: "POST",
   });
@@ -988,7 +985,7 @@ export const useAdminRetryMovieMp4 = <
 };
 
 /**
- * @summary Publish a movie after all of its streaming sources are verified
+ * @summary Publish a movie after all of its uploaded source files are verified
  */
 export const getAdminPublishMovieUrl = (id: number) => {
   return `/api/movies/${id}/publish`;
@@ -1049,7 +1046,7 @@ export type AdminPublishMovieMutationResult = NonNullable<
 export type AdminPublishMovieMutationError = ErrorType<void>;
 
 /**
- * @summary Publish a movie after all of its streaming sources are verified
+ * @summary Publish a movie after all of its uploaded source files are verified
  */
 export const useAdminPublishMovie = <
   TError = ErrorType<void>,
@@ -1081,8 +1078,8 @@ export const getVjRetryMovieMp4Url = (id: number) => {
 export const vjRetryMovieMp4 = async (
   id: number,
   options?: RequestInit,
-): Promise<Mp4RetryResult> => {
-  return customFetch<Mp4RetryResult>(getVjRetryMovieMp4Url(id), {
+): Promise<void> => {
+  return customFetch<void>(getVjRetryMovieMp4Url(id), {
     ...options,
     method: "POST",
   });
@@ -4525,7 +4522,7 @@ export const usePresignUpload = <
 };
 
 /**
- * @summary Check verified video chunk preparation progress as admin or uploader VJ
+ * @summary Deprecated video conversion progress route
  */
 export const getGetUploadedStreamingUrl = (
   params: GetUploadedStreamingParams,
@@ -4598,7 +4595,7 @@ export type GetUploadedStreamingQueryResult = NonNullable<
 export type GetUploadedStreamingQueryError = ErrorType<void>;
 
 /**
- * @summary Check verified video chunk preparation progress as admin or uploader VJ
+ * @summary Deprecated video conversion progress route
  */
 
 export function useGetUploadedStreaming<
@@ -4626,7 +4623,7 @@ export function useGetUploadedStreaming<
 
 /**
  * @deprecated
- * @summary Compatibility route for already-open upload tabs
+ * @summary Deprecated legacy conversion route
  */
 export const getStartLegacyStreamingUrl = () => {
   return `/api/uploads/transcode`;
@@ -4635,8 +4632,8 @@ export const getStartLegacyStreamingUrl = () => {
 export const startLegacyStreaming = async (
   streamingRetryInput: StreamingRetryInput,
   options?: RequestInit,
-): Promise<LegacyStreamingPreparation> => {
-  return customFetch<LegacyStreamingPreparation>(getStartLegacyStreamingUrl(), {
+): Promise<unknown> => {
+  return customFetch<unknown>(getStartLegacyStreamingUrl(), {
     ...options,
     method: "POST",
     headers: { "Content-Type": "application/json", ...options?.headers },
@@ -4645,7 +4642,7 @@ export const startLegacyStreaming = async (
 };
 
 export const getStartLegacyStreamingMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -4686,14 +4683,14 @@ export type StartLegacyStreamingMutationResult = NonNullable<
   Awaited<ReturnType<typeof startLegacyStreaming>>
 >;
 export type StartLegacyStreamingMutationBody = BodyType<StreamingRetryInput>;
-export type StartLegacyStreamingMutationError = ErrorType<unknown>;
+export type StartLegacyStreamingMutationError = ErrorType<void>;
 
 /**
  * @deprecated
- * @summary Compatibility route for already-open upload tabs
+ * @summary Deprecated legacy conversion route
  */
 export const useStartLegacyStreaming = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -4714,7 +4711,7 @@ export const useStartLegacyStreaming = <
 
 /**
  * @deprecated
- * @summary Compatibility progress route for already-open upload tabs
+ * @summary Deprecated legacy conversion progress route
  */
 export const getGetLegacyStreamingUrl = (sourceId: string) => {
   return `/api/uploads/transcode/${sourceId}`;
@@ -4723,14 +4720,11 @@ export const getGetLegacyStreamingUrl = (sourceId: string) => {
 export const getLegacyStreaming = async (
   sourceId: string,
   options?: RequestInit,
-): Promise<LegacyStreamingPreparation> => {
-  return customFetch<LegacyStreamingPreparation>(
-    getGetLegacyStreamingUrl(sourceId),
-    {
-      ...options,
-      method: "GET",
-    },
-  );
+): Promise<unknown> => {
+  return customFetch<unknown>(getGetLegacyStreamingUrl(sourceId), {
+    ...options,
+    method: "GET",
+  });
 };
 
 export const getGetLegacyStreamingQueryKey = (sourceId: string) => {
@@ -4739,7 +4733,7 @@ export const getGetLegacyStreamingQueryKey = (sourceId: string) => {
 
 export const getGetLegacyStreamingQueryOptions = <
   TData = Awaited<ReturnType<typeof getLegacyStreaming>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   sourceId: string,
   options?: {
@@ -4776,16 +4770,16 @@ export const getGetLegacyStreamingQueryOptions = <
 export type GetLegacyStreamingQueryResult = NonNullable<
   Awaited<ReturnType<typeof getLegacyStreaming>>
 >;
-export type GetLegacyStreamingQueryError = ErrorType<unknown>;
+export type GetLegacyStreamingQueryError = ErrorType<void>;
 
 /**
  * @deprecated
- * @summary Compatibility progress route for already-open upload tabs
+ * @summary Deprecated legacy conversion progress route
  */
 
 export function useGetLegacyStreaming<
   TData = Awaited<ReturnType<typeof getLegacyStreaming>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   sourceId: string,
   options?: {
@@ -4807,7 +4801,7 @@ export function useGetLegacyStreaming<
 }
 
 /**
- * @summary Retry failed video chunk preparation as admin or uploader VJ
+ * @summary Deprecated video conversion retry route
  */
 export const getRetryUploadedStreamingUrl = () => {
   return `/api/uploads/streaming/retry`;
@@ -4816,16 +4810,13 @@ export const getRetryUploadedStreamingUrl = () => {
 export const retryUploadedStreaming = async (
   streamingRetryInput: StreamingRetryInput,
   options?: RequestInit,
-): Promise<RetryUploadedStreaming200> => {
-  return customFetch<RetryUploadedStreaming200>(
-    getRetryUploadedStreamingUrl(),
-    {
-      ...options,
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...options?.headers },
-      body: JSON.stringify(streamingRetryInput),
-    },
-  );
+): Promise<unknown> => {
+  return customFetch<unknown>(getRetryUploadedStreamingUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(streamingRetryInput),
+  });
 };
 
 export const getRetryUploadedStreamingMutationOptions = <
@@ -4873,7 +4864,7 @@ export type RetryUploadedStreamingMutationBody = BodyType<StreamingRetryInput>;
 export type RetryUploadedStreamingMutationError = ErrorType<void>;
 
 /**
- * @summary Retry failed video chunk preparation as admin or uploader VJ
+ * @summary Deprecated video conversion retry route
  */
 export const useRetryUploadedStreaming = <
   TError = ErrorType<void>,

@@ -6,7 +6,6 @@ import { Badge } from "@/components/ui/badge";
 import { Eye } from "lucide-react";
 import { Link } from "wouter";
 import type { VjMovie } from "@workspace/api-client-react";
-import { StreamingPreparation } from "@/components/streaming-preparation";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 
@@ -129,8 +128,6 @@ export default function VjMovies() {
                         {publishingMovieId === m.id ? "Publishing…" : "Publish"}
                       </Button>
                     )}
-                    {[m.videoUrl, ...(m.seasons ?? []).flatMap((season) => season.episodes.map((episode) => episode.url))]
-                      .filter(Boolean).map((url) => <StreamingPreparation key={url} videoUrl={url} authMode="vj" />)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums"><span className="inline-flex items-center gap-1.5"><Eye size={14} className="text-muted-foreground" />{m.viewCount.toLocaleString()}</span></TableCell>
                   <TableCell className="text-right tabular-nums">{m.watchHours.toLocaleString(undefined, { maximumFractionDigits: 2 })}</TableCell>
