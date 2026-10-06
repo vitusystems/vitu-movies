@@ -90,6 +90,11 @@ export function isValidStoredVideoKey(key: string): boolean {
   return STORED_VIDEO_EXTENSION.test(parts.at(-1) ?? "");
 }
 
+/** MP4 uploads are browser-playable originals and do not need a derivative. */
+export function isBrowserPlayableMp4Key(key: string): boolean {
+  return /\.(?:mp4|m4v)$/i.test(key);
+}
+
 export function isValidImageKey(key: string): boolean {
   return key.startsWith("images/")
     && key.length > "images/".length

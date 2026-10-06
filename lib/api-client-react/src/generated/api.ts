@@ -904,7 +904,7 @@ export function useAdminListMovies<
 }
 
 /**
- * @summary Retry only failed MP4 copies for a movie and its episodes (admin)
+ * @summary Deprecated MP4 retry endpoint
  */
 export const getAdminRetryMovieMp4Url = (id: number) => {
   return `/api/movies/${id}/mp4-retry`;
@@ -965,7 +965,7 @@ export type AdminRetryMovieMp4MutationResult = NonNullable<
 export type AdminRetryMovieMp4MutationError = ErrorType<void>;
 
 /**
- * @summary Retry only failed MP4 copies for a movie and its episodes (admin)
+ * @summary Deprecated MP4 retry endpoint
  */
 export const useAdminRetryMovieMp4 = <
   TError = ErrorType<void>,
@@ -1072,7 +1072,7 @@ export const useAdminPublishMovie = <
 };
 
 /**
- * @summary Retry failed MP4 copies for the authenticated VJ's own upload
+ * @summary Deprecated MP4 retry endpoint
  */
 export const getVjRetryMovieMp4Url = (id: number) => {
   return `/api/sub-admins/me/movies/${id}/mp4-retry`;
@@ -1133,7 +1133,7 @@ export type VjRetryMovieMp4MutationResult = NonNullable<
 export type VjRetryMovieMp4MutationError = ErrorType<void>;
 
 /**
- * @summary Retry failed MP4 copies for the authenticated VJ's own upload
+ * @summary Deprecated MP4 retry endpoint
  */
 export const useVjRetryMovieMp4 = <
   TError = ErrorType<void>,

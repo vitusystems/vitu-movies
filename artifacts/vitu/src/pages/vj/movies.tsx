@@ -6,7 +6,6 @@ import { Badge } from "@/components/ui/badge";
 import { Eye } from "lucide-react";
 import { Link } from "wouter";
 import type { VjMovie } from "@workspace/api-client-react";
-import { Mp4PreparationStatus } from "@/components/mp4-preparation";
 import { StreamingPreparation } from "@/components/streaming-preparation";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -130,8 +129,6 @@ export default function VjMovies() {
                         {publishingMovieId === m.id ? "Publishing…" : "Publish"}
                       </Button>
                     )}
-                    <Mp4PreparationStatus movieId={m.id} preparation={m.mp4Preparation} role="vj"
-                      onRetried={() => setRefresh((value) => value + 1)} />
                     {[m.videoUrl, ...(m.seasons ?? []).flatMap((season) => season.episodes.map((episode) => episode.url))]
                       .filter(Boolean).map((url) => <StreamingPreparation key={url} videoUrl={url} authMode="vj" />)}
                   </TableCell>

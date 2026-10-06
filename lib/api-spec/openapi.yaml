@@ -281,7 +281,7 @@ paths:
     post:
       operationId: adminRetryMovieMp4
       tags: [movies]
-      summary: Retry only failed MP4 copies for a movie and its episodes (admin)
+      summary: Deprecated MP4 retry endpoint
       parameters:
         - in: path
           name: id
@@ -298,7 +298,9 @@ paths:
         "404":
           description: Movie not found
         "409":
-          description: No failed MP4 jobs to retry
+          description: Legacy endpoint no longer retries MP4 conversion
+        "410":
+          description: MP4 conversion is disabled; the original upload is used
 
   /movies/{id}/publish:
     post:
@@ -327,7 +329,7 @@ paths:
     post:
       operationId: vjRetryMovieMp4
       tags: [sub-admins]
-      summary: Retry failed MP4 copies for the authenticated VJ's own upload
+      summary: Deprecated MP4 retry endpoint
       parameters:
         - in: path
           name: id
@@ -343,6 +345,8 @@ paths:
           description: VJ authentication required
         "404":
           description: Movie not found or not owned by this VJ
+        "410":
+          description: MP4 conversion is disabled; the original upload is used
         "409":
           description: No failed MP4 jobs to retry
 
@@ -2230,9 +2234,7 @@ components:
           type: boolean
         streamingReady:
           type: boolean
-        mp4Preparation:
-          $ref: "#/components/schemas/Mp4Preparation"
-      required: [id, title, imageUrl, isSeries, genre, year, viewCount, watchHours, createdAt, isPublished, streamingReady, mp4Preparation, videoUrl, seasons]
+      required: [id, title, imageUrl, isSeries, genre, year, viewCount, watchHours, createdAt, isPublished, streamingReady, videoUrl, seasons]
 
     CreateSubAdminBody:
       type: object
@@ -2500,9 +2502,7 @@ components:
               type: boolean
             streamingReady:
               type: boolean
-            mp4Preparation:
-              $ref: "#/components/schemas/Mp4Preparation"
-          required: [isPublished, streamingReady, mp4Preparation]
+          required: [isPublished, streamingReady]
 
     CreateMovieBody:
       type: object

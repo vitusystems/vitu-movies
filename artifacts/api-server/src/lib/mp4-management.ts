@@ -1,13 +1,24 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db, moviesTable, mediaTranscodeJobsTable, seasonsSchema } from "@workspace/db";
-import type { AdminListMoviesResponse } from "@workspace/api-zod";
 import { mp4JobId, invalidateMp4Readiness } from "./mp4-playback";
 import { isValidStoredVideoKey, keyFromPublicUrl } from "./wasabi";
 import { safeMediaDiagnostic } from "./mp4-converter";
 
 type Movie = Pick<typeof moviesTable.$inferSelect, "id" | "videoUrl" | "seasons">;
-type Mp4Preparation = (typeof AdminListMoviesResponse)["_output"]["movies"][number]["mp4Preparation"];
-type Mp4VideoPreparation = Mp4Preparation["videos"][number];
+type Mp4VideoPreparation = {
+  label: string;
+  status: string;
+  progress: number;
+  stage: string;
+  error: string | null;
+};
+type Mp4Preparation = {
+  total: number;
+  ready: number;
+  failed: number;
+  active: number;
+  videos: Mp4VideoPreparation[];
+};
 
 function movieSources(movie: Movie) {
   const seasons = seasonsSchema.safeParse(movie.seasons);
@@ -53,15 +64,6 @@ export async function getMovieMp4Preparations(movies: Movie[]): Promise<Map<numb
 
 /** Caller supplies a movie selected under its authorization boundary, not a client source key. */
 export async function retryFailedMovieMp4(movie: Movie): Promise<number> {
-  const keys = [...new Set(movieSources(movie).filter((s) => s.managed).map((s) => s.key!))];
-  if (!keys.length) return 0;
-  const rows = await db.update(mediaTranscodeJobsTable).set({
-    status: "pending", stage: "queued-mp4", progress: 0, error: null,
-    playbackUrl: null, leaseOwner: null, leaseExpiresAt: null, updatedAt: new Date(),
-  }).where(and(
-    inArray(mediaTranscodeJobsTable.sourceId, keys.map(mp4JobId)),
-    eq(mediaTranscodeJobsTable.status, "failed"),
-  )).returning({ sourceKey: mediaTranscodeJobsTable.sourceKey });
-  for (const row of rows) if (row.sourceKey) invalidateMp4Readiness(row.sourceKey);
-  return rows.length;
+  void movie;
+  return 0;
 }

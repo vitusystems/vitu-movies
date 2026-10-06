@@ -225,9 +225,6 @@ export const AdminListMoviesQueryParams = zod.object({
   offset: zod.coerce.number().optional(),
 });
 
-export const adminListMoviesResponseMoviesItemTwoMp4PreparationVideosItemProgressMin = 0;
-export const adminListMoviesResponseMoviesItemTwoMp4PreparationVideosItemProgressMax = 100;
-
 export const AdminListMoviesResponse = zod.object({
   movies: zod.array(
     zod
@@ -271,35 +268,6 @@ export const AdminListMoviesResponse = zod.object({
         zod.object({
           isPublished: zod.boolean(),
           streamingReady: zod.boolean(),
-          mp4Preparation: zod.object({
-            total: zod.number(),
-            ready: zod.number(),
-            failed: zod.number(),
-            active: zod.number(),
-            videos: zod.array(
-              zod.object({
-                label: zod.string(),
-                status: zod.enum([
-                  "pending",
-                  "processing",
-                  "ready",
-                  "failed",
-                  "missing",
-                  "external",
-                ]),
-                progress: zod
-                  .number()
-                  .min(
-                    adminListMoviesResponseMoviesItemTwoMp4PreparationVideosItemProgressMin,
-                  )
-                  .max(
-                    adminListMoviesResponseMoviesItemTwoMp4PreparationVideosItemProgressMax,
-                  ),
-                stage: zod.string(),
-                error: zod.string().nullable(),
-              }),
-            ),
-          }),
         }),
       ),
   ),
@@ -307,7 +275,7 @@ export const AdminListMoviesResponse = zod.object({
 });
 
 /**
- * @summary Retry only failed MP4 copies for a movie and its episodes (admin)
+ * @summary Deprecated MP4 retry endpoint
  */
 
 export const AdminRetryMovieMp4Params = zod.object({
@@ -332,7 +300,7 @@ export const AdminPublishMovieResponse = zod.object({
 });
 
 /**
- * @summary Retry failed MP4 copies for the authenticated VJ's own upload
+ * @summary Deprecated MP4 retry endpoint
  */
 
 export const VjRetryMovieMp4Params = zod.object({
@@ -1622,9 +1590,6 @@ export const GetAdminVjAnalyticsResponse = zod.object({
 /**
  * @summary List movies uploaded by the current VJ
  */
-export const listVjMoviesResponseMp4PreparationVideosItemProgressMin = 0;
-export const listVjMoviesResponseMp4PreparationVideosItemProgressMax = 100;
-
 export const ListVjMoviesResponseItem = zod.object({
   videoUrl: zod.string(),
   seasons: zod
@@ -1653,31 +1618,6 @@ export const ListVjMoviesResponseItem = zod.object({
   createdAt: zod.string(),
   isPublished: zod.boolean(),
   streamingReady: zod.boolean(),
-  mp4Preparation: zod.object({
-    total: zod.number(),
-    ready: zod.number(),
-    failed: zod.number(),
-    active: zod.number(),
-    videos: zod.array(
-      zod.object({
-        label: zod.string(),
-        status: zod.enum([
-          "pending",
-          "processing",
-          "ready",
-          "failed",
-          "missing",
-          "external",
-        ]),
-        progress: zod
-          .number()
-          .min(listVjMoviesResponseMp4PreparationVideosItemProgressMin)
-          .max(listVjMoviesResponseMp4PreparationVideosItemProgressMax),
-        stage: zod.string(),
-        error: zod.string().nullable(),
-      }),
-    ),
-  }),
 });
 export const ListVjMoviesResponse = zod.array(ListVjMoviesResponseItem);
 

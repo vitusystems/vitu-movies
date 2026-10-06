@@ -348,39 +348,6 @@ export interface VjAnalytics {
   uploadsByMonth: VjMonthlyUploadsPoint[];
 }
 
-export type Mp4VideoPreparationStatus =
-  (typeof Mp4VideoPreparationStatus)[keyof typeof Mp4VideoPreparationStatus];
-
-export const Mp4VideoPreparationStatus = {
-  pending: "pending",
-  processing: "processing",
-  ready: "ready",
-  failed: "failed",
-  missing: "missing",
-  external: "external",
-} as const;
-
-export interface Mp4VideoPreparation {
-  label: string;
-  status: Mp4VideoPreparationStatus;
-  /**
-   * @minimum 0
-   * @maximum 100
-   */
-  progress: number;
-  stage: string;
-  /** @nullable */
-  error: string | null;
-}
-
-export interface Mp4Preparation {
-  total: number;
-  ready: number;
-  failed: number;
-  active: number;
-  videos: Mp4VideoPreparation[];
-}
-
 export interface VjMovie {
   videoUrl: string;
   /** @nullable */
@@ -396,7 +363,6 @@ export interface VjMovie {
   createdAt: string;
   isPublished: boolean;
   streamingReady: boolean;
-  mp4Preparation: Mp4Preparation;
 }
 
 export type CreateSubAdminBodyRole =
@@ -527,6 +493,39 @@ export interface Movie {
   createdAt: string;
 }
 
+export type Mp4VideoPreparationStatus =
+  (typeof Mp4VideoPreparationStatus)[keyof typeof Mp4VideoPreparationStatus];
+
+export const Mp4VideoPreparationStatus = {
+  pending: "pending",
+  processing: "processing",
+  ready: "ready",
+  failed: "failed",
+  missing: "missing",
+  external: "external",
+} as const;
+
+export interface Mp4VideoPreparation {
+  label: string;
+  status: Mp4VideoPreparationStatus;
+  /**
+   * @minimum 0
+   * @maximum 100
+   */
+  progress: number;
+  stage: string;
+  /** @nullable */
+  error: string | null;
+}
+
+export interface Mp4Preparation {
+  total: number;
+  ready: number;
+  failed: number;
+  active: number;
+  videos: Mp4VideoPreparation[];
+}
+
 export interface Mp4RetryResult {
   requeued: number;
 }
@@ -539,7 +538,6 @@ export interface MoviePublishResponse {
 export type AdminMovie = Movie & {
   isPublished: boolean;
   streamingReady: boolean;
-  mp4Preparation: Mp4Preparation;
 };
 
 export interface AdminMovieListResponse {

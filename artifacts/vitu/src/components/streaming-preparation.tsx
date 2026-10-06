@@ -35,7 +35,7 @@ export function StreamingPreparation({ videoUrl, authMode = "admin" }: {
   const data = query.data;
   const label = data?.status === "ready" ? "Streaming ready — 100%"
     : data?.status === "failed" ? "Streaming preparation failed"
-    : data?.status === "pending" ? (data.stage === "recovering" ? "Resuming interrupted processing" : "Queued for streaming preparation")
+    : data?.status === "pending" ? (data.stage === "recovering" ? "Resuming interrupted processing" : "Starting streaming preparation")
     : data?.stage === "downloading-source" ? "Downloading video for preparation"
     : data?.stage === "uploading-chunks" ? "Saving video chunks"
     : data?.stage === "verifying-streaming" ? "Verifying playable video"

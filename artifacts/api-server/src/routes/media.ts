@@ -9,7 +9,7 @@ import {
   sourceIdForKey,
   publicUrlFor,
 } from "../lib/wasabi";
-import { hasMp4PlaybackCopy, mp4ObjectKey, queueMp4PlaybackCopy } from "../lib/mp4-playback";
+import { hasMp4PlaybackCopy, mp4ObjectKey } from "../lib/mp4-playback";
 
 const router = Router();
 const SOURCE_ID = /^[a-f0-9]{64}$/;
@@ -65,10 +65,8 @@ router.get(["/movie/:movieId/:sourceId", "/movie/:movieId/:sourceId/playback.mp4
     // Originals and copies have separate URLs, so byte ranges cannot switch files mid-playback.
     const compatiblePlayback = req.path.endsWith("/playback.mp4");
     if (compatiblePlayback && !await hasMp4PlaybackCopy(key)) {
-      await queueMp4PlaybackCopy(key);
-      res.setHeader("Retry-After", "15");
       res.setHeader("Cache-Control", "no-store");
-      res.status(503).json({ error: "The browser-compatible playback copy is not ready yet" });
+      res.status(404).json({ error: "No prepared MP4 copy exists; play the original upload instead." });
       return;
     }
     const playbackKey = compatiblePlayback ? mp4ObjectKey(key) : key;

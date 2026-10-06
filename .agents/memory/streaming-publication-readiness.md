@@ -1,22 +1,22 @@
 ---
 name: Streaming publication readiness
-description: Vitu's latest streaming-chunk, original-file preservation and publication rules.
+description: Vitu's immediate, non-MP4 streaming preparation and direct MP4 playback rules.
 ---
 
-**Rule:** The user wants streaming chunks processed immediately after upload, real progress to 100%, visible failures for admins/VJs, and publication only after preparation succeeds. Leave CDN setup aside. Keep original uploads, existing MP4 copies and historical HLS objects/jobs intact.
+**Rule:** Do not queue uploaded videos. Immediately process non-MP4 uploads into verified streaming chunks; never transcode MP4/M4V originals. Publish browser-playable MP4 movies when metadata is saved, and publish other movies once direct chunk processing succeeds. Keep failures visible and preserve uploaded originals and historical derivatives.
 
-**Why:** The user explicitly changed direction again: "leave cdn" and "fix the streaming chunks processing". This supersedes their earlier no-HLS and CDN requests.
+**Why:** The user said the queue delays processing and prevents movies appearing publicly, and explicitly narrowed processing to files that are not MP4.
 
-**How to apply:** Store new streaming derivatives separately from originals and historical jobs. Verify all referenced chunks before exposing a completed playlist or publishing a movie/series. Preserve existing compatible playback for older titles and original-file downloads. Players should attempt autoplay without loading/error overlays, retaining the supported 10-second forward buffer.
+**How to apply:** Start conversion directly after upload completion rather than writing a pending queue job. Use progress records only to report the active conversion; retain lease-based recovery for interrupted work. Treat MP4/M4V originals as ready, and publish a non-MP4 draft as soon as all of its chunks verify. Preserve original downloads and old playback copies.
 
-**Operational constraint:** Long-film streaming/MP4 preparation requires an always-running worker. Autoscale can stop background work when idle; persisted jobs and leases allow recovery but do not guarantee uninterrupted completion.
+**Operational constraint:** Active streaming conversion runs in the API process rather than a persistent queue worker.
 
-**Why:** The user explicitly chose to keep the API and video worker on Autoscale instead of switching to a Reserved VM or adding an always-on worker.
+**Why:** The user explicitly rejected queued processing because it was lagging and asked for immediate processing.
 
-**How to apply:** Leave publishing configuration unchanged unless the user renews approval. Be clear that Autoscale can pause preparation when idle; persisted jobs and leases support recovery but cannot guarantee uninterrupted completion.
+**How to apply:** Keep conversion immediate and report progress in the database. Do not reintroduce a waiting queue.
 
 **Compatibility constraint:** Keep older upload-processing requests compatible while already-open uploader tabs still use them.
 
 **Why:** Live clients repeatedly received 404s from removed processing routes while showing stuck progress. Updating the current frontend alone does not replace JavaScript already running in open tabs.
 
-**How to apply:** Preserve a compatibility adapter to the current queue rather than deleting old processing routes immediately. Keep old jobs intact, enforce uploader ownership, and return real progress/errors.
+**How to apply:** Preserve a compatibility adapter to the immediate conversion path. Keep old jobs intact, enforce uploader ownership, and return real progress/errors.

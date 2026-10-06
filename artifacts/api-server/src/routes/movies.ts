@@ -24,7 +24,6 @@ import { isValidStoredVideoKey, keyFromPublicUrl, presignDownloadUrl, sourceIdFo
 import { imageUrlForClient } from "../lib/media-url";
 import { hasMp4PlaybackCopy } from "../lib/mp4-playback";
 import { streamingPlaybackUrl } from "../lib/streaming-playback";
-import { getMovieMp4Preparations, retryFailedMovieMp4 } from "../lib/mp4-management";
 import {
   InvalidMovieVideoSourceError,
   getMovieStreamingReadiness,
@@ -172,16 +171,12 @@ router.get("/admin", requireAdmin, async (req, res) => {
     db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(whereClause),
   ]);
   const likeCounts = await getLikeCounts(movies.map((movie) => movie.id));
-  const [preparation, streamingReadiness] = await Promise.all([
-    getMovieMp4Preparations(movies),
-    getMovieStreamingReadiness(movies),
-  ]);
+  const streamingReadiness = await getMovieStreamingReadiness(movies);
 
   return res.json({
     movies: await Promise.all(movies.map(async (movie) => ({
       ...await formatMovie(movie, req, likeCounts.get(movie.id) ?? 0),
       isPublished: movie.isPublished,
-      mp4Preparation: preparation.get(movie.id)!,
       streamingReady: streamingReadiness.get(movie.id) ?? false,
     }))),
     total: Number(countResult[0]?.count ?? 0),
@@ -202,15 +197,7 @@ router.post("/:id/publish", requireAdmin, async (req, res): Promise<void> => {
 });
 
 router.post("/:id/mp4-retry", requireAdmin, async (req, res): Promise<void> => {
-  const params = GetMovieParams.safeParse(req.params);
-  if (!params.success || params.data.id < 1) {
-    res.status(400).json({ error: "Invalid movie id" }); return;
-  }
-  const [movie] = await db.select().from(moviesTable).where(eq(moviesTable.id, params.data.id));
-  if (!movie) { res.status(404).json({ error: "Movie not found" }); return; }
-  const requeued = await retryFailedMovieMp4(movie);
-  if (!requeued) { res.status(409).json({ error: "No failed MP4 jobs to retry. Refresh the status." }); return; }
-  res.json({ requeued });
+  res.status(410).json({ error: "MP4 processing is disabled. Browser-playable MP4 originals are used directly." });
 });
 
 router.get("/featured", async (req, res) => {
@@ -560,8 +547,9 @@ router.post("/", requireAdmin, async (req, res) => {
   const body = CreateMovieBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Invalid body" });
 
+  let videosReady: boolean;
   try {
-    await verifyUploadedVideoUrls([
+    videosReady = await verifyUploadedVideoUrls([
       body.data.videoUrl,
       ...episodeVideoUrls(body.data.seasons),
     ]);
@@ -575,8 +563,10 @@ router.post("/", requireAdmin, async (req, res) => {
     ? { ...body.data, vj: null }
     : body.data;
   const [movie] = await db.insert(moviesTable).values({ ...movieValues, isPublished: false } as any).returning();
+  if (videosReady) await publishMovieWhenReady(movie.id);
+  const [savedMovie] = await db.select().from(moviesTable).where(eq(moviesTable.id, movie.id)).limit(1);
 
-  return res.status(201).json(await formatMovie(movie, req));
+  return res.status(201).json(await formatMovie(savedMovie ?? movie, req));
 });
 
 router.put("/:id", requireAdmin, async (req, res) => {
@@ -594,8 +584,9 @@ router.put("/:id", requireAdmin, async (req, res) => {
     ? body.data.seasons
     : existing.seasons;
   const updatedVideoUrl = body.data.videoUrl ?? existing.videoUrl;
+  let videosReady: boolean;
   try {
-    await verifyUploadedVideoUrls([
+    videosReady = await verifyUploadedVideoUrls([
       updatedVideoUrl,
       ...episodeVideoUrls(updatedSeasons),
     ]);
@@ -611,9 +602,9 @@ router.put("/:id", requireAdmin, async (req, res) => {
   const [movie] = await db.update(moviesTable)
     .set({
       ...movieValues,
-      isPublished: existing.isPublished
+      isPublished: videosReady || (existing.isPublished
         && updatedVideoUrl === existing.videoUrl
-        && JSON.stringify(episodeVideoUrls(updatedSeasons)) === JSON.stringify(episodeVideoUrls(existing.seasons)),
+        && JSON.stringify(episodeVideoUrls(updatedSeasons)) === JSON.stringify(episodeVideoUrls(existing.seasons))),
     } as any)
     .where(eq(moviesTable.id, params.data.id))
     .returning();
@@ -637,8 +628,11 @@ async function formatMovie(movie: typeof moviesTable.$inferSelect, req: Request,
     const streamingUrl = await streamingPlaybackUrl(key);
     if (streamingUrl) return streamingUrl;
     const originalPath = `/api/media/movie/${movie.id}/${sourceIdForKey(key)}`;
-    if (!/\.(?:mp4|m4v)$/i.test(key)) return `${originalPath}/playback.mp4`;
-    // Keep existing MP4 uploads playable while their fast-start copies are prepared.
+    if (!/\.(?:mp4|m4v)$/i.test(key)) {
+      const legacyCopyReady = await hasMp4PlaybackCopy(key).catch(() => false);
+      return legacyCopyReady ? `${originalPath}/playback.mp4` : originalPath;
+    }
+    // MP4 uploads already play directly in browsers; never wait for a derivative.
     const ready = await hasMp4PlaybackCopy(key).catch((error) => {
       req.log?.warn?.({ err: error, movieId: movie.id }, "Could not check MP4-copy readiness");
       return false;

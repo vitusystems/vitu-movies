@@ -8,7 +8,8 @@ import { db, pool, moviesTable, mediaTranscodeJobsTable } from "@workspace/db";
 import { createStreamingPlayback, playlistSegments } from "../src/lib/streaming-converter";
 import { runMediaCommand } from "../src/lib/mp4-converter";
 import { publicUrlFor, putObject, headObject, getObject, deleteObject, deleteStreamingAssets } from "../src/lib/wasabi";
-import { streamingJobId, queueStreamingPlayback } from "../src/lib/streaming-playback";
+import { streamingJobFor, streamingJobId } from "../src/lib/streaming-playback";
+import { processStreamingImmediately } from "../src/lib/streaming-runner";
 import { verifyUploadedVideoUrls } from "../src/lib/movie-publication";
 import { issueAdminToken, revokeAdminToken } from "../src/lib/admin-auth";
 import { logger } from "../src/lib/logger";
@@ -31,11 +32,6 @@ async function main() {
     ], signal);
     await putObject(key, await readFile(input), "video/matroska");
     const original = await headObject(key);
-    assert.equal(await verifyUploadedVideoUrls([publicUrlFor(key)]), false);
-    // This fixture owns its conversion, preventing the live scheduler from claiming it.
-    await db.update(mediaTranscodeJobsTable).set({
-      status: "processing", leaseOwner: "fixture", leaseExpiresAt: new Date(Date.now() + 600_000),
-    }).where(eq(mediaTranscodeJobsTable.sourceId, streamingJobId(key)));
     const progress: number[] = [];
     const playbackUrl = await createStreamingPlayback(key, signal, (_stage, percent) => { progress.push(percent); });
     assert.ok(progress.includes(1) && progress.includes(99));
@@ -46,10 +42,10 @@ async function main() {
     for await (const chunk of playlistObject.body) bytes.push(Buffer.from(chunk));
     const segments = playlistSegments(Buffer.concat(bytes).toString());
     assets = [...segments, "index.m3u8"].map((name) => `${prefix}/${name}`);
-    await db.update(mediaTranscodeJobsTable).set({
+    await db.insert(mediaTranscodeJobsTable).values({
+      sourceId: streamingJobId(key), sourceKey: key,
       status: "ready", progress: 100, stage: "ready-streaming", playbackUrl,
-      leaseOwner: null, leaseExpiresAt: null,
-    }).where(eq(mediaTranscodeJobsTable.sourceId, streamingJobId(key)));
+    });
     assert.equal(await verifyUploadedVideoUrls([publicUrlFor(key)]), true);
     const api = "http://localhost:80";
     assert.equal((await fetch(`${api}${playbackUrl}`)).status, 404, "unpublished chunks must remain inaccessible");
@@ -72,6 +68,9 @@ async function main() {
     assert.equal(unchanged.ETag, original.ETag);
     assert.equal(unchanged.ContentLength, original.ContentLength);
     ({ token } = await issueAdminToken());
+    const mp4Key = `videos/streaming-test-${randomUUID()}.mp4`;
+    await processStreamingImmediately(mp4Key);
+    assert.equal(await streamingJobFor(mp4Key), undefined, "MP4 uploads must not create streaming jobs");
     const readyState = await fetch(`${api}/api/uploads/streaming?key=${encodeURIComponent(key)}`, { headers: { "x-admin-token": token } });
     const readyStatus = await readyState.json();
     assert.equal(readyStatus.status, "ready");
@@ -91,7 +90,7 @@ async function main() {
     assert.equal((await legacyState.json()).status, "ready");
 
     await putObject(badKey, Buffer.from("not a valid movie"), "video/matroska");
-    await queueStreamingPlayback(badKey);
+    await processStreamingImmediately(badKey);
     await fetch(`${api}/api/uploads/streaming?key=${encodeURIComponent(badKey)}`, { headers: { "x-admin-token": token } });
     const deadline = Date.now() + 60_000;
     let failed;
@@ -112,6 +111,16 @@ async function main() {
       body: JSON.stringify({ key: badKey }),
     });
     assert.equal(retry.status, 200);
+    const retryDeadline = Date.now() + 30_000;
+    let retryStatus: string | undefined;
+    do {
+      const retryState = await fetch(`${api}/api/uploads/streaming?key=${encodeURIComponent(badKey)}`, { headers: { "x-admin-token": token } });
+      retryStatus = (await retryState.json()).status;
+      if (retryStatus === "failed") break;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    } while (Date.now() < retryDeadline);
+    assert.equal(retryStatus, "failed", "direct retry should reach a failed state for the deliberately invalid test file");
+    await new Promise((resolve) => setTimeout(resolve, 100));
     logger.info({ segments: segments.length }, "Streaming verification passed: playable chunks, publication gate, unchanged original, visible failure and retry");
   } finally {
     if (token) await revokeAdminToken(token);

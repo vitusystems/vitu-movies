@@ -6,7 +6,6 @@ import {
   useGetMovieDownloads,
   type AdminMovieListResponse,
 } from "@workspace/api-client-react";
-import { Mp4PreparationStatus } from "@/components/mp4-preparation";
 import { AdminLayout } from "@/components/admin-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -553,8 +552,6 @@ export default function AdminMovies() {
                         <Badge variant={movie.isPublished ? "secondary" : "outline"}>
                           {movie.isPublished ? "Published" : "Draft"}
                         </Badge>
-                        <Mp4PreparationStatus movieId={movie.id} preparation={movie.mp4Preparation} role="admin"
-                          onRetried={invalidateCatalog} />
                         {[movie.videoUrl, ...(movie.seasons ?? []).flatMap((season) => season.episodes.map((episode) => episode.url))]
                           .filter(Boolean).map((url) => <StreamingPreparation key={url} videoUrl={url} />)}
                       </div>

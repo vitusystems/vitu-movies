@@ -5,9 +5,8 @@ import { logger } from "./logger";
 import { isWasabiConfigured, isValidStoredVideoKey, keyFromPublicUrl, publicUrlFor } from "./wasabi";
 import { hasMp4PlaybackCopy, invalidateMp4Readiness, mp4JobId, mp4ObjectKey, queueMp4PlaybackCopy } from "./mp4-playback";
 import { createMp4PlaybackCopy, safeMediaDiagnostic } from "./mp4-converter";
-import { queueDraftMovieStreams } from "./movie-publication";
+import { prepareDraftMovieStreamsImmediately } from "./movie-publication";
 import { createStreamingPlayback } from "./streaming-converter";
-import { setStreamingWorkerWakeUp } from "./streaming-playback";
 
 const owner = randomUUID();
 let busy = false;
@@ -185,7 +184,7 @@ export function startMp4PlaybackWorker(): void {
       if (Date.now() - lastDiscoveryAt > 300_000) {
         await discoverMoviePlaybackCopies();
         if (stopping) return;
-        await queueDraftMovieStreams();
+        await prepareDraftMovieStreamsImmediately();
         lastDiscoveryAt = Date.now();
       }
       // Drain serially rather than waiting another interval between short jobs.
@@ -197,14 +196,6 @@ export function startMp4PlaybackWorker(): void {
     }
   };
   scheduler = setInterval(() => { void tick(); }, 15_000);
-  setStreamingWorkerWakeUp(() => {
-    // A new upload must not wait behind hours of optional MP4 backfill.
-    if (current && !currentIsStreaming) {
-      preempted = true;
-      current.abort();
-    }
-    void tick();
-  });
   scheduler.unref();
   void tick();
 }

@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { queueStreamingPlayback, streamingJobFor, streamingJobId, wakeStreamingWorker } from "../lib/streaming-playback";
+import { streamingJobFor, streamingJobId } from "../lib/streaming-playback";
+import { processStreamingImmediately } from "../lib/streaming-runner";
 import { db, mediaTranscodeJobsTable, moviesTable, seasonsSchema } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
 import {
@@ -23,6 +24,7 @@ import {
   headObject,
   isValidVideoKey,
   isValidStoredVideoKey,
+  isBrowserPlayableMp4Key,
   keyFromPublicUrl,
   isWasabiConfigured,
   makeKey,
@@ -30,6 +32,7 @@ import {
   presignPutUrl,
   presignUploadPartUrl,
   publicUrlFor,
+  sourceIdForKey,
 } from "../lib/wasabi";
 import { requireAdmin } from "../lib/admin-auth";
 import { requireSubAdmin, type SubAdminAuthedRequest } from "../lib/sub-admin-auth";
@@ -55,13 +58,26 @@ async function canAccessPreparation(req: SubAdminAuthedRequest, key: string, own
 
 function legacyPreparationResponse(job: typeof mediaTranscodeJobsTable.$inferSelect) {
   const expired = job.status === "processing" && (!job.leaseExpiresAt || job.leaseExpiresAt < new Date());
-  if (job.status === "pending" || expired) wakeStreamingWorker();
+  if ((job.status === "pending" || expired) && job.sourceKey) {
+    void processStreamingImmediately(job.sourceKey, job.ownerSubAdminId ?? undefined);
+  }
   return {
     sourceId: job.sourceId.replace(/^stream:/, ""),
     ...GetUploadedStreamingResponse.parse({
-      status: expired ? "pending" : job.status, progress: job.progress,
-      stage: expired ? "recovering" : job.stage, playbackUrl: job.playbackUrl, error: job.error,
+      status: expired || job.status === "pending" ? "processing" : job.status,
+      progress: job.progress, stage: expired ? "checking-streaming" : job.stage,
+      playbackUrl: job.playbackUrl, error: job.error,
     }),
+  };
+}
+
+function mp4ReadyResponse(key: string) {
+  return {
+    status: "ready" as const,
+    progress: 100,
+    stage: "ready-original",
+    playbackUrl: publicUrlFor(key),
+    error: null,
   };
 }
 
@@ -71,25 +87,24 @@ router.post("/transcode", requireAdminOrSubAdmin, async (req: SubAdminAuthedRequ
   const parsed = RetryUploadedStreamingBody.safeParse(req.body);
   const key = parsed.success ? parsed.data.key : "";
   if (!isValidStoredVideoKey(key)) { res.status(400).json({ error: "Invalid video key" }); return; }
+  if (isBrowserPlayableMp4Key(key)) {
+    res.status(202).json({ sourceId: sourceIdForKey(key), ...mp4ReadyResponse(key) });
+    return;
+  }
   const existing = await streamingJobFor(key);
   if (existing && !await canAccessPreparation(req, key, existing.ownerSubAdminId)) {
     res.status(404).json({ error: "Transcode job not found" }); return;
   }
   if (!existing) {
     const [historical] = await db.select().from(mediaTranscodeJobsTable)
-      .where(eq(mediaTranscodeJobsTable.sourceId, streamingJobId(key).slice(7))).limit(1);
+      .where(eq(mediaTranscodeJobsTable.sourceId, sourceIdForKey(key))).limit(1);
     if (historical && !await canAccessPreparation(req, key, historical.ownerSubAdminId)) {
       res.status(404).json({ error: "Transcode job not found" }); return;
     }
     try { await headObject(key); }
     catch { res.status(503).json({ error: "Uploaded video could not be verified. Please retry." }); return; }
-  } else if (existing.status === "failed") {
-    await db.update(mediaTranscodeJobsTable).set({
-      status: "pending", progress: 0, stage: "queued-streaming", error: null,
-      leaseOwner: null, leaseExpiresAt: null, playbackUrl: null, updatedAt: new Date(),
-    }).where(and(eq(mediaTranscodeJobsTable.sourceId, existing.sourceId), eq(mediaTranscodeJobsTable.status, "failed")));
   }
-  await queueStreamingPlayback(key, req.subAdmin?.id);
+  await processStreamingImmediately(key, req.subAdmin?.id);
   const job = await streamingJobFor(key);
   if (!job) { res.status(503).json({ error: "Unable to queue streaming preparation" }); return; }
   res.setHeader("Cache-Control", "no-store");
@@ -99,14 +114,29 @@ router.post("/transcode", requireAdminOrSubAdmin, async (req: SubAdminAuthedRequ
 router.get("/transcode/:sourceId", requireAdminOrSubAdmin, async (req: SubAdminAuthedRequest, res): Promise<void> => {
   const sourceId = String(req.params.sourceId);
   if (!/^[a-f0-9]{64}$/.test(sourceId)) { res.status(400).json({ error: "Invalid sourceId" }); return; }
-  let [job] = await db.select().from(mediaTranscodeJobsTable)
+  const [sourceJob] = await db.select().from(mediaTranscodeJobsTable)
     .where(eq(mediaTranscodeJobsTable.sourceId, `stream:${sourceId}`)).limit(1);
+  if (!sourceJob) {
+    const [mp4Job] = await db.select().from(mediaTranscodeJobsTable)
+      .where(eq(mediaTranscodeJobsTable.sourceId, sourceId)).limit(1);
+    if (mp4Job?.sourceKey && isBrowserPlayableMp4Key(mp4Job.sourceKey)) {
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ sourceId, ...mp4ReadyResponse(mp4Job.sourceKey) });
+      return;
+    }
+  }
+  let job = sourceJob;
   if (!job) {
     const [historical] = await db.select().from(mediaTranscodeJobsTable)
       .where(eq(mediaTranscodeJobsTable.sourceId, sourceId)).limit(1);
     if (historical?.sourceKey && isValidStoredVideoKey(historical.sourceKey)
       && await canAccessPreparation(req, historical.sourceKey, historical.ownerSubAdminId)) {
-      await queueStreamingPlayback(historical.sourceKey, historical.ownerSubAdminId ?? undefined);
+      if (isBrowserPlayableMp4Key(historical.sourceKey)) {
+        res.setHeader("Cache-Control", "no-store");
+        res.json({ sourceId, ...mp4ReadyResponse(historical.sourceKey) });
+        return;
+      }
+      await processStreamingImmediately(historical.sourceKey, historical.ownerSubAdminId ?? undefined);
       job = (await streamingJobFor(historical.sourceKey))!;
     }
   }
@@ -241,7 +271,7 @@ router.post("/multipart/complete", requireAdminOrSubAdmin, async (req: SubAdminA
       res.status(409).json({ error: "Uploaded video size did not match" });
       return;
     }
-    await queueStreamingPlayback(key, req.subAdmin?.id);
+    if (!isBrowserPlayableMp4Key(key)) await processStreamingImmediately(key, req.subAdmin?.id);
     res.json(CompleteMultipartUploadResponse.parse({
       key,
       publicUrl: publicUrlFor(key),
@@ -257,6 +287,11 @@ router.get("/streaming", requireAdminOrSubAdmin, async (req: SubAdminAuthedReque
   const parsed = GetUploadedStreamingQueryParams.safeParse(req.query);
   const key = parsed.success ? parsed.data.key : "";
   if (!isValidStoredVideoKey(key)) { res.status(400).json({ error: "Invalid video key" }); return; }
+  if (isBrowserPlayableMp4Key(key)) {
+    res.setHeader("Cache-Control", "no-store");
+    res.json(GetUploadedStreamingResponse.parse(mp4ReadyResponse(key)));
+    return;
+  }
   let job = await streamingJobFor(key);
   if (!job) {
     // Recover legacy uploads that predate the persisted queue. VJs can only
@@ -266,18 +301,19 @@ router.get("/streaming", requireAdminOrSubAdmin, async (req: SubAdminAuthedReque
     }
     try {
       await headObject(key);
-      await queueStreamingPlayback(key, req.subAdmin?.id);
+      await processStreamingImmediately(key, req.subAdmin?.id);
       job = await streamingJobFor(key);
     } catch (error) {
-      req.log?.warn?.({ err: error }, "Legacy video could not be queued for streaming preparation");
+      req.log?.warn?.({ err: error }, "Legacy video could not start streaming preparation");
       res.status(503).json({ error: "Uploaded video could not be verified. Please retry." }); return;
     }
   }
+  if (!job) { res.status(503).json({ error: "Streaming preparation could not start. Retry this video." }); return; }
   if (!job || !await canAccessPreparation(req, key, job.ownerSubAdminId)) {
     res.status(404).json({ error: "Streaming preparation not found" }); return;
   }
   const expired = job.status === "processing" && (!job.leaseExpiresAt || job.leaseExpiresAt < new Date());
-  if (job.status === "pending" || expired) wakeStreamingWorker();
+  if (job.status === "pending" || expired) await processStreamingImmediately(key, job.ownerSubAdminId ?? undefined);
   res.setHeader("Cache-Control", "no-store");
   res.json(GetUploadedStreamingResponse.parse({
     status: expired ? "pending" : job.status, progress: job.progress,
@@ -294,11 +330,7 @@ router.post("/streaming/retry", requireAdminOrSubAdmin, async (req: SubAdminAuth
     res.status(404).json({ error: "Streaming preparation not found" }); return;
   }
   if (job.status !== "failed") { res.status(409).json({ error: "Only failed preparation can be retried" }); return; }
-  await db.update(mediaTranscodeJobsTable).set({
-    status: "pending", progress: 0, stage: "queued-streaming", error: null,
-    leaseOwner: null, leaseExpiresAt: null, playbackUrl: null, updatedAt: new Date(),
-  }).where(and(eq(mediaTranscodeJobsTable.sourceId, streamingJobId(key)), eq(mediaTranscodeJobsTable.status, "failed")));
-  wakeStreamingWorker();
+  await processStreamingImmediately(key, req.subAdmin?.id);
   res.json(RetryUploadedStreamingResponse.parse({ success: true }));
 });
 

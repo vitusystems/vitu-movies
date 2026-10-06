@@ -1,7 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
 import { startPaymentExpiryScheduler } from "./routes/payments";
-import { startMp4PlaybackWorker, stopMp4PlaybackWorker } from "./lib/mp4-worker";
+import { stopMp4PlaybackWorker } from "./lib/mp4-worker";
 
 const rawPort = process.env["PORT"];
 
@@ -24,7 +24,6 @@ const server = app.listen(port, (err) => {
   }
 
   startPaymentExpiryScheduler();
-  startMp4PlaybackWorker();
   logger.info({ port }, "Server listening");
 });
 
