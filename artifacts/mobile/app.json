@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "Vitu Movies Mobile",
-    "slug": "mobile",
+    "name": "Vitu Movies",
+    "slug": "vitumovies",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "mobile",
+    "scheme": "vitumovies",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "splash": {
@@ -14,10 +14,11 @@
       "backgroundColor": "#f5f9f7"
     },
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "bundleIdentifier": "com.vitumovies.app"
     },
     "android": {
-      "package": "com.vitu.movies"
+      "package": "com.vitumovies.app"
     },
     "web": {
       "favicon": "./assets/images/icon.png"
