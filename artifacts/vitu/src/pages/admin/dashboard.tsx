@@ -12,7 +12,7 @@ import { AdminLayout } from "@/components/admin-layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { Film, Users, Crown, Gift, Star, Eye, TrendingUp, Download, Wifi, BarChart3, RefreshCw, ExternalLink } from "lucide-react";
+import { Film, Users, Crown, Gift, Star, Eye, TrendingUp, Download, Wifi, BarChart3, RefreshCw, ExternalLink, LifeBuoy } from "lucide-react";
 import { Link } from "wouter";
 import {
   ResponsiveContainer,
@@ -198,6 +198,23 @@ export default function AdminDashboard() {
             );
           })}
         </div>
+
+        <Card className="border-border/50 bg-card/50">
+          <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <LifeBuoy size={20} />
+              </div>
+              <div>
+                <h2 className="font-semibold">User help requests</h2>
+                <p className="text-sm text-muted-foreground">Read messages submitted by signed-in viewers.</p>
+              </div>
+            </div>
+            <Button asChild className="gap-2 self-start sm:self-auto">
+              <Link href="/admin/help-requests">Open inbox</Link>
+            </Button>
+          </CardContent>
+        </Card>
 
         {/* Analytics */}
         <Card className="border-border/50 bg-card/50">

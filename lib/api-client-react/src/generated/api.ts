@@ -29,6 +29,7 @@ import type {
   AnnouncementInput,
   AnnouncementUpdate,
   ChangePasswordBody,
+  CreateHelpRequestInput,
   CreateMarzPayCheckout201,
   CreateMovieBody,
   CreateSubAdminBody,
@@ -44,6 +45,7 @@ import type {
   GetUploadedStreamingParams,
   GrantSubscriptionBody,
   HealthStatus,
+  HelpRequest,
   IncrementMovieView200,
   ListMovies200,
   ListMoviesParams,
@@ -2388,6 +2390,167 @@ export function useGetCurrentUser<
   request?: SecondParameter<typeof customFetch>;
 }): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetCurrentUserQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Submit a help request from the signed-in user
+ */
+export const getCreateHelpRequestUrl = () => {
+  return `/api/help-requests`;
+};
+
+export const createHelpRequest = async (
+  createHelpRequestInput: CreateHelpRequestInput,
+  options?: RequestInit,
+): Promise<HelpRequest> => {
+  return customFetch<HelpRequest>(getCreateHelpRequestUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createHelpRequestInput),
+  });
+};
+
+export const getCreateHelpRequestMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createHelpRequest>>,
+    TError,
+    { data: BodyType<CreateHelpRequestInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createHelpRequest>>,
+  TError,
+  { data: BodyType<CreateHelpRequestInput> },
+  TContext
+> => {
+  const mutationKey = ["createHelpRequest"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createHelpRequest>>,
+    { data: BodyType<CreateHelpRequestInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createHelpRequest(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateHelpRequestMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createHelpRequest>>
+>;
+export type CreateHelpRequestMutationBody = BodyType<CreateHelpRequestInput>;
+export type CreateHelpRequestMutationError = ErrorType<void>;
+
+/**
+ * @summary Submit a help request from the signed-in user
+ */
+export const useCreateHelpRequest = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createHelpRequest>>,
+    TError,
+    { data: BodyType<CreateHelpRequestInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createHelpRequest>>,
+  TError,
+  { data: BodyType<CreateHelpRequestInput> },
+  TContext
+> => {
+  return useMutation(getCreateHelpRequestMutationOptions(options));
+};
+
+/**
+ * @summary List the most recent help requests for the admin inbox
+ */
+export const getListAdminHelpRequestsUrl = () => {
+  return `/api/admin/help-requests`;
+};
+
+export const listAdminHelpRequests = async (
+  options?: RequestInit,
+): Promise<HelpRequest[]> => {
+  return customFetch<HelpRequest[]>(getListAdminHelpRequestsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListAdminHelpRequestsQueryKey = () => {
+  return [`/api/admin/help-requests`] as const;
+};
+
+export const getListAdminHelpRequestsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAdminHelpRequests>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listAdminHelpRequests>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListAdminHelpRequestsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listAdminHelpRequests>>
+  > = ({ signal }) => listAdminHelpRequests({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAdminHelpRequests>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListAdminHelpRequestsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAdminHelpRequests>>
+>;
+export type ListAdminHelpRequestsQueryError = ErrorType<void>;
+
+/**
+ * @summary List the most recent help requests for the admin inbox
+ */
+
+export function useListAdminHelpRequests<
+  TData = Awaited<ReturnType<typeof listAdminHelpRequests>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listAdminHelpRequests>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListAdminHelpRequestsQueryOptions(options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

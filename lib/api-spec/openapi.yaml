@@ -684,6 +684,48 @@ paths:
         "401":
           description: Authentication required
 
+  /help-requests:
+    post:
+      operationId: createHelpRequest
+      tags: [users]
+      summary: Submit a help request from the signed-in user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateHelpRequestInput"
+      responses:
+        "201":
+          description: Help request submitted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HelpRequest"
+        "400":
+          description: Invalid request
+        "401":
+          description: Authentication required
+        "409":
+          description: User profile is not ready yet
+
+  /admin/help-requests:
+    get:
+      operationId: listAdminHelpRequests
+      tags: [admin]
+      summary: List the most recent help requests for the admin inbox
+      responses:
+        "200":
+          description: Up to 500 most recent help requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HelpRequest"
+        "401":
+          description: Admin authentication required
+
   /users/me/download-history:
     get:
       operationId: getMyDownloadHistory
@@ -2683,6 +2725,39 @@ components:
         name:
           type: string
       required: [phone, name]
+
+    CreateHelpRequestInput:
+      type: object
+      properties:
+        subject:
+          type: string
+          minLength: 4
+          maxLength: 140
+        message:
+          type: string
+          minLength: 10
+          maxLength: 5000
+      required: [subject, message]
+
+    HelpRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+        userId:
+          type: [integer, "null"]
+        requesterName:
+          type: string
+        requesterEmail:
+          type: [string, "null"]
+        subject:
+          type: string
+        message:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, userId, requesterName, requesterEmail, subject, message, createdAt]
 
     SubscriptionStatus:
       type: object

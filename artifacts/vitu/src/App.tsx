@@ -40,6 +40,8 @@ import VjWithdrawals from "@/pages/vj/withdrawals";
 import LegalPage from "@/pages/legal";
 import UnifiedSignInForm from "@/pages/unified-sign-in";
 import SignUpPage from "@/pages/sign-up";
+import HelpPage from "@/pages/help";
+import AdminHelpRequests from "@/pages/admin/help-requests";
 
 const queryClient = new QueryClient();
 
@@ -282,6 +284,7 @@ function Router() {
       <Route path="/terms">{() => <LegalPage which="terms" />}</Route>
       <Route path="/privacy">{() => <LegalPage which="privacy" />}</Route>
       <Route path="/refund">{() => <LegalPage which="refund" />}</Route>
+      <Route path="/help" component={HelpPage} />
 
       <Route path="/admin" component={AdminLogin} />
       <Route path="/admin/dashboard" component={AdminDashboard} />
@@ -294,6 +297,7 @@ function Router() {
       <Route path="/admin/settings" component={AdminSettings} />
       <Route path="/admin/sub-admins" component={AdminSubAdmins} />
       <Route path="/admin/withdrawals" component={AdminWithdrawals} />
+      <Route path="/admin/help-requests" component={AdminHelpRequests} />
 
       <Route path="/vj" component={VjLogin} />
       <Route path="/vj/dashboard" component={VjDashboard} />

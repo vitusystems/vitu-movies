@@ -667,6 +667,31 @@ export interface CreateUserBody {
   name: string;
 }
 
+export interface CreateHelpRequestInput {
+  /**
+   * @minLength 4
+   * @maxLength 140
+   */
+  subject: string;
+  /**
+   * @minLength 10
+   * @maxLength 5000
+   */
+  message: string;
+}
+
+export interface HelpRequest {
+  id: number;
+  /** @nullable */
+  userId: number | null;
+  requesterName: string;
+  /** @nullable */
+  requesterEmail: string | null;
+  subject: string;
+  message: string;
+  createdAt: string;
+}
+
 export interface SubscriptionStatus {
   isSubscribed: boolean;
   plan: string | null;

@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import {
   commentsTable,
   downloadsTable,
+  helpRequestsTable,
   likesTable,
   movieWatchSessionsTable,
   moviesTable,
@@ -18,6 +19,7 @@ import {
   AdminLoginBody,
   DeleteUserParams,
   DeleteUserResponse,
+  HelpRequest,
   SetUserModerationBody,
   SetUserModerationParams,
   SetUserModerationResponse,
@@ -97,6 +99,21 @@ router.get("/stats", async (_req, res) => {
     totalDownloads: Number(totalDownloads[0]?.count ?? 0),
     onlineUsers: Number(onlineUsers[0]?.count ?? 0),
   });
+});
+
+router.get("/help-requests", async (_req, res): Promise<void> => {
+  const rows = await db
+    .select()
+    .from(helpRequestsTable)
+    .orderBy(desc(helpRequestsTable.createdAt), desc(helpRequestsTable.id))
+    .limit(500);
+
+  res.json(rows.map((request) => HelpRequest.parse({
+    ...request,
+    userId: request.userId ?? null,
+    requesterEmail: request.requesterEmail ?? null,
+    createdAt: request.createdAt.toISOString(),
+  })));
 });
 
 router.get("/online", async (_req, res) => {
@@ -217,6 +234,11 @@ router.delete("/users/:id", async (req, res): Promise<void> => {
           .set({ viewerClerkId: anonymousClerkId })
           .where(eq(movieWatchSessionsTable.viewerClerkId, target.clerkUserId));
       }
+
+      await tx
+        .update(helpRequestsTable)
+        .set({ userId: null, requesterName: "Deleted user", requesterEmail: null })
+        .where(eq(helpRequestsTable.userId, userId));
 
       const signinIdentityFilter = target.clerkUserId
         ? or(

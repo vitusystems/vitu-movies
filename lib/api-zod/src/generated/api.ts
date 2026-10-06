@@ -693,6 +693,42 @@ export const GetCurrentUserResponse = zod.object({
 });
 
 /**
+ * @summary Submit a help request from the signed-in user
+ */
+export const createHelpRequestBodySubjectMin = 4;
+export const createHelpRequestBodySubjectMax = 140;
+
+export const createHelpRequestBodyMessageMin = 10;
+export const createHelpRequestBodyMessageMax = 5000;
+
+export const CreateHelpRequestBody = zod.object({
+  subject: zod
+    .string()
+    .min(createHelpRequestBodySubjectMin)
+    .max(createHelpRequestBodySubjectMax),
+  message: zod
+    .string()
+    .min(createHelpRequestBodyMessageMin)
+    .max(createHelpRequestBodyMessageMax),
+});
+
+/**
+ * @summary List the most recent help requests for the admin inbox
+ */
+export const ListAdminHelpRequestsResponseItem = zod.object({
+  id: zod.number(),
+  userId: zod.number().nullable(),
+  requesterName: zod.string(),
+  requesterEmail: zod.string().nullable(),
+  subject: zod.string(),
+  message: zod.string(),
+  createdAt: zod.coerce.date(),
+});
+export const ListAdminHelpRequestsResponse = zod.array(
+  ListAdminHelpRequestsResponseItem,
+);
+
+/**
  * @summary List movies downloaded by the current user
  */
 export const GetMyDownloadHistoryResponse = zod.object({

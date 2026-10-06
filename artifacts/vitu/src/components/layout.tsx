@@ -327,6 +327,12 @@ export function Layout({ children }: { children: ReactNode }) {
                 >
                   Refund Policy
                 </Link>
+                <Link
+                  href="/help"
+                  className="text-sm text-muted-foreground hover:text-primary transition-colors"
+                >
+                  Help
+                </Link>
               </div>
             </div>
           </div>

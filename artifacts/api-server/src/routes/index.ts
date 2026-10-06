@@ -15,6 +15,7 @@ import twoFactorRouter from "./two-factor";
 import subAdminsRouter from "./sub-admins";
 import withdrawalsRouter from "./withdrawals";
 import mediaRouter from "./media";
+import helpRequestsRouter from "./help-requests";
 
 const router: IRouter = Router();
 
@@ -31,6 +32,7 @@ router.use("/likes", likesRouter);
 router.use("/settings", settingsRouter);
 router.use("/uploads", uploadsRouter);
 router.use("/media", mediaRouter);
+router.use("/help-requests", helpRequestsRouter);
 router.use("/two-factor", twoFactorRouter);
 router.use("/sub-admins", subAdminsRouter);
 router.use("/withdrawals", withdrawalsRouter);
