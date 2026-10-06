@@ -79,6 +79,10 @@ export const enforceAccountAccess: RequestHandler = async (req, res, next) => {
   const auth = getAuth(req);
   if (!auth?.userId) return next();
 
+  // Keep authenticated support requests available to users who are blocked by
+  // moderation or device limits so they can still contact the Vitu team.
+  if (req.method === "POST" && req.path === "/help-requests") return next();
+
   try {
     const [user] = await db
       .select()

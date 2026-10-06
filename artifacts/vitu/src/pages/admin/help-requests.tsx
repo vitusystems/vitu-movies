@@ -1,4 +1,4 @@
-import { useListAdminHelpRequests } from "@workspace/api-client-react";
+import { getListAdminHelpRequestsQueryKey, useListAdminHelpRequests } from "@workspace/api-client-react";
 import { AdminLayout } from "@/components/admin-layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { LifeBuoy, Mail, RefreshCw } from "lucide-react";
 
 export default function AdminHelpRequests() {
   const { data: requests, isLoading, isError, error, refetch, isFetching } = useListAdminHelpRequests({
-    query: { refetchInterval: 30_000 },
+    query: { queryKey: getListAdminHelpRequestsQueryKey(), refetchInterval: 30_000 },
   });
 
   return (

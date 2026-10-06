@@ -2,7 +2,7 @@ import { Router } from "express";
 import { getAuth } from "@clerk/express";
 import { db, helpRequestsTable, usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
-import { CreateHelpRequestBody, HelpRequest } from "@workspace/api-zod";
+import { CreateHelpRequestBody, ListAdminHelpRequestsResponseItem } from "@workspace/api-zod";
 
 const router = Router();
 
@@ -52,7 +52,7 @@ router.post("/", async (req, res): Promise<void> => {
     })
     .returning();
 
-  res.status(201).json(HelpRequest.parse({
+  res.status(201).json(ListAdminHelpRequestsResponseItem.parse({
     ...request,
     userId: request.userId ?? null,
     requesterEmail: request.requesterEmail ?? null,

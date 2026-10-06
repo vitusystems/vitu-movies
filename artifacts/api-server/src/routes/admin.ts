@@ -19,7 +19,7 @@ import {
   AdminLoginBody,
   DeleteUserParams,
   DeleteUserResponse,
-  HelpRequest,
+  ListAdminHelpRequestsResponseItem,
   SetUserModerationBody,
   SetUserModerationParams,
   SetUserModerationResponse,
@@ -108,7 +108,7 @@ router.get("/help-requests", async (_req, res): Promise<void> => {
     .orderBy(desc(helpRequestsTable.createdAt), desc(helpRequestsTable.id))
     .limit(500);
 
-  res.json(rows.map((request) => HelpRequest.parse({
+  res.json(rows.map((request) => ListAdminHelpRequestsResponseItem.parse({
     ...request,
     userId: request.userId ?? null,
     requesterEmail: request.requesterEmail ?? null,
