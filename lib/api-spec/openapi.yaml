@@ -300,6 +300,29 @@ paths:
         "409":
           description: No failed MP4 jobs to retry
 
+  /movies/{id}/publish:
+    post:
+      operationId: adminPublishMovie
+      tags: [movies]
+      summary: Publish a movie after all of its streaming sources are verified
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Movie is published
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MoviePublishResponse" }
+        "401":
+          description: Admin authentication required
+        "404":
+          description: Movie not found
+        "409":
+          description: Streaming preparation is not complete
+
   /sub-admins/me/movies/{id}/mp4-retry:
     post:
       operationId: vjRetryMovieMp4
@@ -322,6 +345,29 @@ paths:
           description: Movie not found or not owned by this VJ
         "409":
           description: No failed MP4 jobs to retry
+
+  /sub-admins/me/movies/{id}/publish:
+    post:
+      operationId: vjPublishMovie
+      tags: [sub-admins]
+      summary: Publish a verified movie uploaded by the authenticated VJ
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Movie is published
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MoviePublishResponse" }
+        "401":
+          description: VJ authentication required
+        "404":
+          description: Movie not found or not owned by this VJ
+        "409":
+          description: Streaming preparation is not complete
 
   /movies/featured:
     get:
@@ -2182,9 +2228,11 @@ components:
           type: string
         isPublished:
           type: boolean
+        streamingReady:
+          type: boolean
         mp4Preparation:
           $ref: "#/components/schemas/Mp4Preparation"
-      required: [id, title, imageUrl, isSeries, genre, year, viewCount, watchHours, createdAt, isPublished, mp4Preparation, videoUrl, seasons]
+      required: [id, title, imageUrl, isSeries, genre, year, viewCount, watchHours, createdAt, isPublished, streamingReady, mp4Preparation, videoUrl, seasons]
 
     CreateSubAdminBody:
       type: object
@@ -2425,6 +2473,13 @@ components:
       properties:
         requeued: { type: integer }
 
+    MoviePublishResponse:
+      type: object
+      required: [success, isPublished]
+      properties:
+        success: { type: boolean }
+        isPublished: { type: boolean }
+
     AdminMovieListResponse:
       type: object
       properties:
@@ -2443,9 +2498,11 @@ components:
           properties:
             isPublished:
               type: boolean
+            streamingReady:
+              type: boolean
             mp4Preparation:
               $ref: "#/components/schemas/Mp4Preparation"
-          required: [isPublished, mp4Preparation]
+          required: [isPublished, streamingReady, mp4Preparation]
 
     CreateMovieBody:
       type: object

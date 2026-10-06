@@ -8,6 +8,8 @@ import { Link } from "wouter";
 import type { VjMovie } from "@workspace/api-client-react";
 import { Mp4PreparationStatus } from "@/components/mp4-preparation";
 import { StreamingPreparation } from "@/components/streaming-preparation";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
 
 type Row = VjMovie;
 
@@ -16,6 +18,25 @@ export default function VjMovies() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const [publishingMovieId, setPublishingMovieId] = useState<number | null>(null);
+  const { toast } = useToast();
+
+  const publishMovie = async (movieId: number) => {
+    setPublishingMovieId(movieId);
+    try {
+      await vjJson(`/api/sub-admins/me/movies/${movieId}/publish`, { method: "POST" });
+      toast({ title: "Movie published", description: "Its verified stream is now available to viewers." });
+      setRefresh((value) => value + 1);
+    } catch (error) {
+      toast({
+        title: "Could not publish movie",
+        description: error instanceof Error ? error.message : "Streaming preparation is not complete yet.",
+        variant: "destructive",
+      });
+    } finally {
+      setPublishingMovieId(null);
+    }
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -96,6 +117,18 @@ export default function VjMovies() {
                       <Badge variant="outline">Published</Badge>
                     ) : (
                       <Badge variant="outline">Draft</Badge>
+                    )}
+                    {!m.isPublished && m.streamingReady && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="mt-2"
+                        disabled={publishingMovieId === m.id}
+                        onClick={() => void publishMovie(m.id)}
+                      >
+                        {publishingMovieId === m.id ? "Publishing…" : "Publish"}
+                      </Button>
                     )}
                     <Mp4PreparationStatus movieId={m.id} preparation={m.mp4Preparation} role="vj"
                       onRetried={() => setRefresh((value) => value + 1)} />

@@ -40,6 +40,7 @@ export default function AdminMovies() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const [isSaving, setIsSaving] = useState(false);
+  const [publishingMovieId, setPublishingMovieId] = useState<number | null>(null);
   const [videoUploads, setVideoUploads] = useState<Record<string, boolean>>({});
   const PAGE_SIZE = 15;
   const { toast } = useToast();
@@ -159,7 +160,7 @@ export default function AdminMovies() {
       setIsCreateOpen(false);
       setVideoUploads({});
       setFormData(defaultMovieForm);
-      toast({ title: "Movie published", description: "It is ready for progressive playback." });
+      toast({ title: "Movie saved as a draft", description: "Publish it after streaming preparation is verified." });
       await invalidateCatalog();
     } catch (error) {
       toast({
@@ -222,6 +223,23 @@ export default function AdminMovies() {
       });
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handlePublish = async (movieId: number) => {
+    setPublishingMovieId(movieId);
+    try {
+      await adminJson(`/api/movies/${movieId}/publish`, { method: "POST" });
+      toast({ title: "Movie published", description: "Its verified stream is now available to viewers." });
+      await invalidateCatalog();
+    } catch (error) {
+      toast({
+        title: "Could not publish movie",
+        description: error instanceof Error ? error.message : "Streaming preparation is not complete yet.",
+        variant: "destructive",
+      });
+    } finally {
+      setPublishingMovieId(null);
     }
   };
 
@@ -555,6 +573,16 @@ export default function AdminMovies() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
+                        {!movie.isPublished && movie.streamingReady && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={publishingMovieId === movie.id}
+                            onClick={() => void handlePublish(movie.id)}
+                          >
+                            {publishingMovieId === movie.id ? "Publishing…" : "Publish"}
+                          </Button>
+                        )}
                         <Button variant="ghost" size="icon" onClick={() => handleEditOpen(movie)}><Edit size={16} /></Button>
                         <Button variant="ghost" size="icon" className="text-destructive" onClick={() => handleDelete(movie.id)}><Trash2 size={16} /></Button>
                       </div>

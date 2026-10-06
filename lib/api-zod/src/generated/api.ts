@@ -270,6 +270,7 @@ export const AdminListMoviesResponse = zod.object({
       .and(
         zod.object({
           isPublished: zod.boolean(),
+          streamingReady: zod.boolean(),
           mp4Preparation: zod.object({
             total: zod.number(),
             ready: zod.number(),
@@ -318,6 +319,19 @@ export const AdminRetryMovieMp4Response = zod.object({
 });
 
 /**
+ * @summary Publish a movie after all of its streaming sources are verified
+ */
+
+export const AdminPublishMovieParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const AdminPublishMovieResponse = zod.object({
+  success: zod.boolean(),
+  isPublished: zod.boolean(),
+});
+
+/**
  * @summary Retry failed MP4 copies for the authenticated VJ's own upload
  */
 
@@ -327,6 +341,19 @@ export const VjRetryMovieMp4Params = zod.object({
 
 export const VjRetryMovieMp4Response = zod.object({
   requeued: zod.number(),
+});
+
+/**
+ * @summary Publish a verified movie uploaded by the authenticated VJ
+ */
+
+export const VjPublishMovieParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const VjPublishMovieResponse = zod.object({
+  success: zod.boolean(),
+  isPublished: zod.boolean(),
 });
 
 /**
@@ -1625,6 +1652,7 @@ export const ListVjMoviesResponseItem = zod.object({
   watchHours: zod.number(),
   createdAt: zod.string(),
   isPublished: zod.boolean(),
+  streamingReady: zod.boolean(),
   mp4Preparation: zod.object({
     total: zod.number(),
     ready: zod.number(),

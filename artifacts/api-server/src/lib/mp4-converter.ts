@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, statfs } from "node:fs/promises";
+import { mkdtemp, open, rm, stat, statfs, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { headObject, presignReadObject, uploadPlaybackFile } from "./wasabi";
+import { headObject, getObject, presignReadObject, uploadPlaybackFile } from "./wasabi";
 import { mp4ObjectKey } from "./mp4-playback";
 
 export interface VideoStream {
@@ -14,6 +14,80 @@ export interface VideoStream {
   disposition?: { attached_pic?: number; default?: number };
 }
 interface Probe { streams: VideoStream[]; format?: { duration?: string }; }
+
+/** Download an object to scratch storage using retryable, bounded-memory byte ranges. */
+export async function downloadSourceToFile(
+  key: string,
+  expectedSize: number,
+  destination: string,
+  signal: AbortSignal,
+  fetchRange: typeof getObject = getObject,
+  rangeSize = 32 * 1024 * 1024,
+  onProgress?: (downloaded: number, total: number) => void,
+): Promise<void> {
+  if (!Number.isSafeInteger(expectedSize) || expectedSize < 1 || rangeSize < 1) {
+    throw new Error("Uploaded video has an invalid size");
+  }
+  await writeFile(destination, Buffer.alloc(0));
+
+  for (let start = 0; start < expectedSize; start += rangeSize) {
+    const end = Math.min(expectedSize - 1, start + rangeSize - 1);
+    const expectedLength = end - start + 1;
+    let downloaded = false;
+    for (let attempt = 0; attempt < 3 && !downloaded; attempt++) {
+      signal.throwIfAborted();
+      let body: Awaited<ReturnType<typeof getObject>>["body"] | undefined;
+      let file: Awaited<ReturnType<typeof open>> | undefined;
+      try {
+        const result = await fetchRange(
+          key,
+          AbortSignal.any([signal, AbortSignal.timeout(10 * 60_000)]),
+          `bytes=${start}-${end}`,
+        );
+        body = result.body;
+        if (
+          result.contentLength !== expectedLength
+          || result.contentRange !== `bytes ${start}-${end}/${expectedSize}`
+        ) {
+          throw new Error("Storage returned an incomplete video range");
+        }
+        file = await open(destination, "r+");
+        let position = start;
+        let lastReportedAt = start;
+        for await (const part of body) {
+          signal.throwIfAborted();
+          const chunk = Buffer.isBuffer(part) ? part : Buffer.from(part);
+          let written = 0;
+          while (written < chunk.length) {
+            const result = await file.write(chunk, written, chunk.length - written, position);
+            if (!result.bytesWritten) throw new Error("Could not save the uploaded video range");
+            written += result.bytesWritten;
+            position += result.bytesWritten;
+          }
+          if (position - lastReportedAt >= 4 * 1024 * 1024 || position === end + 1) {
+            onProgress?.(position, expectedSize);
+            lastReportedAt = position;
+          }
+        }
+        if (position !== end + 1) throw new Error("Storage ended the video range early");
+        downloaded = true;
+      } catch (error) {
+        body?.destroy();
+        if (signal.aborted) signal.throwIfAborted();
+        if (attempt === 2) {
+          throw new Error("Could not download a complete copy of the uploaded video. Retry preparation.");
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+      } finally {
+        await file?.close();
+      }
+    }
+  }
+
+  if ((await stat(destination)).size !== expectedSize) {
+    throw new Error("Downloaded video size did not match the uploaded source");
+  }
+}
 
 export function canCopyVideo(stream: VideoStream): boolean {
   return stream.codec_name === "h264"

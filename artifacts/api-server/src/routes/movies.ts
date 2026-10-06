@@ -27,7 +27,8 @@ import { streamingPlaybackUrl } from "../lib/streaming-playback";
 import { getMovieMp4Preparations, retryFailedMovieMp4 } from "../lib/mp4-management";
 import {
   InvalidMovieVideoSourceError,
-  notifyPublishedMovie,
+  getMovieStreamingReadiness,
+  publishMovieWhenReady,
   verifyUploadedVideoUrls,
 } from "../lib/movie-publication";
 
@@ -171,16 +172,33 @@ router.get("/admin", requireAdmin, async (req, res) => {
     db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(whereClause),
   ]);
   const likeCounts = await getLikeCounts(movies.map((movie) => movie.id));
-  const preparation = await getMovieMp4Preparations(movies);
+  const [preparation, streamingReadiness] = await Promise.all([
+    getMovieMp4Preparations(movies),
+    getMovieStreamingReadiness(movies),
+  ]);
 
   return res.json({
     movies: await Promise.all(movies.map(async (movie) => ({
       ...await formatMovie(movie, req, likeCounts.get(movie.id) ?? 0),
       isPublished: movie.isPublished,
       mp4Preparation: preparation.get(movie.id)!,
+      streamingReady: streamingReadiness.get(movie.id) ?? false,
     }))),
     total: Number(countResult[0]?.count ?? 0),
   });
+});
+
+router.post("/:id/publish", requireAdmin, async (req, res): Promise<void> => {
+  const params = GetMovieParams.safeParse(req.params);
+  if (!params.success || params.data.id < 1) {
+    res.status(400).json({ error: "Invalid movie id" }); return;
+  }
+  const result = await publishMovieWhenReady(params.data.id);
+  if (result === "not-found") { res.status(404).json({ error: "Movie not found" }); return; }
+  if (result === "not-ready") {
+    res.status(409).json({ error: "Streaming preparation is not complete yet." }); return;
+  }
+  res.json({ success: true, isPublished: true });
 });
 
 router.post("/:id/mp4-retry", requireAdmin, async (req, res): Promise<void> => {
@@ -542,9 +560,8 @@ router.post("/", requireAdmin, async (req, res) => {
   const body = CreateMovieBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Invalid body" });
 
-  let playbackReady = false;
   try {
-    playbackReady = await verifyUploadedVideoUrls([
+    await verifyUploadedVideoUrls([
       body.data.videoUrl,
       ...episodeVideoUrls(body.data.seasons),
     ]);
@@ -557,12 +574,7 @@ router.post("/", requireAdmin, async (req, res) => {
   const movieValues = body.data.isClearCopy
     ? { ...body.data, vj: null }
     : body.data;
-  const [movie] = await db.insert(moviesTable).values({ ...movieValues, isPublished: playbackReady } as any).returning();
-  if (movie.isPublished) {
-    void notifyPublishedMovie(movie).catch((error) =>
-      req.log.error({ err: error, movieId: movie.id }, "Could not notify users about published movie"),
-    );
-  }
+  const [movie] = await db.insert(moviesTable).values({ ...movieValues, isPublished: false } as any).returning();
 
   return res.status(201).json(await formatMovie(movie, req));
 });
@@ -582,9 +594,8 @@ router.put("/:id", requireAdmin, async (req, res) => {
     ? body.data.seasons
     : existing.seasons;
   const updatedVideoUrl = body.data.videoUrl ?? existing.videoUrl;
-  let playbackReady = false;
   try {
-    playbackReady = await verifyUploadedVideoUrls([
+    await verifyUploadedVideoUrls([
       updatedVideoUrl,
       ...episodeVideoUrls(updatedSeasons),
     ]);
@@ -600,18 +611,13 @@ router.put("/:id", requireAdmin, async (req, res) => {
   const [movie] = await db.update(moviesTable)
     .set({
       ...movieValues,
-      isPublished: playbackReady || (existing.isPublished
+      isPublished: existing.isPublished
         && updatedVideoUrl === existing.videoUrl
-        && JSON.stringify(episodeVideoUrls(updatedSeasons)) === JSON.stringify(episodeVideoUrls(existing.seasons))),
+        && JSON.stringify(episodeVideoUrls(updatedSeasons)) === JSON.stringify(episodeVideoUrls(existing.seasons)),
     } as any)
     .where(eq(moviesTable.id, params.data.id))
     .returning();
   if (!movie) return res.status(404).json({ error: "Movie not found" });
-  if (!existing.isPublished && movie.isPublished) {
-    void notifyPublishedMovie(movie).catch((error) =>
-      req.log.error({ err: error, movieId: movie.id }, "Could not notify users about published movie"),
-    );
-  }
   const likeCounts = await getLikeCounts([movie.id]);
   return res.json(await formatMovie(movie, req, likeCounts.get(movie.id) ?? 0));
 });

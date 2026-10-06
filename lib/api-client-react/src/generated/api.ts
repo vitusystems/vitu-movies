@@ -54,6 +54,7 @@ import type {
   MovieDownloadInput,
   MovieDownloadResponse,
   MovieDownloads,
+  MoviePublishResponse,
   MovieStats,
   MovieViewBody,
   Mp4RetryResult,
@@ -987,6 +988,90 @@ export const useAdminRetryMovieMp4 = <
 };
 
 /**
+ * @summary Publish a movie after all of its streaming sources are verified
+ */
+export const getAdminPublishMovieUrl = (id: number) => {
+  return `/api/movies/${id}/publish`;
+};
+
+export const adminPublishMovie = async (
+  id: number,
+  options?: RequestInit,
+): Promise<MoviePublishResponse> => {
+  return customFetch<MoviePublishResponse>(getAdminPublishMovieUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getAdminPublishMovieMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminPublishMovie>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminPublishMovie>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["adminPublishMovie"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminPublishMovie>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return adminPublishMovie(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminPublishMovieMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminPublishMovie>>
+>;
+
+export type AdminPublishMovieMutationError = ErrorType<void>;
+
+/**
+ * @summary Publish a movie after all of its streaming sources are verified
+ */
+export const useAdminPublishMovie = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminPublishMovie>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminPublishMovie>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getAdminPublishMovieMutationOptions(options));
+};
+
+/**
  * @summary Retry failed MP4 copies for the authenticated VJ's own upload
  */
 export const getVjRetryMovieMp4Url = (id: number) => {
@@ -1068,6 +1153,90 @@ export const useVjRetryMovieMp4 = <
   TContext
 > => {
   return useMutation(getVjRetryMovieMp4MutationOptions(options));
+};
+
+/**
+ * @summary Publish a verified movie uploaded by the authenticated VJ
+ */
+export const getVjPublishMovieUrl = (id: number) => {
+  return `/api/sub-admins/me/movies/${id}/publish`;
+};
+
+export const vjPublishMovie = async (
+  id: number,
+  options?: RequestInit,
+): Promise<MoviePublishResponse> => {
+  return customFetch<MoviePublishResponse>(getVjPublishMovieUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getVjPublishMovieMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof vjPublishMovie>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof vjPublishMovie>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["vjPublishMovie"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof vjPublishMovie>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return vjPublishMovie(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type VjPublishMovieMutationResult = NonNullable<
+  Awaited<ReturnType<typeof vjPublishMovie>>
+>;
+
+export type VjPublishMovieMutationError = ErrorType<void>;
+
+/**
+ * @summary Publish a verified movie uploaded by the authenticated VJ
+ */
+export const useVjPublishMovie = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof vjPublishMovie>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof vjPublishMovie>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getVjPublishMovieMutationOptions(options));
 };
 
 /**

@@ -85,7 +85,7 @@ export default function VjUpload() {
         queryClient.invalidateQueries({ queryKey: getListMoviesQueryKey() }),
         queryClient.invalidateQueries({ queryKey: getGetFeaturedMoviesQueryKey() }),
       ]);
-      toast({ title: "Movie uploaded", description: "The title is in the catalog while its playback stream finishes preparing in the background." });
+      toast({ title: "Movie saved as a draft", description: "Publish it after streaming preparation is verified." });
       setLocation("/vj/movies");
     } catch (err: any) {
       toast({ title: "Failed", description: err.message, variant: "destructive" });

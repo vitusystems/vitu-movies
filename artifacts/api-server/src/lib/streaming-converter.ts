@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, readdir, rm, statfs } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { conversionArguments, canCopyVideo, probeMedia, runMediaCommand } from "./mp4-converter";
-import { headObject, presignReadObject, putObjectFile, sourceIdForKey, deleteStreamingAssets } from "./wasabi";
+import { conversionArguments, canCopyVideo, downloadSourceToFile, probeMedia, runMediaCommand } from "./mp4-converter";
+import { headObject, putObjectFile, sourceIdForKey, deleteStreamingAssets } from "./wasabi";
 import { logger } from "./logger";
 
 export function playlistSegments(playlist: string): string[] {
@@ -36,7 +36,7 @@ export async function createStreamingPlayback(
   onProgress("checking-streaming", 1);
   const source = await headObject(key, signal);
   const space = await statfs(tmpdir());
-  if (Number(space.bavail) * Number(space.bsize) < Number(source.ContentLength ?? 0) * 1.25 + 512 * 1024 * 1024) {
+  if (!source.ContentLength || Number(space.bavail) * Number(space.bsize) < source.ContentLength * 2 + 512 * 1024 * 1024) {
     throw new Error("Insufficient temporary disk space for streaming preparation");
   }
   const directory = await mkdtemp(join(tmpdir(), "vitu-streaming-"));
@@ -45,7 +45,11 @@ export async function createStreamingPlayback(
   const prefix = `streaming-hls/${sourceId}/${attempt}`;
   let assets: string[] = [];
   try {
-    const input = await presignReadObject(key);
+    const input = join(directory, "source-video");
+    onProgress("downloading-source", 2);
+    await downloadSourceToFile(key, source.ContentLength, input, signal, undefined, undefined, (downloaded, total) =>
+      onProgress("downloading-source", Math.min(3, 1 + Math.floor((downloaded / total) * 2))),
+    );
     const probe = await probeMedia(input, signal);
     const duration = Number(probe.format?.duration);
     if (!Number.isFinite(duration) || duration <= 0) throw new Error("Cannot determine uploaded video duration");

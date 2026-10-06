@@ -11,9 +11,9 @@ description: Vitu's latest streaming-chunk, original-file preservation and publi
 
 **Operational constraint:** Long-film streaming/MP4 preparation requires an always-running worker. Autoscale can stop background work when idle; persisted jobs and leases allow recovery but do not guarantee uninterrupted completion.
 
-**Why:** Publishing metadata was Autoscale when checked on 2026-10-05, and Replit documentation confirms idle deployments can scale to zero.
+**Why:** The user explicitly chose to keep the API and video worker on Autoscale instead of switching to a Reserved VM or adding an always-on worker.
 
-**How to apply:** Recommend an always-running deployment or worker for production preparation; do not silently change the deployment type or imply Autoscale guarantees completion.
+**How to apply:** Leave publishing configuration unchanged unless the user renews approval. Be clear that Autoscale can pause preparation when idle; persisted jobs and leases support recovery but cannot guarantee uninterrupted completion.
 
 **Compatibility constraint:** Keep older upload-processing requests compatible while already-open uploader tabs still use them.
 

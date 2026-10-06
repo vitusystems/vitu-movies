@@ -70,7 +70,7 @@ export function isValidVideoKey(key: string): boolean {
     && !key.split("/").some((part) => !part);
 }
 
-const STORED_VIDEO_EXTENSION = /\.(?:3gp|avi|flv|m2ts|m4v|mkv|mov|mp4|mpeg|mpg|mts|ts|webm|wmv)$/i;
+const STORED_VIDEO_EXTENSION = /\.(?:3g2|3gp|asf|avi|f4v|flv|m2v|m2ts|m4v|mkv|mov|mp4|mpeg|mpg|mts|mxf|ogv|rm|rmvb|ts|vob|webm|wmv)$/i;
 
 /** Accept current videos/ uploads and older video objects stored at the bucket root. */
 export function isValidStoredVideoKey(key: string): boolean {

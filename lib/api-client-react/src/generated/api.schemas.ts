@@ -395,6 +395,7 @@ export interface VjMovie {
   watchHours: number;
   createdAt: string;
   isPublished: boolean;
+  streamingReady: boolean;
   mp4Preparation: Mp4Preparation;
 }
 
@@ -530,8 +531,14 @@ export interface Mp4RetryResult {
   requeued: number;
 }
 
+export interface MoviePublishResponse {
+  success: boolean;
+  isPublished: boolean;
+}
+
 export type AdminMovie = Movie & {
   isPublished: boolean;
+  streamingReady: boolean;
   mp4Preparation: Mp4Preparation;
 };
 

@@ -257,7 +257,22 @@ router.get("/streaming", requireAdminOrSubAdmin, async (req: SubAdminAuthedReque
   const parsed = GetUploadedStreamingQueryParams.safeParse(req.query);
   const key = parsed.success ? parsed.data.key : "";
   if (!isValidStoredVideoKey(key)) { res.status(400).json({ error: "Invalid video key" }); return; }
-  const job = await streamingJobFor(key);
+  let job = await streamingJobFor(key);
+  if (!job) {
+    // Recover legacy uploads that predate the persisted queue. VJs can only
+    // recreate jobs for sources already attached to one of their own movies.
+    if (!await canAccessPreparation(req, key, null)) {
+      res.status(404).json({ error: "Streaming preparation not found" }); return;
+    }
+    try {
+      await headObject(key);
+      await queueStreamingPlayback(key, req.subAdmin?.id);
+      job = await streamingJobFor(key);
+    } catch (error) {
+      req.log?.warn?.({ err: error }, "Legacy video could not be queued for streaming preparation");
+      res.status(503).json({ error: "Uploaded video could not be verified. Please retry." }); return;
+    }
+  }
   if (!job || !await canAccessPreparation(req, key, job.ownerSubAdminId)) {
     res.status(404).json({ error: "Streaming preparation not found" }); return;
   }

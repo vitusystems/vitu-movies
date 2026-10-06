@@ -1,7 +1,7 @@
-import { and, eq } from "drizzle-orm";
-import { db, moviesTable, seasonsSchema } from "@workspace/db";
+import { and, eq, inArray } from "drizzle-orm";
+import { db, mediaTranscodeJobsTable, moviesTable, seasonsSchema } from "@workspace/db";
 import { headObject, keyFromPublicUrl, isValidStoredVideoKey } from "./wasabi";
-import { queueStreamingPlayback, streamingPlaybackUrl } from "./streaming-playback";
+import { queueStreamingPlayback, streamingJobId } from "./streaming-playback";
 import { sendPushToAll } from "./push-helpers";
 import { logger } from "./logger";
 
@@ -27,17 +27,57 @@ function movieVideoKeys(movie: typeof moviesTable.$inferSelect): string[] {
   return videoKeysFromUrls([movie.videoUrl, ...episodeUrls]);
 }
 
-/** Verify originals, queue their MP4 copies, and report whether publication is safe. */
-export async function verifyUploadedVideoUrls(videoUrls: string[]): Promise<boolean> {
+/** Verify originals, queue browser-compatible streams, and report current readiness. */
+export async function verifyUploadedVideoUrls(videoUrls: string[], ownerSubAdminId?: number): Promise<boolean> {
   const keys = videoKeysFromUrls(videoUrls);
-  return prepareVideoKeys(keys);
+  return prepareVideoKeys(keys, ownerSubAdminId);
 }
 
-async function prepareVideoKeys(keys: string[]): Promise<boolean> {
+async function prepareVideoKeys(keys: string[], ownerSubAdminId?: number): Promise<boolean> {
   await Promise.all(keys.map((key) => headObject(key)));
-  for (const key of keys) await queueStreamingPlayback(key);
-  const readiness = await Promise.all(keys.map((key) => streamingPlaybackUrl(key)));
-  return readiness.every(Boolean);
+  for (const key of keys) await queueStreamingPlayback(key, ownerSubAdminId);
+  return (await movieStreamingReadinessForKeys(keys)).every(Boolean);
+}
+
+async function movieStreamingReadinessForKeys(keys: string[]): Promise<boolean[]> {
+  if (!keys.length) return [];
+  const ids = [...new Set(keys.map(streamingJobId))];
+  const jobs = await db.select({
+    sourceId: mediaTranscodeJobsTable.sourceId,
+    status: mediaTranscodeJobsTable.status,
+    progress: mediaTranscodeJobsTable.progress,
+    playbackUrl: mediaTranscodeJobsTable.playbackUrl,
+  }).from(mediaTranscodeJobsTable).where(inArray(mediaTranscodeJobsTable.sourceId, ids));
+  const ready = new Set(jobs.filter((job) =>
+    job.status === "ready" && job.progress === 100 && Boolean(job.playbackUrl),
+  ).map((job) => job.sourceId));
+  return keys.map((key) => ready.has(streamingJobId(key)));
+}
+
+export async function getMovieStreamingReadiness(
+  movies: Array<typeof moviesTable.$inferSelect>,
+): Promise<Map<number, boolean>> {
+  const result = new Map<number, boolean>();
+  const keysByMovie = new Map<number, string[]>();
+  const allKeys = new Set<string>();
+  for (const movie of movies) {
+    try {
+      const keys = movieVideoKeys(movie);
+      keysByMovie.set(movie.id, keys);
+      keys.forEach((key) => allKeys.add(key));
+    } catch {
+      keysByMovie.set(movie.id, []);
+      result.set(movie.id, false);
+    }
+  }
+  const keys = [...allKeys];
+  const states = await movieStreamingReadinessForKeys(keys);
+  const readyByKey = new Map(keys.map((key, index) => [key, states[index]]));
+  for (const movie of movies) {
+    if (result.has(movie.id)) continue;
+    result.set(movie.id, (keysByMovie.get(movie.id) ?? []).every((key) => readyByKey.get(key) === true));
+  }
+  return result;
 }
 
 export async function notifyPublishedMovie(movie: typeof moviesTable.$inferSelect): Promise<void> {
@@ -65,34 +105,37 @@ export async function notifyPublishedMovie(movie: typeof moviesTable.$inferSelec
   });
 }
 
-/**
- * Publish uploaded drafts only after every movie/episode has verified streaming chunks.
- * The conditional update is the single-winner gate for subscriber notifications.
- */
-export async function publishReadyDraftMovies(): Promise<void> {
+/** Keep old drafts in the recoverable queue without publishing them automatically. */
+export async function queueDraftMovieStreams(): Promise<void> {
   const drafts = await db.select().from(moviesTable).where(eq(moviesTable.isPublished, false));
   if (drafts.length === 0) return;
 
   for (const movie of drafts) {
     try {
-      const ready = await prepareVideoKeys(movieVideoKeys(movie));
-      if (!ready) continue;
+      await prepareVideoKeys(movieVideoKeys(movie), movie.uploadedById ?? undefined);
     } catch (error) {
       logger.warn({ err: error, movieId: movie.id }, "Uploaded video source is not available; keeping movie unpublished");
-      continue;
     }
-
-    const [published] = await db.update(moviesTable)
-      .set({ isPublished: true })
-      .where(and(
-        eq(moviesTable.id, movie.id),
-        eq(moviesTable.isPublished, false),
-      ))
-      .returning();
-    if (!published) continue;
-
-    await notifyPublishedMovie(published).catch((error) =>
-      logger.error({ err: error, movieId: published.id }, "Failed to broadcast published movie"),
-    );
   }
+}
+
+export async function publishMovieWhenReady(movieId: number): Promise<"not-found" | "not-ready" | "already-published" | "published"> {
+  const [movie] = await db.select().from(moviesTable).where(eq(moviesTable.id, movieId)).limit(1);
+  if (!movie) return "not-found";
+  if (movie.isPublished) return "already-published";
+  if ((await getMovieStreamingReadiness([movie])).get(movie.id) !== true) return "not-ready";
+
+  const [published] = await db.update(moviesTable)
+    .set({ isPublished: true })
+    .where(and(
+      eq(moviesTable.id, movieId),
+      eq(moviesTable.isPublished, false),
+    ))
+    .returning();
+  if (!published) return "already-published";
+
+  await notifyPublishedMovie(published).catch((error) =>
+    logger.error({ err: error, movieId: published.id }, "Failed to broadcast published movie"),
+  );
+  return "published";
 }

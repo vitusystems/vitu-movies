@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Readable } from "node:stream";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  canCopyVideo, conversionArguments, runMediaCommand, safeMediaDiagnostic,
+  canCopyVideo, conversionArguments, downloadSourceToFile, runMediaCommand, safeMediaDiagnostic,
 } from "../src/lib/mp4-converter";
 import { mp4JobId, mp4ObjectKey } from "../src/lib/mp4-playback";
 
@@ -36,6 +37,43 @@ test("signed storage URLs are removed from persisted diagnostics", () => {
   const diagnostic = safeMediaDiagnostic("Could not read https://storage.example/video?X-Amz-Signature=private-value: Server error");
   assert.equal(diagnostic.includes("private-value"), false);
   assert.equal(diagnostic.includes("https://"), false);
+});
+
+test("video source range download retries interrupted reads and verifies the complete file", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "vitu-range-test-"));
+  const output = join(directory, "source-video");
+  const source = Buffer.from("This is a test video source split into retryable ranges.");
+  const attempts = new Map<string, number>();
+  const fetchRange = async (_key: string, _signal: AbortSignal, range: string) => {
+    const match = /^bytes=(\d+)-(\d+)$/.exec(range);
+    assert.ok(match);
+    const start = Number(match[1]);
+    const end = Number(match[2]);
+    const rangeKey = `${start}-${end}`;
+    const attempt = (attempts.get(rangeKey) ?? 0) + 1;
+    attempts.set(rangeKey, attempt);
+    if (start === 8 && attempt === 1) throw new Error("Temporary storage interruption");
+    const bytes = source.subarray(start, end + 1);
+    return {
+      body: Readable.from([bytes]),
+      contentLength: bytes.length,
+      contentRange: `bytes ${start}-${end}/${source.length}`,
+    };
+  };
+  try {
+    await downloadSourceToFile(
+      "videos/test.mkv",
+      source.length,
+      output,
+      new AbortController().signal,
+      fetchRange,
+      8,
+    );
+    assert.deepEqual(await readFile(output), source);
+    assert.equal(attempts.get("8-15"), 2);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test("a real H.264/MP3 MKV becomes a fast-start H.264/AAC MP4 without changing its input", async () => {

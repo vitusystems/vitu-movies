@@ -6,6 +6,7 @@ import { useToast } from "@/hooks/use-toast";
 import { StreamingPreparation } from "@/components/streaming-preparation";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+const VIDEO_FILE_ACCEPT = "video/*,.3g2,.3gp,.asf,.avi,.f4v,.flv,.m2v,.m2ts,.m4v,.mkv,.mov,.mp4,.mpeg,.mpg,.mts,.mxf,.ogv,.rm,.rmvb,.ts,.vob,.webm,.wmv";
 
 interface Props {
   kind: "video" | "image";
@@ -286,7 +287,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
         ref={inputRef}
         type="file"
         data-testid={`input-${kind}-upload`}
-        accept={accept ?? (kind === "video" ? "video/*" : "image/*")}
+        accept={accept ?? (kind === "video" ? VIDEO_FILE_ACCEPT : "image/*")}
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];

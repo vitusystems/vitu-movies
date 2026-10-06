@@ -5,7 +5,7 @@ import { logger } from "./logger";
 import { isWasabiConfigured, isValidStoredVideoKey, keyFromPublicUrl, publicUrlFor } from "./wasabi";
 import { hasMp4PlaybackCopy, invalidateMp4Readiness, mp4JobId, mp4ObjectKey, queueMp4PlaybackCopy } from "./mp4-playback";
 import { createMp4PlaybackCopy, safeMediaDiagnostic } from "./mp4-converter";
-import { publishReadyDraftMovies } from "./movie-publication";
+import { queueDraftMovieStreams } from "./movie-publication";
 import { createStreamingPlayback } from "./streaming-converter";
 import { setStreamingWorkerWakeUp } from "./streaming-playback";
 
@@ -76,8 +76,11 @@ export async function runOneMp4Job(sourceKey?: string): Promise<boolean> {
     if (stopping) controller.abort();
     let stage = "starting-mp4";
     let progress = 0;
-    let lastAdvanceAt = Date.now();
+    let lastActivityAt = Date.now();
     let lastPersistAt = 0;
+    let persistenceFailedSince: number | null = null;
+    let persistenceInFlight = false;
+    let leaseLost = false;
     const streaming = job.source_id.startsWith("stream:");
     currentIsStreaming = streaming;
     preempted = false;
@@ -87,26 +90,42 @@ export async function runOneMp4Job(sourceKey?: string): Promise<boolean> {
       eq(mediaTranscodeJobsTable.status, "processing"),
     );
     const persistProgress = () => {
+      if (persistenceInFlight) return;
+      persistenceInFlight = true;
       lastPersistAt = Date.now();
       logger.info({ sourceId: job.source_id, stage, progress }, "MP4 playback preparation progress");
       void db.update(mediaTranscodeJobsTable).set({
         stage, progress: sql`GREATEST(progress, ${progress})`, updatedAt: new Date(),
         leaseExpiresAt: new Date(Date.now() + 120_000),
       }).where(ownedJob).returning({ id: mediaTranscodeJobsTable.sourceId }).then((rows) => {
-        if (!rows.length) controller.abort();
+        if (!rows.length) {
+          leaseLost = true;
+          controller.abort(new Error("Preparation lease was lost; it will resume automatically."));
+          return;
+        }
+        persistenceFailedSince = null;
       }).catch((error) => {
-        logger.error({ err: error, sourceId: job.source_id }, "Playback progress could not be saved");
-        controller.abort();
+        const firstFailure = persistenceFailedSince === null;
+        persistenceFailedSince ??= Date.now();
+        if (firstFailure) logger.warn({ err: error, sourceId: job.source_id }, "Playback progress could not be saved; retrying");
+        if (Date.now() - persistenceFailedSince > 60_000) {
+          leaseLost = true;
+          controller.abort(new Error("Queue updates are unavailable; preparation will resume automatically."));
+        }
+      }).finally(() => {
+        persistenceInFlight = false;
       });
     };
     heartbeat = setInterval(() => {
-      if (Date.now() - lastAdvanceAt > 15 * 60_000) {
-        controller.abort(new Error("Preparation stopped making progress for 15 minutes. Retry this video."));
+      if (Date.now() - lastActivityAt > 15 * 60_000) {
+        controller.abort(new Error("Preparation stopped receiving encoder progress for 15 minutes. Retry this video."));
       }
       persistProgress();
     }, 5_000);
     const onProgress = (nextStage: string, percent: number) => {
-      if (nextStage !== stage || percent > progress) lastAdvanceAt = Date.now();
+      // FFmpeg reports output time more often than whole-number progress advances,
+      // especially when converting long or high-resolution films.
+      lastActivityAt = Date.now();
       stage = nextStage;
       progress = Math.max(progress, percent);
       if (Date.now() - lastPersistAt >= 2000) persistProgress();
@@ -132,20 +151,16 @@ export async function runOneMp4Job(sourceKey?: string): Promise<boolean> {
         leaseOwner: null, leaseExpiresAt: null, updatedAt: new Date(),
       }).where(ownedJob);
       logger.info({ sourceId: job.source_id }, "MP4 playback copy is ready");
-      if (!stopping) {
-        await publishReadyDraftMovies().catch((error) =>
-          logger.error({ err: error }, "MP4 is ready but draft publication could not complete"),
-        );
-      }
     } catch (error) {
       const reason = controller.signal.reason instanceof Error ? controller.signal.reason : error;
       const message = safeMediaDiagnostic(reason instanceof Error ? reason.message : "Playback preparation failed");
       await db.update(mediaTranscodeJobsTable).set({
-        status: stopping || preempted ? "pending" : "failed",
-        stage: stopping || preempted ? "queued" : "failed",
-        error: stopping || preempted ? null : message, leaseOwner: null, leaseExpiresAt: null, updatedAt: new Date(),
+        status: stopping || preempted || leaseLost ? "pending" : "failed",
+        stage: stopping || preempted || leaseLost ? "queued" : "failed",
+        error: stopping || preempted || leaseLost ? null : message,
+        leaseOwner: null, leaseExpiresAt: null, updatedAt: new Date(),
       }).where(ownedJob);
-      if (stopping || preempted) {
+      if (stopping || preempted || leaseLost) {
         logger.info({ sourceId: job.source_id }, "MP4 preparation interrupted; job requeued");
       } else {
         logger.error({ sourceId: job.source_id, message }, "MP4 playback preparation did not complete");
@@ -170,7 +185,7 @@ export function startMp4PlaybackWorker(): void {
       if (Date.now() - lastDiscoveryAt > 300_000) {
         await discoverMoviePlaybackCopies();
         if (stopping) return;
-        await publishReadyDraftMovies();
+        await queueDraftMovieStreams();
         lastDiscoveryAt = Date.now();
       }
       // Drain serially rather than waiting another interval between short jobs.
