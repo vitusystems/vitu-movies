@@ -15,10 +15,10 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.vitumovies.app"
+      "bundleIdentifier": "com.movies.vitusystems"
     },
     "android": {
-      "package": "com.vitumovies.app"
+      "package": "com.movies.vitusystems"
     },
     "web": {
       "favicon": "./assets/images/icon.png"
