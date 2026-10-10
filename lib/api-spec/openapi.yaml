@@ -1529,6 +1529,60 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /sub-admins/me/movies/{id}:
+    put:
+      operationId: updateVjMovie
+      tags: [sub-admins]
+      summary: Update a movie uploaded by the current VJ
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateVjMovieBody"
+      responses:
+        "200":
+          description: Updated movie id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedIdResponse"
+        "404":
+          description: Movie not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteVjMovie
+      tags: [sub-admins]
+      summary: Delete a movie uploaded by the current VJ
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "404":
+          description: Movie not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /sub-admins:
     get:
       operationId: listSubAdmins
@@ -2229,6 +2283,21 @@ components:
     VjMovie:
       type: object
       properties:
+        description:
+          type: string
+        rating:
+          type: string
+        duration:
+          type: string
+        actors:
+          type: string
+          nullable: true
+        isFree:
+          type: boolean
+        isFeatured:
+          type: boolean
+        isClearCopy:
+          type: boolean
         videoUrl:
           type: string
         seasons:
@@ -2257,7 +2326,7 @@ components:
           type: boolean
         streamingReady:
           type: boolean
-      required: [id, title, imageUrl, isSeries, genre, year, viewCount, watchHours, createdAt, isPublished, streamingReady, videoUrl, seasons]
+      required: [id, title, description, rating, duration, actors, isFree, isFeatured, isClearCopy, imageUrl, isSeries, genre, year, viewCount, watchHours, createdAt, isPublished, streamingReady, videoUrl, seasons]
 
     CreateSubAdminBody:
       type: object

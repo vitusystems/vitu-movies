@@ -4,7 +4,7 @@ import { db, subAdminsTable, moviesTable, withdrawalsTable, usersTable, vjDailyV
 import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { requireAdmin } from "../lib/admin-auth";
 import { issueSubAdminToken, revokeSubAdminToken, requireSubAdmin, type SubAdminAuthedRequest } from "../lib/sub-admin-auth";
-import { GetVjAnalyticsResponse, VjCreateMovieBody } from "@workspace/api-zod";
+import { GetVjAnalyticsResponse, VjCreateMovieBody, UpdateVjMovieParams, DeleteVjMovieParams } from "@workspace/api-zod";
 import { getVjWatchStats, isVjWithdrawalUnlocked, VJ_PAYOUT_RATE_UGX } from "../lib/vj-earnings";
 import { imageUrlForClient } from "../lib/media-url";
 import { ACCOUNT_PASSWORD_POLICY_MESSAGE, isValidAccountPassword } from "../lib/password-policy";
@@ -321,6 +321,13 @@ router.get("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res
     return {
       id: movie.id,
       title: movie.title,
+      description: movie.description,
+      rating: movie.rating,
+      duration: movie.duration,
+      actors: movie.actors,
+      isFree: movie.isFree,
+      isFeatured: movie.isFeatured,
+      isClearCopy: movie.isClearCopy,
       imageUrl: imageUrlForClient(movie.imageUrl, req),
       isSeries: movie.isSeries,
       genre: movie.genre,
@@ -334,6 +341,81 @@ router.get("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res
       seasons: movie.seasons,
     };
   }));
+});
+
+router.put("/me/movies/:id", requireSubAdmin, async (req: SubAdminAuthedRequest, res): Promise<void> => {
+  const params = UpdateVjMovieParams.safeParse({ id: Number(req.params.id) });
+  const body = VjCreateMovieBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: "Invalid movie details" });
+    return;
+  }
+  const [existing] = await db.select().from(moviesTable).where(and(
+    eq(moviesTable.id, params.data.id),
+    eq(moviesTable.uploadedById, req.subAdmin!.id),
+  )).limit(1);
+  if (!existing) {
+    res.status(404).json({ error: "Movie not found" });
+    return;
+  }
+  const b = body.data;
+  const updatedVideoUrl = b.videoUrl || existing.videoUrl;
+  const updatedSeasons = b.seasons ?? existing.seasons;
+  const isSeries = b.isSeries ?? existing.isSeries;
+  const isClearCopy = b.isClearCopy ?? existing.isClearCopy;
+  let videosReady: boolean;
+  try {
+    videosReady = await verifyUploadedVideoUrls([
+      updatedVideoUrl,
+      ...episodeVideoUrls(isSeries ? updatedSeasons : null),
+    ], req.subAdmin!.id);
+  } catch (error) {
+    if (error instanceof InvalidMovieVideoSourceError) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+    req.log.warn({ err: error }, "Could not verify updated VJ movie videos");
+    res.status(503).json({ error: "Unable to verify the uploaded videos. Please check the upload and try again." });
+    return;
+  }
+  const [updated] = await db.update(moviesTable).set({
+    title: b.title,
+    description: b.description,
+    imageUrl: b.imageUrl,
+    videoUrl: updatedVideoUrl,
+    genre: b.genre,
+    year: Number(b.year ?? existing.year),
+    rating: b.rating ?? existing.rating,
+    duration: b.duration ?? existing.duration,
+    isFree: b.isFree ?? existing.isFree,
+    isFeatured: b.isFeatured ?? existing.isFeatured,
+    isClearCopy,
+    isSeries,
+    seasons: isSeries ? updatedSeasons : null,
+    actors: b.actors === undefined ? existing.actors : b.actors,
+    vj: isClearCopy ? null : req.subAdmin!.displayName,
+    isPublished: videosReady || (existing.isPublished && updatedVideoUrl === existing.videoUrl
+      && JSON.stringify(episodeVideoUrls(isSeries ? updatedSeasons : null)) === JSON.stringify(episodeVideoUrls(existing.seasons))),
+  }).where(eq(moviesTable.id, existing.id)).returning({ id: moviesTable.id });
+  if (videosReady) await publishMovieWhenReady(existing.id);
+  res.json({ id: updated.id });
+});
+
+router.delete("/me/movies/:id", requireSubAdmin, async (req: SubAdminAuthedRequest, res): Promise<void> => {
+  const params = DeleteVjMovieParams.safeParse({ id: Number(req.params.id) });
+  if (!params.success) {
+    res.status(400).json({ error: "Invalid movie id" });
+    return;
+  }
+  const [deleted] = await db.delete(moviesTable).where(and(
+    eq(moviesTable.id, params.data.id),
+    eq(moviesTable.uploadedById, req.subAdmin!.id),
+  )).returning({ id: moviesTable.id });
+  if (!deleted) {
+    res.status(404).json({ error: "Movie not found" });
+    return;
+  }
+  res.json({ success: true, message: "Movie deleted" });
 });
 
 router.post("/me/movies/:id/publish", requireSubAdmin, async (req: SubAdminAuthedRequest, res): Promise<void> => {

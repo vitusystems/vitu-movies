@@ -1595,6 +1595,13 @@ export const GetAdminVjAnalyticsResponse = zod.object({
  * @summary List movies uploaded by the current VJ
  */
 export const ListVjMoviesResponseItem = zod.object({
+  description: zod.string(),
+  rating: zod.string(),
+  duration: zod.string(),
+  actors: zod.string().nullable(),
+  isFree: zod.boolean(),
+  isFeatured: zod.boolean(),
+  isClearCopy: zod.boolean(),
   videoUrl: zod.string(),
   seasons: zod
     .array(
@@ -1674,6 +1681,77 @@ export const VjCreateMovieBody = zod.object({
     )
     .nullish(),
   actors: zod.string().nullish(),
+});
+
+/**
+ * @summary Update a movie uploaded by the current VJ
+ */
+export const UpdateVjMovieParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const updateVjMovieBodyTitleMax = 200;
+
+export const updateVjMovieBodyDescriptionMax = 5000;
+
+export const updateVjMovieBodyGenreMax = 80;
+
+export const updateVjMovieBodyYearMin = 1888;
+export const updateVjMovieBodyYearMax = 2100;
+
+export const updateVjMovieBodyRatingMax = 12;
+
+export const updateVjMovieBodyDurationMax = 32;
+
+export const UpdateVjMovieBody = zod.object({
+  title: zod.string().min(1).max(updateVjMovieBodyTitleMax),
+  description: zod.string().min(1).max(updateVjMovieBodyDescriptionMax),
+  imageUrl: zod.string().url(),
+  videoUrl: zod.string().url(),
+  genre: zod.string().min(1).max(updateVjMovieBodyGenreMax),
+  year: zod
+    .number()
+    .min(updateVjMovieBodyYearMin)
+    .max(updateVjMovieBodyYearMax)
+    .optional(),
+  rating: zod.string().max(updateVjMovieBodyRatingMax).optional(),
+  duration: zod.string().max(updateVjMovieBodyDurationMax).optional(),
+  isFree: zod.boolean().optional(),
+  isFeatured: zod.boolean().optional(),
+  isClearCopy: zod.boolean().optional(),
+  isSeries: zod.boolean().optional(),
+  seasons: zod
+    .array(
+      zod.object({
+        season: zod.number(),
+        episodes: zod.array(
+          zod.object({
+            ep: zod.number(),
+            title: zod.string(),
+            url: zod.string(),
+            playbackUrl: zod.string().nullish(),
+          }),
+        ),
+      }),
+    )
+    .nullish(),
+  actors: zod.string().nullish(),
+});
+
+export const UpdateVjMovieResponse = zod.object({
+  id: zod.number(),
+});
+
+/**
+ * @summary Delete a movie uploaded by the current VJ
+ */
+export const DeleteVjMovieParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const DeleteVjMovieResponse = zod.object({
+  success: zod.boolean(),
+  message: zod.string(),
 });
 
 /**

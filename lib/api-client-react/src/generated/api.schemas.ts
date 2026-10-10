@@ -349,6 +349,13 @@ export interface VjAnalytics {
 }
 
 export interface VjMovie {
+  description: string;
+  rating: string;
+  duration: string;
+  actors: string | null;
+  isFree: boolean;
+  isFeatured: boolean;
+  isClearCopy: boolean;
   videoUrl: string;
   /** @nullable */
   seasons: Season[] | null;

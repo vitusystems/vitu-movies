@@ -13,11 +13,12 @@ interface Props {
   authMode?: "admin" | "vj";
   onUploaded: (publicUrl: string) => void;
   onUploadStateChange?: (uploading: boolean) => void;
+  onProgressChange?: (progress: { filename: string; percent: number; active: boolean; status: string } | null) => void;
   accept?: string;
   label?: string;
 }
 
-export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadStateChange, accept, label }: Props) {
+export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadStateChange, onProgressChange, accept, label }: Props) {
   const [progress, setProgress] = useState<number | null>(null);
   const [filename, setFilename] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -69,6 +70,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
     setUploadFailed(false);
     setFinalizing(false);
     setProgress(0);
+    onProgressChange?.({ filename: file.name, percent: 0, active: true, status: "Starting upload" });
     try {
       let publicUrl: string;
       if (kind === "video") {
@@ -96,7 +98,9 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
         const updateUploadProgress = () => {
           if (operation !== operationRef.current) return;
           const loaded = [...loadedByPart.values()].reduce((sum, value) => sum + value, 0);
-          setProgress(Math.min(99, Math.floor((loaded / file.size) * 100)));
+          const percent = Math.min(99, Math.floor((loaded / file.size) * 100));
+          setProgress(percent);
+          onProgressChange?.({ filename: file.name, percent, active: true, status: "Uploading" });
         };
 
         const uploadPart = async (partNumber: number): Promise<{ partNumber: number; etag: string }> => {
@@ -206,7 +210,9 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
           xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
           xhr.upload.onprogress = (event) => {
             if (operation === operationRef.current && event.lengthComputable) {
-              setProgress(Math.min(99, Math.floor((event.loaded / event.total) * 100)));
+              const percent = Math.min(99, Math.floor((event.loaded / event.total) * 100));
+              setProgress(percent);
+              onProgressChange?.({ filename: file.name, percent, active: true, status: "Uploading" });
             }
           };
           xhr.onload = () => {
@@ -238,6 +244,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
       setStatusMessage(null);
       onUploaded(publicUrl);
       if (kind === "video") setUploadedVideoUrl(publicUrl);
+      onProgressChange?.({ filename: file.name, percent: 100, active: false, status: "Upload complete" });
       if (kind === "video") onUploadStateChange?.(false);
       toast({
         title: `${kind === "video" ? "Video" : "Image"} uploaded`,
@@ -255,6 +262,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
         setFinalizing(false);
         setDone(false);
         setStatusMessage("The transfer stopped. Retry to upload the file again.");
+        onProgressChange?.({ filename: file.name, percent: progress ?? 0, active: false, status: "Upload failed" });
         if (kind === "video") {
           onUploadStateChange?.(false);
         }
@@ -277,6 +285,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
     setFinalizing(false);
     retryFileRef.current = null;
     setStatusMessage(null);
+    onProgressChange?.(null);
     if (inputRef.current) inputRef.current.value = "";
   };
 
@@ -311,7 +320,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
           <Progress value={progress} className="h-2" />
           <p data-testid="status-upload-progress" className="text-xs text-muted-foreground tabular-nums">
              {done
-               ? kind === "video" ? "Uploaded · preparing stream in background" : "Uploaded"
+                ? "Uploaded"
                 : uploadFailed
                   ? `Upload failed at ${progress}%`
                   : finalizing

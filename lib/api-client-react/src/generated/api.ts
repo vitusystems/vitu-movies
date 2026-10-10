@@ -6212,6 +6212,177 @@ export const useVjCreateMovie = <
 };
 
 /**
+ * @summary Update a movie uploaded by the current VJ
+ */
+export const getUpdateVjMovieUrl = (id: number) => {
+  return `/api/sub-admins/me/movies/${id}`;
+};
+
+export const updateVjMovie = async (
+  id: number,
+  createVjMovieBody: CreateVjMovieBody,
+  options?: RequestInit,
+): Promise<CreatedIdResponse> => {
+  return customFetch<CreatedIdResponse>(getUpdateVjMovieUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createVjMovieBody),
+  });
+};
+
+export const getUpdateVjMovieMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateVjMovie>>,
+    TError,
+    { id: number; data: BodyType<CreateVjMovieBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateVjMovie>>,
+  TError,
+  { id: number; data: BodyType<CreateVjMovieBody> },
+  TContext
+> => {
+  const mutationKey = ["updateVjMovie"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateVjMovie>>,
+    { id: number; data: BodyType<CreateVjMovieBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateVjMovie(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateVjMovieMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateVjMovie>>
+>;
+export type UpdateVjMovieMutationBody = BodyType<CreateVjMovieBody>;
+export type UpdateVjMovieMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Update a movie uploaded by the current VJ
+ */
+export const useUpdateVjMovie = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateVjMovie>>,
+    TError,
+    { id: number; data: BodyType<CreateVjMovieBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateVjMovie>>,
+  TError,
+  { id: number; data: BodyType<CreateVjMovieBody> },
+  TContext
+> => {
+  return useMutation(getUpdateVjMovieMutationOptions(options));
+};
+
+/**
+ * @summary Delete a movie uploaded by the current VJ
+ */
+export const getDeleteVjMovieUrl = (id: number) => {
+  return `/api/sub-admins/me/movies/${id}`;
+};
+
+export const deleteVjMovie = async (
+  id: number,
+  options?: RequestInit,
+): Promise<SuccessResponse> => {
+  return customFetch<SuccessResponse>(getDeleteVjMovieUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteVjMovieMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteVjMovie>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteVjMovie>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["deleteVjMovie"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteVjMovie>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return deleteVjMovie(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteVjMovieMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteVjMovie>>
+>;
+
+export type DeleteVjMovieMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Delete a movie uploaded by the current VJ
+ */
+export const useDeleteVjMovie = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteVjMovie>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteVjMovie>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getDeleteVjMovieMutationOptions(options));
+};
+
+/**
  * @summary List all sub-admins (admin)
  */
 export const getListSubAdminsUrl = () => {

@@ -9,9 +9,10 @@ import { MediaUploader } from "@/components/video-uploader";
 import { useToast } from "@/hooks/use-toast";
 import { vjJson } from "@/lib/vj-fetch";
 import { useLocation } from "wouter";
-import { ChevronDown, ChevronUp, Minus, Plus, PlusCircle } from "lucide-react";
+import { ChevronDown, ChevronUp, Minus, Plus, PlusCircle, Maximize2, Minimize2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetFeaturedMoviesQueryKey, getListMoviesQueryKey } from "@workspace/api-client-react";
+import { Link } from "wouter";
 
 interface Episode { ep: number; title: string; url: string; }
 interface Season { season: number; episodes: Episode[]; }
@@ -24,6 +25,8 @@ export default function VjUpload() {
   const [, setLocation] = useLocation();
   const [busy, setBusy] = useState(false);
   const [videoUploads, setVideoUploads] = useState<Record<string, boolean>>({});
+  const [uploadProgress, setUploadProgress] = useState<Record<string, { filename: string; percent: number; status: string }>>({});
+  const [isMinimized, setIsMinimized] = useState(false);
   const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
   const [form, setForm] = useState({
     title: "", description: "", genre: "", year: new Date().getFullYear(),
@@ -41,6 +44,13 @@ export default function VjUpload() {
       return next;
     });
   const hasVideoUpload = Object.values(videoUploads).some(Boolean);
+  const reportUploadProgress = (key: string, progress: { filename: string; percent: number; active: boolean; status: string } | null) =>
+    setUploadProgress((current) => {
+      if (progress) return { ...current, [key]: progress };
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
   const addSeason = () => {
     const season = form.seasons.length + 1;
     update("seasons", [...form.seasons, defaultSeason(season)]);
@@ -95,11 +105,16 @@ export default function VjUpload() {
   return (
     <VjLayout>
       <div className="max-w-3xl space-y-5">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Upload Movie</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Add all movie details, then enter URLs or upload media to Wasabi.</p>
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Upload Movie</h1>
+            <p className="mt-1 text-sm text-muted-foreground">Add all movie details, then enter URLs or upload media to Wasabi.</p>
+          </div>
+          <Button type="button" variant="outline" data-testid="button-minimize-vj-movie-upload" onClick={() => setIsMinimized(true)} disabled={isMinimized || !hasVideoUpload} aria-label="Minimize upload window">
+            <Minimize2 size={16} className="mr-2" /> Minimize
+          </Button>
         </div>
-        <form onSubmit={submit} className="space-y-4 rounded-xl border border-border/50 bg-card p-5">
+        <form onSubmit={submit} style={{ display: isMinimized ? "none" : undefined }} className="space-y-4 rounded-xl border border-border/50 bg-card p-5">
           <div className="grid grid-cols-2 gap-3">
             <Field label="Title" required value={form.title} onChange={(e) => update("title", e.target.value)} />
             <Field label="Genre" required value={form.genre} onChange={(e) => update("genre", e.target.value)} />
@@ -120,6 +135,7 @@ export default function VjUpload() {
                 onChange={(value) => update("videoUrl", value)}
                 onUploaded={(value) => update("videoUrl", value)}
                 onUploadStateChange={(uploading) => setVideoUploadState("movie", uploading)}
+                onProgressChange={(progress) => reportUploadProgress("movie", progress)}
                 kind="video"
               />
             )}
@@ -162,6 +178,7 @@ export default function VjUpload() {
                          authMode="vj"
                          onUploaded={(url) => updateEpisode(season.season, episode.ep, "url", url)}
                           onUploadStateChange={(uploading) => setVideoUploadState(`episode:${season.season}:${episode.ep}`, uploading)}
+                          onProgressChange={(progress) => reportUploadProgress(`episode:${season.season}:${episode.ep}`, progress)}
                          label="Upload Episode Video to Wasabi"
                        />
                      </div>
@@ -183,6 +200,22 @@ export default function VjUpload() {
             </Button>
           </div>
         </form>
+        {isMinimized && (
+          <div className="fixed bottom-5 right-5 z-50 w-[min(26rem,calc(100vw-2.5rem))] space-y-3 rounded-xl border border-purple-400/40 bg-card p-4 shadow-2xl">
+            <div className="flex items-center justify-between gap-3">
+              <p className="font-semibold">Movie upload progress</p>
+              <Button type="button" size="sm" variant="ghost" data-testid="button-maximize-vj-movie-upload" onClick={() => setIsMinimized(false)}><Maximize2 size={16} className="mr-2" /> Maximize</Button>
+            </div>
+            {Object.entries(uploadProgress).map(([key, item]) => (
+              <div key={key} className="space-y-1">
+                <div className="flex justify-between gap-2 text-xs"><span className="truncate">{item.filename}</span><span>{item.percent}%</span></div>
+                <div className="h-2 overflow-hidden rounded bg-muted"><div className="h-full bg-purple-500 transition-all" style={{ width: `${item.percent}%` }} /></div>
+                <p className="text-xs text-muted-foreground">{item.status}</p>
+              </div>
+            ))}
+            <Link href="/vj/upload" target="_blank" rel="noreferrer" data-testid="link-open-another-vj-movie-upload" className="block text-sm text-purple-300 hover:underline">Open another movie upload</Link>
+          </div>
+        )}
       </div>
     </VjLayout>
   );
@@ -200,6 +233,7 @@ function MediaField({
   onChange,
   onUploaded,
   onUploadStateChange,
+  onProgressChange,
   kind,
 }: {
   label: string;
@@ -207,7 +241,8 @@ function MediaField({
   onChange: (value: string) => void;
   onUploaded?: (value: string) => void;
   onUploadStateChange?: (uploading: boolean) => void;
+  onProgressChange?: (progress: { filename: string; percent: number; active: boolean; status: string } | null) => void;
   kind: "image" | "video";
 }) {
-  return <div className="space-y-2"><Label>{label}</Label><Input required value={value} onChange={(e) => onChange(e.target.value)} placeholder="paste URL or upload below" />{kind === "image" && value && <img src={value} alt="Poster preview" className="max-h-40 w-full rounded border border-border/40 bg-muted/20 object-contain" />}<MediaUploader kind={kind} authMode="vj" onUploaded={onUploaded ?? onChange} onUploadStateChange={onUploadStateChange} label={kind === "image" ? "Upload Poster to Wasabi" : "Upload Video to Wasabi"} /></div>;
+  return <div className="space-y-2"><Label>{label}</Label><Input required value={value} onChange={(e) => onChange(e.target.value)} placeholder="paste URL or upload below" />{kind === "image" && value && <img src={value} alt="Poster preview" className="max-h-40 w-full rounded border border-border/40 bg-muted/20 object-contain" />}<MediaUploader kind={kind} authMode="vj" onUploaded={onUploaded ?? onChange} onUploadStateChange={onUploadStateChange} onProgressChange={onProgressChange} label={kind === "image" ? "Upload Poster to Wasabi" : "Upload Video to Wasabi"} /></div>;
 }

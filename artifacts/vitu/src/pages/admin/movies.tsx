@@ -14,12 +14,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, Edit, Trash2, Search, PlusCircle, Minus, ChevronDown, ChevronUp, Eye, Download, ChevronLeft, ChevronRight, Tv } from "lucide-react";
+import { Plus, Edit, Trash2, Search, PlusCircle, Minus, ChevronDown, ChevronUp, Eye, Download, ChevronLeft, ChevronRight, Tv, Minimize2, Maximize2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { MediaUploader } from "@/components/video-uploader";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminJson } from "@/lib/vj-fetch";
+import { Progress } from "@/components/ui/progress";
+import { Link } from "wouter";
 
 interface Episode { ep: number; title: string; url: string; }
 interface Season { season: number; episodes: Episode[]; }
@@ -33,13 +35,15 @@ const hasCompleteSeriesEpisodes = (seasons: Season[]) =>
 
 export default function AdminMovies() {
   const [search, setSearch] = useState("");
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isCreateOpen, setIsCreateOpen] = useState(() => new URLSearchParams(window.location.search).get("newUpload") === "1");
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const [isSaving, setIsSaving] = useState(false);
   const [publishingMovieId, setPublishingMovieId] = useState<number | null>(null);
   const [videoUploads, setVideoUploads] = useState<Record<string, boolean>>({});
+  const [uploadProgress, setUploadProgress] = useState<Record<string, { filename: string; percent: number; active: boolean; status: string }>>({});
+  const [isCreateMinimized, setIsCreateMinimized] = useState(false);
   const PAGE_SIZE = 15;
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -84,11 +88,21 @@ export default function AdminMovies() {
 
   const [formData, setFormData] = useState(defaultMovieForm);
   const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
+  const hasUnsubmittedMovieDraft = isCreateOpen && (
+    Boolean(formData.videoUrl) || formData.seasons.some((season) => season.episodes.some((episode) => Boolean(episode.url)))
+  );
   const hasVideoUpload = Object.values(videoUploads).some(Boolean);
   const videosBlockSubmit = hasVideoUpload;
   const setVideoUploadState = (key: string, uploading: boolean) =>
     setVideoUploads((current) => {
       if (uploading) return { ...current, [key]: true };
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  const reportUploadProgress = (key: string, progress: { filename: string; percent: number; active: boolean; status: string } | null) =>
+    setUploadProgress((current) => {
+      if (progress) return { ...current, [key]: progress };
       const next = { ...current };
       delete next[key];
       return next;
@@ -156,7 +170,9 @@ export default function AdminMovies() {
       }
       await adminJson("/api/movies", { method: "POST", body: JSON.stringify(payload) });
       setIsCreateOpen(false);
+      setIsCreateMinimized(false);
       setVideoUploads({});
+      setUploadProgress({});
       setFormData(defaultMovieForm);
       toast({ title: "Movie saved as a draft", description: "Publish it after streaming preparation is verified." });
       await invalidateCatalog();
@@ -286,6 +302,7 @@ export default function AdminMovies() {
               authMode="admin"
               onUploaded={(url) => setFormData(f => ({ ...f, videoUrl: url }))}
               onUploadStateChange={(uploading) => setVideoUploadState("movie", uploading)}
+              onProgressChange={(progress) => reportUploadProgress("movie", progress)}
               label={formData.isClearCopy ? "Upload Clear-Copy Video to Wasabi" : "Upload Video to Wasabi"}
             />
           </div>
@@ -423,6 +440,7 @@ export default function AdminMovies() {
                           onUploadStateChange={(uploading) =>
                             setVideoUploadState(`episode-${season.season}-${ep.ep}`, uploading)
                           }
+                          onProgressChange={(progress) => reportUploadProgress(`episode-${season.season}-${ep.ep}`, progress)}
                           label={formData.isClearCopy ? "Upload Clear-Copy Episode" : "Upload Episode Video"}
                         />
                       </div>
@@ -468,10 +486,12 @@ export default function AdminMovies() {
             <Button
               variant="outline"
               className="gap-2"
+              disabled={hasVideoUpload || hasUnsubmittedMovieDraft}
               onClick={() => {
                 setVideoUploads({});
                 setFormData({ ...defaultMovieForm, isSeries: false });
                 setExpandedSeason(null);
+                setIsCreateMinimized(false);
                 setIsCreateOpen(true);
               }}
             >
@@ -479,20 +499,55 @@ export default function AdminMovies() {
             </Button>
             <Button
               className="gap-2 bg-purple-600 hover:bg-purple-600/90 text-white"
+              disabled={hasVideoUpload || hasUnsubmittedMovieDraft}
               onClick={() => {
                 setFormData({ ...defaultMovieForm, isSeries: true, seasons: [defaultSeason(1)], duration: "" });
                 setExpandedSeason(1);
+                setIsCreateMinimized(false);
                 setIsCreateOpen(true);
               }}
             >
               <Tv size={16} /> Add Series
             </Button>
-            <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-              <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-                <DialogHeader>
+            <Dialog open={isCreateOpen} modal={!isCreateMinimized} onOpenChange={(open) => {
+              if (!open && hasVideoUpload) {
+                setIsCreateMinimized(true);
+                return;
+              }
+              setIsCreateOpen(open);
+              if (!open) setIsCreateMinimized(false);
+            }}>
+              <DialogContent
+                overlayClassName={isCreateMinimized ? "hidden" : undefined}
+                className={isCreateMinimized
+                  ? "fixed bottom-4 right-4 left-auto top-auto w-[min(26rem,calc(100vw-2rem))] max-h-[45vh] translate-x-0 translate-y-0 overflow-y-auto"
+                  : "max-w-2xl max-h-[90vh] overflow-y-auto"}
+              >
+                <DialogHeader className="flex-row items-center justify-between space-y-0 pr-8">
                   <DialogTitle>{formData.isSeries ? "Add New Series" : "Add New Movie"}</DialogTitle>
+                  <Button type="button" variant="ghost" size="sm" data-testid={isCreateMinimized ? "button-maximize-movie-upload" : "button-minimize-movie-upload"} onClick={() => setIsCreateMinimized((value) => !value)} aria-label={isCreateMinimized ? "Maximize upload window" : "Minimize upload window"}>
+                    {isCreateMinimized ? <Maximize2 size={16} /> : <Minimize2 size={16} />}
+                  </Button>
                 </DialogHeader>
-                {renderForm(handleCreate, formData.isSeries ? "Upload Series" : "Upload Movie", isSaving)}
+                <div style={{ display: isCreateMinimized ? "none" : undefined }}>
+                  {renderForm(handleCreate, formData.isSeries ? "Upload Series" : "Upload Movie", isSaving)}
+                </div>
+                {isCreateMinimized && (
+                  <div className="space-y-3">
+                    <p className="text-sm font-medium">Movie upload progress</p>
+                    {Object.entries(uploadProgress).map(([key, item]) => (
+                      <div key={key} className="space-y-1">
+                        <div className="flex justify-between gap-2 text-xs"><span className="truncate">{item.filename}</span><span>{item.percent}%</span></div>
+                        <Progress value={item.percent} className="h-2" />
+                        <p className="text-xs text-muted-foreground">{item.status}</p>
+                      </div>
+                    ))}
+                    <Button type="button" className="w-full" data-testid="button-restore-movie-upload" onClick={() => setIsCreateMinimized(false)}>Restore upload window</Button>
+                    <Link href="/admin/movies?newUpload=1" target="_blank" rel="noreferrer" data-testid="link-open-another-movie-upload" className="block text-center text-sm text-primary hover:underline">
+                      Open another movie upload
+                    </Link>
+                  </div>
+                )}
               </DialogContent>
             </Dialog>
           </div>
