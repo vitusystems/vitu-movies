@@ -886,6 +886,7 @@ export interface Announcement {
   animation: AnnouncementAnimation;
   animationDurationMs: number;
   contentAlignment: AnnouncementContentAlignment;
+  recipientUserIds?: number[];
   createdAt: string;
   updatedAt: string;
 }
@@ -936,6 +937,7 @@ export interface AnnouncementInput {
    */
   animationDurationMs?: number;
   contentAlignment?: AnnouncementInputContentAlignment;
+  recipientUserIds?: number[];
 }
 
 export type AnnouncementUpdateAnimation =
@@ -988,6 +990,7 @@ export interface AnnouncementUpdate {
    */
   animationDurationMs?: number;
   contentAlignment?: AnnouncementUpdateContentAlignment;
+  recipientUserIds?: number[];
 }
 
 export type ListMyPaymentsParams = {

@@ -1034,6 +1034,7 @@ export const ListActiveAnnouncementsResponseItem = zod.object({
   animation: zod.enum(["none", "fade", "slide", "glow"]),
   animationDurationMs: zod.number(),
   contentAlignment: zod.enum(["left", "center", "right"]),
+  recipientUserIds: zod.array(zod.number()).optional(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
@@ -1067,6 +1068,7 @@ export const ListAllAnnouncementsResponseItem = zod.object({
   animation: zod.enum(["none", "fade", "slide", "glow"]),
   animationDurationMs: zod.number(),
   contentAlignment: zod.enum(["left", "center", "right"]),
+  recipientUserIds: zod.array(zod.number()).optional(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
@@ -1106,6 +1108,7 @@ export const CreateAnnouncementBody = zod.object({
     .max(createAnnouncementBodyAnimationDurationMsMax)
     .optional(),
   contentAlignment: zod.enum(["left", "center", "right"]).optional(),
+  recipientUserIds: zod.array(zod.number()).optional(),
 });
 
 /**
@@ -1144,6 +1147,7 @@ export const UpdateAnnouncementBody = zod.object({
     .max(updateAnnouncementBodyAnimationDurationMsMax)
     .optional(),
   contentAlignment: zod.enum(["left", "center", "right"]).optional(),
+  recipientUserIds: zod.array(zod.number()).optional(),
 });
 
 export const UpdateAnnouncementResponse = zod.object({
@@ -1169,6 +1173,7 @@ export const UpdateAnnouncementResponse = zod.object({
   animation: zod.enum(["none", "fade", "slide", "glow"]),
   animationDurationMs: zod.number(),
   contentAlignment: zod.enum(["left", "center", "right"]),
+  recipientUserIds: zod.array(zod.number()).optional(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
@@ -1215,6 +1220,7 @@ export const PostToggleAnnouncementResponse = zod.object({
   animation: zod.enum(["none", "fade", "slide", "glow"]),
   animationDurationMs: zod.number(),
   contentAlignment: zod.enum(["left", "center", "right"]),
+  recipientUserIds: zod.array(zod.number()).optional(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
@@ -1249,6 +1255,7 @@ export const ToggleAnnouncementResponse = zod.object({
   animation: zod.enum(["none", "fade", "slide", "glow"]),
   animationDurationMs: zod.number(),
   contentAlignment: zod.enum(["left", "center", "right"]),
+  recipientUserIds: zod.array(zod.number()).optional(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });

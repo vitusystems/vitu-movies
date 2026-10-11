@@ -932,7 +932,7 @@ function ProfileContent() {
                 <Bell size={18} className="text-primary" />
                 Notifications
               </CardTitle>
-              <CardDescription>Get payment status updates and alerts when new movies are added</CardDescription>
+              <CardDescription>Get pass-grant and payment confirmations, subscription expiry reminders, and new movie alerts</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="flex items-center justify-between gap-3">
@@ -954,10 +954,10 @@ function ProfileContent() {
                     </p>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       {pushSubscribed
-                          ? "You'll receive alerts for payment updates and new movie uploads."
+                          ? "You'll receive pass grants, payment confirmations, expiry reminders, and new movie alerts."
                         : pushPermission === "denied"
                           ? "Unblock notifications in your browser settings, then toggle on."
-                          : "Toggle on to receive payment updates and new movie alerts."}
+                          : "Toggle on to receive pass grants, payment confirmations, expiry reminders, and new movie alerts."}
                     </p>
                   </div>
                 </div>
@@ -967,7 +967,7 @@ function ProfileContent() {
                     checked={pushSubscribed}
                     onCheckedChange={handleTogglePush}
                     disabled={pushBusy || pushPermission === "denied"}
-                    aria-label="Toggle new movie notifications"
+                    aria-label="Toggle push notifications"
                   />
                 </div>
               </div>

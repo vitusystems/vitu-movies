@@ -3126,6 +3126,10 @@ components:
         contentAlignment:
           type: string
           enum: [left, center, right]
+        recipientUserIds:
+          type: array
+          items:
+            type: integer
         createdAt:
           type: string
         updatedAt:
@@ -3200,6 +3204,10 @@ components:
         contentAlignment:
           type: string
           enum: [left, center, right]
+        recipientUserIds:
+          type: array
+          items:
+            type: integer
 
     AnnouncementUpdate:
       type: object
@@ -3250,3 +3258,7 @@ components:
         contentAlignment:
           type: string
           enum: [left, center, right]
+        recipientUserIds:
+          type: array
+          items:
+            type: integer

@@ -1,6 +1,7 @@
 import { Router } from "express";
+import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
-import { announcementsTable } from "@workspace/db";
+import { announcementsTable, usersTable } from "@workspace/db";
 import { eq, and, lte, gte, or, isNull } from "drizzle-orm";
 import { logger } from "../lib/logger";
 import { requireAdmin } from "../lib/admin-auth";
@@ -37,12 +38,13 @@ function serializeAnnouncement(a: typeof announcementsTable.$inferSelect) {
     animation: a.animation,
     animationDurationMs: a.animationDurationMs,
     contentAlignment: a.contentAlignment ?? "left",
+    recipientUserIds: a.recipientUserIds ?? [],
     createdAt: a.createdAt.toISOString(),
     updatedAt: a.updatedAt.toISOString(),
   };
 }
 
-router.get("/active", async (_req, res) => {
+router.get("/active", async (req, res) => {
   try {
     const now = new Date();
     const rows = await db
@@ -55,7 +57,12 @@ router.get("/active", async (_req, res) => {
           or(isNull(announcementsTable.endAt), gte(announcementsTable.endAt, now))
         )
       );
-    return res.json(ListActiveAnnouncementsResponse.parse(rows.map(serializeAnnouncement)));
+    const auth = getAuth(req);
+    const [user] = auth?.userId
+      ? await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.clerkUserId, auth.userId)).limit(1)
+      : [];
+    const visible = rows.filter((row) => !row.recipientUserIds.length || Boolean(user && row.recipientUserIds.includes(user.id)));
+    return res.json(ListActiveAnnouncementsResponse.parse(visible.map(serializeAnnouncement)));
   } catch (err) {
     logger.error({ err }, "Failed to fetch active announcements");
     return res.status(500).json({ error: "Failed to fetch announcements" });
@@ -84,7 +91,7 @@ router.post("/", requireAdmin, async (req, res) => {
       fontSize, headingSize, fontFamily, fontWeight, headingWeight,
       buttonText, buttonLink, buttonColor, buttonTextColor,
       isActive, startAt, endAt,
-      imageUrl, animation, animationDurationMs, contentAlignment,
+      imageUrl, animation, animationDurationMs, contentAlignment, recipientUserIds,
     } = parsed.data;
 
     if (!body && !heading) return res.status(400).json({ error: "body or heading is required" });
@@ -111,6 +118,7 @@ router.post("/", requireAdmin, async (req, res) => {
       animation,
       animationDurationMs,
       contentAlignment: contentAlignment ?? "left",
+      recipientUserIds: recipientUserIds ?? [],
     }).returning();
 
     return res.status(201).json(serializeAnnouncement(row));
@@ -131,7 +139,7 @@ router.put("/:id", requireAdmin, async (req, res) => {
       heading, body, bannerColor, textColor, headingColor,
       fontSize, headingSize, fontFamily, fontWeight, headingWeight,
       buttonText, buttonLink, buttonColor, buttonTextColor,
-      isActive, startAt, endAt, imageUrl, animation, animationDurationMs, contentAlignment,
+      isActive, startAt, endAt, imageUrl, animation, animationDurationMs, contentAlignment, recipientUserIds,
     } = parsed.data;
 
     const [row] = await db
@@ -158,6 +166,7 @@ router.put("/:id", requireAdmin, async (req, res) => {
         animation: animation !== undefined ? animation : undefined,
         animationDurationMs: animationDurationMs !== undefined ? animationDurationMs : undefined,
         contentAlignment: contentAlignment !== undefined ? contentAlignment : undefined,
+        recipientUserIds: recipientUserIds !== undefined ? recipientUserIds : undefined,
         updatedAt: new Date(),
       })
       .where(eq(announcementsTable.id, id))

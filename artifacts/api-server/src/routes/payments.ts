@@ -124,6 +124,7 @@ async function activateConfirmedPayment(transactionRef: string, paidAmountUgx: n
         isSubscribed: true,
         subscriptionPlan: duration,
         subscriptionExpiresAt: expiresAt,
+        subscriptionExpiryNotifiedFor: null,
       })
       .where(eq(usersTable.id, user.id));
 
@@ -234,8 +235,8 @@ async function sendPaymentConfirmation(payment: {
       planLabel: payment.planLabel,
     }).catch((err) => logger.error({ err, transactionRef }, "Failed to send webhook approval email")),
     sendPushToUser(payment.clerkUserId, {
-      title: "Payment confirmed",
-      body: `${payment.planLabel}: MarzPay confirmed your payment. Your subscription is active.`,
+      title: "Subscription activated",
+      body: `Your ${payment.planLabel} subscription is active now.`,
       url: "/profile",
       tag: `payment-${payment.id}`,
       data: { kind: "payment-status", paymentId: payment.id },
@@ -374,6 +375,48 @@ export function startPaymentExpiryScheduler(): void {
   };
   scan();
   const interval = setInterval(scan, PAYMENT_EXPIRY_SCAN_INTERVAL_MS);
+  interval.unref();
+}
+
+let subscriptionExpirySchedulerStarted = false;
+export function startSubscriptionExpiryScheduler(): void {
+  if (subscriptionExpirySchedulerStarted) return;
+  subscriptionExpirySchedulerStarted = true;
+  const scan = async () => {
+    const now = new Date();
+    const reminderDeadline = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const expiringUsers = await db.select({
+      id: usersTable.id,
+      clerkUserId: usersTable.clerkUserId,
+      expiresAt: usersTable.subscriptionExpiresAt,
+      plan: usersTable.subscriptionPlan,
+    }).from(usersTable).where(and(
+      eq(usersTable.isSubscribed, true),
+      gte(usersTable.subscriptionExpiresAt, now),
+      lte(usersTable.subscriptionExpiresAt, reminderDeadline),
+      isNull(usersTable.subscriptionExpiryNotifiedFor),
+    )).limit(100);
+    for (const user of expiringUsers) {
+      if (!user.expiresAt || !user.clerkUserId) continue;
+      const [claimed] = await db.update(usersTable)
+        .set({ subscriptionExpiryNotifiedFor: user.expiresAt })
+        .where(and(
+          eq(usersTable.id, user.id),
+          eq(usersTable.subscriptionExpiresAt, user.expiresAt),
+          isNull(usersTable.subscriptionExpiryNotifiedFor),
+        )).returning({ id: usersTable.id });
+      if (!claimed) continue;
+      void sendPushToUser(user.clerkUserId, {
+        title: "Your Vitu subscription is about to expire",
+        body: `Your ${user.plan ?? "subscription"} access expires within 24 hours. Renew to keep watching.`,
+        url: "/subscribe",
+        tag: `subscription-expiry-${user.id}`,
+      }).catch((err) => logger.warn({ err, userId: user.id }, "Failed to send subscription expiry reminder"));
+    }
+  };
+  const run = () => void scan().catch((err) => logger.error({ err }, "Subscription expiry scan failed"));
+  run();
+  const interval = setInterval(run, 30 * 60 * 1000);
   interval.unref();
 }
 

@@ -1,4 +1,4 @@
-import { pgEnum, pgTable, serial, text, boolean, timestamp, integer } from "drizzle-orm/pg-core";
+import { pgEnum, pgTable, serial, text, boolean, timestamp, integer, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -32,6 +32,7 @@ export const announcementsTable = pgTable("announcements", {
   animation: announcementAnimationEnum("animation").notNull().default("none"),
   animationDurationMs: integer("animation_duration_ms").notNull().default(650),
   contentAlignment: text("content_alignment").notNull().default("left"),
+  recipientUserIds: jsonb("recipient_user_ids").$type<number[]>().notNull().default([]),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

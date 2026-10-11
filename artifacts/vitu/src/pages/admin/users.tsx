@@ -143,13 +143,14 @@ export default function AdminUsers() {
   const filteredUsers = useMemo(() => {
     const query = searchTerm.trim().toLocaleLowerCase();
     const allUsers = (users ?? []) as UserItem[];
-    if (!query) return allUsers;
-    return allUsers.filter((user) =>
+    const matchedUsers = !query ? allUsers : allUsers.filter((user) =>
       [user.name, user.email, user.phone, String(user.id)]
         .filter(Boolean)
         .some((value) => value!.toLocaleLowerCase().includes(query)),
     );
-  }, [users, searchTerm]);
+    const rank = (user: UserItem) => getSubStatus(user, now) === "active" ? 0 : getSubStatus(user, now) === "expired" ? 1 : 2;
+    return [...matchedUsers].sort((a, b) => rank(a) - rank(b) || b.createdAt.localeCompare(a.createdAt));
+  }, [users, searchTerm, now]);
 
   const handleGrantOpen = (userId: number) => {
     setSelectedUserId(userId);

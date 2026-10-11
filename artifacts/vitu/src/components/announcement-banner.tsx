@@ -59,10 +59,16 @@ export function AnnouncementBanner() {
   useEffect(() => {
     setDismissed(getDismissed());
     const basePath = (import.meta.env.BASE_URL ?? "").replace(/\/$/, "");
-    fetch(`${basePath}/api/announcements/active`)
-      .then((r) => r.ok ? r.json() : [])
-      .then((data) => setAnnouncements(Array.isArray(data) ? data : []))
-      .catch(() => {});
+    let mounted = true;
+    const load = () => {
+      fetch(`${basePath}/api/announcements/active`)
+        .then((r) => r.ok ? r.json() : [])
+        .then((data) => { if (mounted) setAnnouncements(Array.isArray(data) ? data : []); })
+        .catch(() => {});
+    };
+    load();
+    const interval = window.setInterval(load, 30_000);
+    return () => { mounted = false; window.clearInterval(interval); };
   }, []);
 
   const visible = announcements.filter((a) => !dismissed.includes(a.id));

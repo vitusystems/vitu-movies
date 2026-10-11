@@ -19,6 +19,7 @@ import {
   useUpdateAnnouncement,
   useDeleteAnnouncement,
   useToggleAnnouncement,
+  useListUsers,
 } from "@workspace/api-client-react";
 import "@/components/announcement-banner.css";
 
@@ -45,6 +46,7 @@ interface AnnouncementForm {
   animation: AnnouncementAnimation;
   animationDurationMs: number;
   isActive: boolean;
+  recipientUserIds: number[];
   startAt: string;
   endAt: string;
 }
@@ -103,6 +105,7 @@ const defaultForm = (): AnnouncementForm => ({
   animation: "fade",
   animationDurationMs: 680,
   isActive: false,
+  recipientUserIds: [],
   startAt: "",
   endAt: "",
 });
@@ -188,6 +191,7 @@ export default function AdminAnnouncements() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<AnnouncementForm>(defaultForm());
   const { data: announcements = [], isLoading, isError, refetch } = useListAllAnnouncements();
+  const { data: users = [] } = useListUsers();
   const createMutation = useCreateAnnouncement();
   const updateMutation = useUpdateAnnouncement();
   const deleteMutation = useDeleteAnnouncement();
@@ -228,6 +232,7 @@ export default function AdminAnnouncements() {
       animation: a.animation ?? "none",
        animationDurationMs: Math.min(2000, Math.max(200, Math.round(Number(a.animationDurationMs ?? 680)))),
       isActive: Boolean(a.isActive),
+      recipientUserIds: Array.isArray(a.recipientUserIds) ? a.recipientUserIds : [],
       startAt: a.startAt ? a.startAt.slice(0, 16) : "",
       endAt: a.endAt ? a.endAt.slice(0, 16) : "",
     });
@@ -259,6 +264,7 @@ export default function AdminAnnouncements() {
       animation: form.animation,
        animationDurationMs: Math.min(2000, Math.max(200, Math.round(form.animationDurationMs))),
       isActive: form.isActive,
+      recipientUserIds: form.recipientUserIds,
       startAt: form.startAt || undefined,
       endAt: form.endAt || undefined,
     };
@@ -418,6 +424,29 @@ export default function AdminAnnouncements() {
           <div className="space-y-7 py-2">
             <div className="space-y-2"><Label className="text-xs uppercase tracking-wider text-muted-foreground">Live Preview</Label><AnnouncementPreview form={form} /></div>
 
+            <section className="space-y-3 rounded-xl border border-border/60 bg-background/50 p-4">
+              <div>
+                <Label>Who should receive this announcement?</Label>
+                <p className="mt-1 text-xs text-muted-foreground">{form.recipientUserIds.length ? `${form.recipientUserIds.length} selected users` : "All users"}</p>
+              </div>
+              <div className="flex gap-2">
+                <Button type="button" size="sm" variant="outline" onClick={() => setField("recipientUserIds", [])}>Send to everyone</Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => setField("recipientUserIds", (users as any[]).map((user) => user.id))}>Select all users</Button>
+              </div>
+              <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border border-border/50 p-2">
+                {(users as any[]).map((user) => (
+                  <label key={user.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-muted">
+                    <input type="checkbox" checked={form.recipientUserIds.includes(user.id)}
+                      onChange={(event) => setField("recipientUserIds", event.target.checked
+                        ? [...form.recipientUserIds, user.id]
+                        : form.recipientUserIds.filter((id) => id !== user.id))}
+                    />
+                    <span className="truncate">{user.name}{user.email ? ` · ${user.email}` : ""}</span>
+                  </label>
+                ))}
+              </div>
+            </section>
+
             <div className="space-y-4">
               <SectionHeading><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Content</SectionHeading>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -477,7 +506,7 @@ export default function AdminAnnouncements() {
 
             <div className="space-y-4"><SectionHeading><Clock size={14} className="text-primary" /> Scheduling <span className="font-normal normal-case tracking-normal text-muted-foreground">(optional)</span></SectionHeading><div className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="startAt" className="text-xs">Show From</Label><Input id="startAt" type="datetime-local" value={form.startAt} onChange={(e) => setField("startAt", e.target.value)} className="bg-background" /></div><div className="space-y-2"><Label htmlFor="endAt" className="text-xs">Hide After</Label><Input id="endAt" type="datetime-local" value={form.endAt} onChange={(e) => setField("endAt", e.target.value)} className="bg-background" /></div></div></div>
 
-            <div className="flex flex-col gap-3 rounded-xl border border-border/50 bg-background px-4 py-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-medium">Active</p><p className="text-xs text-muted-foreground">Immediately show this banner to all visitors.</p></div><Switch checked={form.isActive} onCheckedChange={(value) => setField("isActive", value)} className="data-[state=checked]:bg-primary" data-testid="switch-announcement-active" /></div>
+            <div className="flex flex-col gap-3 rounded-xl border border-border/50 bg-background px-4 py-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-medium">Active</p><p className="text-xs text-muted-foreground">Immediately show this banner to {form.recipientUserIds.length ? "the selected users" : "all users"}.</p></div><Switch checked={form.isActive} onCheckedChange={(value) => setField("isActive", value)} className="data-[state=checked]:bg-primary" data-testid="switch-announcement-active" /></div>
             <div className="flex flex-col-reverse gap-3 pt-1 sm:flex-row sm:justify-end"><Button variant="outline" onClick={() => setIsOpen(false)} data-testid="button-cancel-announcement">Cancel</Button><Button onClick={handleSave} disabled={isSaving} className="min-w-[140px]" data-testid="button-save-announcement">{isSaving ? "Saving..." : editingId ? "Save Changes" : "Create Banner"}</Button></div>
           </div>
         </DialogContent>

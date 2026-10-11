@@ -7,6 +7,7 @@ import { CreateUserBody, GetMyDownloadHistoryResponse, GetUserSubscriptionParams
 import { requireAdmin } from "../lib/admin-auth";
 import { touchDeviceSession } from "../lib/device-sessions";
 import { deviceLimitForUser, getPlanDurationDays, normalizePlanDuration, isSubscriptionActive } from "../lib/subscription-entitlements";
+import { sendPushToUser } from "../lib/push-helpers";
 
 const router = Router();
 
@@ -140,8 +141,15 @@ router.get("/me", async (req, res) => {
         isSubscribed: true,
         subscriptionPlan: welcome.plan,
         subscriptionExpiresAt: welcome.expiresAt,
+        subscriptionExpiryNotifiedFor: null,
       }).where(eq(usersTable.id, user.id)).returning();
       user = updatedNew;
+      if (user.clerkUserId) void sendPushToUser(user.clerkUserId, {
+        title: "Free Vitu pass granted",
+        body: "Your referral welcome pass is ready. Enjoy watching on Vitu.",
+        url: "/profile",
+        tag: `free-pass-${user.id}`,
+      }).catch((err) => req.log.warn({ err, userId: user.id }, "Failed to send free-pass notification"));
 
       // Check if referrer now hits threshold and hasn't been rewarded yet
       const [{ count }] = await db
@@ -159,12 +167,20 @@ router.get("/me", async (req, res) => {
           .limit(1);
         if (latestReferrer && !latestReferrer.referralRewardGranted) {
           const reward = extendSubscription(latestReferrer.subscriptionExpiresAt, latestReferrer.subscriptionPlan, REFERRAL_REWARD_PLAN);
-          await db.update(usersTable).set({
+          const [rewardedReferrer] = await db.update(usersTable).set({
             isSubscribed: true,
             subscriptionPlan: reward.plan,
             subscriptionExpiresAt: reward.expiresAt,
+            subscriptionExpiryNotifiedFor: null,
             referralRewardGranted: true,
-          }).where(sql`${usersTable.id} = ${latestReferrer.id} AND ${usersTable.referralRewardGranted} = false`);
+          }).where(sql`${usersTable.id} = ${latestReferrer.id} AND ${usersTable.referralRewardGranted} = false`)
+            .returning({ id: usersTable.id });
+          if (rewardedReferrer && latestReferrer.clerkUserId) void sendPushToUser(latestReferrer.clerkUserId, {
+            title: "Referral reward granted",
+            body: "Your referral reward pass is active now. Enjoy watching on Vitu.",
+            url: "/profile",
+            tag: `referral-reward-${latestReferrer.id}`,
+          }).catch((err) => req.log.warn({ err, userId: latestReferrer.id }, "Failed to send referral reward notification"));
         }
       }
     }
@@ -472,11 +488,18 @@ router.post("/:id/grant-subscription", requireAdmin, async (req, res) => {
       isSubscribed: true,
       subscriptionPlan: planDuration,
       subscriptionExpiresAt: expiresAt,
+      subscriptionExpiryNotifiedFor: null,
     })
     .where(eq(usersTable.id, params.data.id))
     .returning();
 
   if (!user) return res.status(404).json({ error: "User not found" });
+  if (user.clerkUserId) void sendPushToUser(user.clerkUserId, {
+    title: "Free Vitu pass granted",
+    body: `Your ${planDuration === "lifetime" ? "lifetime" : planDuration} pass is active now.`,
+    url: "/profile",
+    tag: `free-pass-${user.id}-${Date.now()}`,
+  }).catch((err) => req.log.warn({ err, userId: user.id }, "Failed to send free-pass notification"));
   return res.json(formatUser(user));
 });
 

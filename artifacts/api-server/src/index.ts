@@ -1,6 +1,6 @@
 import app from "./app";
 import { logger } from "./lib/logger";
-import { startPaymentExpiryScheduler } from "./routes/payments";
+import { startPaymentExpiryScheduler, startSubscriptionExpiryScheduler } from "./routes/payments";
 
 const rawPort = process.env["PORT"];
 
@@ -23,6 +23,7 @@ const server = app.listen(port, (err) => {
   }
 
   startPaymentExpiryScheduler();
+  startSubscriptionExpiryScheduler();
   logger.info({ port }, "Server listening");
 });
 

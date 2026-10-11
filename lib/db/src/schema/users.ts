@@ -12,6 +12,7 @@ export const usersTable = pgTable("users", {
   isSubscribed: boolean("is_subscribed").notNull().default(false),
   subscriptionPlan: text("subscription_plan"),
   subscriptionExpiresAt: timestamp("subscription_expires_at"),
+  subscriptionExpiryNotifiedFor: timestamp("subscription_expiry_notified_for"),
   lastSeenAt: timestamp("last_seen_at"),
   referralCode: text("referral_code").unique(),
   referredBy: text("referred_by"),
