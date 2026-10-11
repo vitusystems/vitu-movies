@@ -61,6 +61,10 @@ export function AdminLayout({ children }: { children: ReactNode }) {
     { href: "/admin/settings", label: "Site Settings", icon: Settings },
   ];
 
+  if (new URLSearchParams(window.location.search).has("windowMode")) {
+    return <main className="h-screen overflow-auto bg-background p-4">{children}</main>;
+  }
+
   return (
     <div className="flex h-dvh overflow-hidden bg-background">
       <aside className="hidden h-full w-64 shrink-0 flex-col overflow-hidden border-r border-border bg-card md:flex">

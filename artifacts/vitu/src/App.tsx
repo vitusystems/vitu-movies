@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ClerkProvider, SignIn, useClerk, useUser, useAuth } from "@clerk/react";
 import { ThemeProvider, useTheme } from "next-themes";
 import { setAdminTokenGetter } from "@workspace/api-client-react";
+import { UploadWindowManager } from "@/components/upload-window-manager";
 
 setAdminTokenGetter(() => {
   try { return localStorage.getItem("vitu_admin_token"); } catch { return null; }
@@ -271,6 +272,7 @@ function PresenceHeartbeat() {
 
 function Router() {
   return (
+    <>
     <Switch>
       <Route path="/" component={Home} />
       <Route path="/share-target" component={ShareTarget} />
@@ -307,6 +309,8 @@ function Router() {
 
       <Route component={NotFound} />
     </Switch>
+    <UploadWindowManager />
+    </>
   );
 }
 

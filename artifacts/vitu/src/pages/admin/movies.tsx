@@ -22,6 +22,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminJson } from "@/lib/vj-fetch";
 import { Progress } from "@/components/ui/progress";
 import { Link } from "wouter";
+import { openUploadWindow } from "@/components/upload-window-manager";
 
 interface Episode { ep: number; title: string; url: string; }
 interface Season { season: number; episodes: Episode[]; }
@@ -86,11 +87,14 @@ export default function AdminMovies() {
     actors: "", vj: "",
   };
 
-  const [formData, setFormData] = useState(defaultMovieForm);
+  const [formData, setFormData] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("series") === "1"
+      ? { ...defaultMovieForm, isSeries: true, seasons: [defaultSeason(1)], duration: "" }
+      : defaultMovieForm;
+  });
   const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
-  const hasUnsubmittedMovieDraft = isCreateOpen && (
-    Boolean(formData.videoUrl) || formData.seasons.some((season) => season.episodes.some((episode) => Boolean(episode.url)))
-  );
+  const isUploadWindow = new URLSearchParams(window.location.search).has("windowMode");
   const hasVideoUpload = Object.values(videoUploads).some(Boolean);
   const videosBlockSubmit = hasVideoUpload;
   const setVideoUploadState = (key: string, uploading: boolean) =>
@@ -100,13 +104,15 @@ export default function AdminMovies() {
       delete next[key];
       return next;
     });
-  const reportUploadProgress = (key: string, progress: { filename: string; percent: number; active: boolean; status: string } | null) =>
+  const reportUploadProgress = (key: string, progress: { filename: string; percent: number; active: boolean; status: string } | null) => {
+    if (isUploadWindow) window.parent.postMessage({ type: "vitu-upload-progress", progress }, window.location.origin);
     setUploadProgress((current) => {
       if (progress) return { ...current, [key]: progress };
       const next = { ...current };
       delete next[key];
       return next;
     });
+  };
 
   // Seasons helpers
   const addSeason = () => {
@@ -486,30 +492,22 @@ export default function AdminMovies() {
             <Button
               variant="outline"
               className="gap-2"
-              disabled={hasVideoUpload || hasUnsubmittedMovieDraft}
               onClick={() => {
-                setVideoUploads({});
-                setFormData({ ...defaultMovieForm, isSeries: false });
-                setExpandedSeason(null);
-                setIsCreateMinimized(false);
-                setIsCreateOpen(true);
+                openUploadWindow("admin", false);
               }}
             >
               <Plus size={16} /> Add Movie
             </Button>
             <Button
               className="gap-2 bg-purple-600 hover:bg-purple-600/90 text-white"
-              disabled={hasVideoUpload || hasUnsubmittedMovieDraft}
               onClick={() => {
-                setFormData({ ...defaultMovieForm, isSeries: true, seasons: [defaultSeason(1)], duration: "" });
-                setExpandedSeason(1);
-                setIsCreateMinimized(false);
-                setIsCreateOpen(true);
+                openUploadWindow("admin", true);
               }}
             >
               <Tv size={16} /> Add Series
             </Button>
             <Dialog open={isCreateOpen} modal={!isCreateMinimized} onOpenChange={(open) => {
+              if (isUploadWindow && !open) return;
               if (!open && hasVideoUpload) {
                 setIsCreateMinimized(true);
                 return;
@@ -525,9 +523,9 @@ export default function AdminMovies() {
               >
                 <DialogHeader className="flex-row items-center justify-between space-y-0 pr-8">
                   <DialogTitle>{formData.isSeries ? "Add New Series" : "Add New Movie"}</DialogTitle>
-                  <Button type="button" variant="ghost" size="sm" data-testid={isCreateMinimized ? "button-maximize-movie-upload" : "button-minimize-movie-upload"} onClick={() => setIsCreateMinimized((value) => !value)} aria-label={isCreateMinimized ? "Maximize upload window" : "Minimize upload window"}>
+                  {!isUploadWindow && <Button type="button" variant="ghost" size="sm" data-testid={isCreateMinimized ? "button-maximize-movie-upload" : "button-minimize-movie-upload"} onClick={() => setIsCreateMinimized((value) => !value)} aria-label={isCreateMinimized ? "Maximize upload window" : "Minimize upload window"}>
                     {isCreateMinimized ? <Maximize2 size={16} /> : <Minimize2 size={16} />}
-                  </Button>
+                  </Button>}
                 </DialogHeader>
                 <div style={{ display: isCreateMinimized ? "none" : undefined }}>
                   {renderForm(handleCreate, formData.isSeries ? "Upload Series" : "Upload Movie", isSaving)}
