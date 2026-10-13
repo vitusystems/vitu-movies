@@ -9,10 +9,12 @@ export function MovieCard({
   movie,
   index,
   layout = "grid",
+  compactCorners = false,
 }: {
   movie: Movie;
   index: number;
   layout?: MovieCardLayout;
+  compactCorners?: boolean;
 }) {
   const isGrid = layout === "grid";
   const isStacked = layout === "stacked";
@@ -22,7 +24,7 @@ export function MovieCard({
     : false;
 
   const cardClassName = isGrid
-    ? "aspect-[2/3] rounded-none md:rounded-xl"
+    ? `aspect-[2/3] ${compactCorners ? "rounded-[1px]" : "rounded-none md:rounded-xl"}`
     : isStacked
       ? "flex flex-col rounded-xl"
       : "flex rounded-xl";

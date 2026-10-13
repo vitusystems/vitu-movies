@@ -53,7 +53,7 @@ export function MovieRow({
       </div>
       <div
         ref={listRef}
-        className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-0 scrollbar-thin md:mx-0 md:px-0"
+        className="-mx-4 flex snap-x snap-mandatory gap-px overflow-x-auto px-4 pb-0 scrollbar-thin md:mx-0 md:px-0"
         data-testid={`movie-list-${rowId}`}
       >
         {isLoading
@@ -62,7 +62,7 @@ export function MovieRow({
             ))
           : movies?.map((movie, index) => (
               <div key={movie.id} className="w-[148px] shrink-0 snap-start sm:w-[168px] md:w-[190px]">
-                <MovieCard movie={movie} index={index} />
+                <MovieCard movie={movie} index={index} compactCorners />
               </div>
             ))}
       </div>
