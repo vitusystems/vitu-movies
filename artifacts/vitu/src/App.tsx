@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/reac
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ClerkProvider, SignIn, useClerk, useUser, useAuth } from "@clerk/react";
-import { ThemeProvider, useTheme } from "next-themes";
+import { ThemeProvider } from "next-themes";
 import { setAdminTokenGetter } from "@workspace/api-client-react";
 import { UploadWindowManager } from "@/components/upload-window-manager";
 
@@ -363,29 +363,16 @@ function PwaBootstrap() {
   return null;
 }
 
-function SystemDarkPalette() {
-  const { theme, resolvedTheme } = useTheme();
-
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.toggle("system-dark", theme === "system" && resolvedTheme === "dark");
-    return () => root.classList.remove("system-dark");
-  }, [theme, resolvedTheme]);
-
-  return null;
-}
-
 function App() {
   return (
     <ThemeProvider
       attribute="class"
-      defaultTheme="system"
-      enableSystem
+      defaultTheme="dark"
+      forcedTheme="dark"
       storageKey="vitu-theme-preference"
       disableTransitionOnChange
     >
       <WouterRouter base={basePath}>
-        <SystemDarkPalette />
         <PwaBootstrap />
         <ClerkProviderWithRoutes />
         <InstallBanner />

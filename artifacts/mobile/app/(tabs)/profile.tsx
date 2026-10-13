@@ -17,7 +17,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { DeviceSessionsPanel } from "@/components/DeviceSessionsPanel";
 import { formatBytes, useDownloads } from "@/lib/downloads";
-import { type ThemeMode, useThemePreference } from "@/lib/theme";
 import { useUser } from "@/lib/user";
 import {
   customFetch,
@@ -27,12 +26,6 @@ import {
   useGetUserSubscription,
 } from "@workspace/api-client-react";
 
-const themeOptions: { mode: ThemeMode; label: string; icon: "sun" | "monitor" | "moon" }[] = [
-  { mode: "light", label: "Light", icon: "sun" },
-  { mode: "system", label: "System", icon: "monitor" },
-  { mode: "dark", label: "Dark", icon: "moon" },
-];
-
 export default function ProfileScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -40,8 +33,6 @@ export default function ProfileScreen() {
   const { user, loading } = useUser();
   const { signOut } = useClerk();
   const dls = useDownloads();
-  const { mode: themeMode, ready: themeReady, setMode: setThemeMode } = useThemePreference();
-  const [themeSaving, setThemeSaving] = React.useState(false);
   const downloadCount = Object.keys(dls.downloads).length;
   const downloadHistory = useGetMyDownloadHistory({
     query: {
@@ -60,17 +51,6 @@ export default function ProfileScreen() {
   const isAccountRestricted = moderationStatus === "suspended" || moderationStatus === "banned";
 
   const sub = useGetUserSubscription(user?.id ?? 0, { query: { enabled: !!user?.id && !isAccountRestricted } as never });
-  const saveThemeMode = async (mode: ThemeMode) => {
-    setThemeSaving(true);
-    try {
-      await setThemeMode(mode);
-    } catch {
-      Alert.alert("Theme not saved", "Vitu couldn't save this preference. Please try again.");
-    } finally {
-      setThemeSaving(false);
-    }
-  };
-
   if (loading) {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
@@ -277,48 +257,6 @@ export default function ProfileScreen() {
             </Text>
           </View>
         )}
-      </Section>
-
-      <Section title="Appearance" colors={colors}>
-        <View style={{ padding: 12, gap: 10 }}>
-          <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 12 }}>
-            Choose a theme or follow your device setting.
-          </Text>
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            {themeOptions.map((option) => {
-              const selected = themeMode === option.mode;
-              return (
-                <Pressable
-                  key={option.mode}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${option.label} theme`}
-                  accessibilityState={{ selected, disabled: !themeReady || themeSaving }}
-                  disabled={!themeReady || themeSaving}
-                  onPress={() => void saveThemeMode(option.mode)}
-                  style={{
-                    flex: 1,
-                    minHeight: 48,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 6,
-                    paddingHorizontal: 4,
-                    borderRadius: 10,
-                    borderWidth: 1,
-                    borderColor: selected ? colors.primary : colors.border,
-                    backgroundColor: selected ? colors.primary : colors.background,
-                    opacity: !themeReady || themeSaving ? 0.65 : 1,
-                  }}
-                >
-                  <Feather name={option.icon} size={15} color={selected ? colors.primaryForeground : colors.foreground} />
-                  <Text style={{ color: selected ? colors.primaryForeground : colors.foreground, fontFamily: "Inter_600SemiBold", fontSize: 12 }}>
-                    {option.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
       </Section>
 
       <Section title="Account" colors={colors}>

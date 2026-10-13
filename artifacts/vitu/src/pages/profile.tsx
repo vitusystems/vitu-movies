@@ -16,7 +16,6 @@ import { motion } from "framer-motion";
 import { deferPushPromptForAWeek, subscribeToPush, unsubscribeFromPush } from "@/components/install-banner";
 import { DeviceSessionsCard } from "@/components/device-sessions-card";
 import { DownloadHistoryCard } from "@/components/download-history-card";
-import { ThemePreferenceCard } from "@/components/theme-preference-card";
 import { downloadPaymentReceipt, type PaymentReceiptData } from "@/lib/payment-receipt";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -700,7 +699,6 @@ function ProfileContent() {
             </CardContent>
           </Card>
 
-          <ThemePreferenceCard />
           <DownloadHistoryCard enabled={isLoaded && !!user && !!serverUser} />
 
           {!isAccountRestricted && <DeviceSessionsCard />}

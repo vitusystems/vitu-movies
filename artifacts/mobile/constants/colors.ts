@@ -1,24 +1,3 @@
-const light = {
-  text: "#14241d",
-  tint: "#1a9347",
-  background: "#f5f9f7",
-  foreground: "#14241d",
-  card: "#ffffff",
-  cardForeground: "#14241d",
-  primary: "#1a9347",
-  primaryForeground: "#ffffff",
-  secondary: "#e0ebe5",
-  secondaryForeground: "#24372e",
-  muted: "#e7eeea",
-  mutedForeground: "#60766b",
-  accent: "#e2eee7",
-  accentForeground: "#15793f",
-  destructive: "#df3030",
-  destructiveForeground: "#ffffff",
-  border: "#d6e1da",
-  input: "#dbe6df",
-};
-
 const dark = {
   text: "#e7efe9",
   tint: "#22c35d",
@@ -41,7 +20,6 @@ const dark = {
 };
 
 const colors = {
-  light,
   dark,
   radius: 8,
 };
