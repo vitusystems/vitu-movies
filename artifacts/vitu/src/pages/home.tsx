@@ -1,14 +1,17 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import {
+  getGetMostWatchedMoviesQueryKey,
   getGetFeaturedMoviesQueryKey,
   getListMoviesQueryKey,
   useGetFeaturedMovies,
+  useGetMostWatchedMovies,
   useListGenres,
   useListMovies,
 } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { MovieCard } from "@/components/movie-card";
 import { getMovieCardListClass } from "@/components/movie-card-layout";
+import { GenreMovieRow, MovieRow } from "@/components/movie-row";
 import { useNewMoviesBadge } from "@/components/install-banner";
 // VJ filter buttons removed — VJ search is via the search input
 
@@ -38,6 +41,7 @@ export default function Home() {
   const heroTimerRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
   const PAGE_SIZE = 50;
+  const hasActiveFilter = !!debouncedSearch || !!selectedGenre;
   const browseRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (sharedQuery) browseRef.current?.scrollIntoView({ behavior: "auto", block: "start" });
@@ -52,6 +56,22 @@ export default function Home() {
     },
   });
   const { data: genres } = useListGenres();
+  const { data: mostWatchedMovies, isLoading: isLoadingMostWatched } = useGetMostWatchedMovies({
+    query: {
+      queryKey: getGetMostWatchedMoviesQueryKey(),
+      refetchInterval: 60_000,
+      refetchIntervalInBackground: false,
+    },
+  });
+  const uniqueGenres = useMemo(() => {
+    const seen = new Set<string>();
+    return (genres ?? []).filter((genre) => {
+      const normalized = genre.trim().toLocaleLowerCase();
+      if (!normalized || seen.has(normalized)) return false;
+      seen.add(normalized);
+      return true;
+    });
+  }, [genres]);
   const movieListParams = {
     genre: selectedGenre,
     search: debouncedSearch || undefined,
@@ -61,6 +81,7 @@ export default function Home() {
   const { data: moviesData, isLoading: isLoadingMovies } = useListMovies(movieListParams, {
     query: {
       queryKey: getListMoviesQueryKey(movieListParams),
+      enabled: hasActiveFilter,
       refetchInterval: 15_000,
       refetchIntervalInBackground: false,
       refetchOnMount: "always",
@@ -123,8 +144,6 @@ export default function Home() {
       setHeroIndex((i) => (i + 1) % heroMovies.length);
     }, 5000);
   };
-
-  const hasActiveFilter = !!debouncedSearch || !!selectedGenre;
 
   return (
     <Layout>
@@ -309,7 +328,7 @@ export default function Home() {
             )}
           </div>
 
-          {isLoadingMovies ? (
+          {hasActiveFilter ? isLoadingMovies ? (
             <div className={getMovieCardListClass("grid")}>
               {Array.from({ length: 10 }).map((_, i) => (
                 <Skeleton key={i} className="aspect-[2/3] rounded-xl" />
@@ -369,6 +388,18 @@ export default function Home() {
                   Clear filters
                 </button>
               )}
+            </div>
+          ) : (
+            <div className="space-y-10">
+              {uniqueGenres.map((genre) => (
+                <GenreMovieRow key={genre.trim().toLocaleLowerCase()} genre={genre} />
+              ))}
+              <MovieRow
+                title="Most Watched"
+                movies={mostWatchedMovies}
+                isLoading={isLoadingMostWatched}
+                rowId="most-watched"
+              />
             </div>
           )}
         </section>

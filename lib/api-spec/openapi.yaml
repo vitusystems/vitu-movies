@@ -382,6 +382,21 @@ paths:
                 items:
                   $ref: "#/components/schemas/Movie"
 
+  /movies/most-watched:
+    get:
+      operationId: getMostWatchedMovies
+      tags: [movies]
+      summary: Get the most watched published movies
+      responses:
+        "200":
+          description: Most watched movies
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Movie"
+
   /movies/stats:
     get:
       operationId: getMovieStats

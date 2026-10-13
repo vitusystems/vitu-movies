@@ -112,7 +112,7 @@ router.get("/", async (req, res) => {
   const year = req.query.year ? Number(req.query.year) : undefined;
 
   const conditions = [eq(moviesTable.isPublished, true)];
-  if (genre) conditions.push(eq(moviesTable.genre, genre));
+  if (genre) conditions.push(sql`lower(trim(${moviesTable.genre})) = lower(trim(${genre}))`);
   if (isFree !== undefined) conditions.push(eq(moviesTable.isFree, isFree));
   if (isClearCopy !== undefined) conditions.push(eq(moviesTable.isClearCopy, isClearCopy));
   if (vj) conditions.push(ilike(moviesTable.vj, `%${vj}%`));
@@ -209,6 +209,15 @@ router.get("/featured", async (req, res) => {
   return res.json(await Promise.all(movies.map((movie) => formatMovie(movie, req, likeCounts.get(movie.id) ?? 0))));
 });
 
+router.get("/most-watched", async (req, res) => {
+  const movies = await db.select().from(moviesTable)
+    .where(eq(moviesTable.isPublished, true))
+    .orderBy(desc(moviesTable.viewCount), desc(moviesTable.createdAt))
+    .limit(24);
+  const likeCounts = await getLikeCounts(movies.map((movie) => movie.id));
+  return res.json(await Promise.all(movies.map((movie) => formatMovie(movie, req, likeCounts.get(movie.id) ?? 0))));
+});
+
 router.get("/vjs", async (_req, res) => {
   const rows = await db.selectDistinct({ vj: moviesTable.vj }).from(moviesTable).where(and(
     eq(moviesTable.isPublished, true),
@@ -235,8 +244,19 @@ router.get("/stats", async (_req, res) => {
 });
 
 router.get("/genres", async (_req, res) => {
-  const rows = await db.selectDistinct({ genre: moviesTable.genre }).from(moviesTable).where(eq(moviesTable.isPublished, true));
-  return res.json(rows.map((r) => r.genre));
+  const rows = await db.selectDistinctOn([sql`lower(trim(${moviesTable.genre}))`], {
+    genre: moviesTable.genre,
+    createdAt: moviesTable.createdAt,
+    id: moviesTable.id,
+  }).from(moviesTable).where(and(
+    eq(moviesTable.isPublished, true),
+    sql`trim(${moviesTable.genre}) <> ''`,
+  )).orderBy(
+    sql`lower(trim(${moviesTable.genre}))`,
+    desc(moviesTable.createdAt),
+    desc(moviesTable.id),
+  );
+  return res.json(rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).map((row) => row.genre.trim()));
 });
 
 router.get("/vjs-list", async (_req, res) => {

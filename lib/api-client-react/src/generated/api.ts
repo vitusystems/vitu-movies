@@ -1314,6 +1314,81 @@ export function useGetFeaturedMovies<
 }
 
 /**
+ * @summary Get the most watched published movies
+ */
+export const getGetMostWatchedMoviesUrl = () => {
+  return `/api/movies/most-watched`;
+};
+
+export const getMostWatchedMovies = async (
+  options?: RequestInit,
+): Promise<Movie[]> => {
+  return customFetch<Movie[]>(getGetMostWatchedMoviesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetMostWatchedMoviesQueryKey = () => {
+  return [`/api/movies/most-watched`] as const;
+};
+
+export const getGetMostWatchedMoviesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMostWatchedMovies>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMostWatchedMovies>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetMostWatchedMoviesQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getMostWatchedMovies>>
+  > = ({ signal }) => getMostWatchedMovies({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMostWatchedMovies>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetMostWatchedMoviesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getMostWatchedMovies>>
+>;
+export type GetMostWatchedMoviesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get the most watched published movies
+ */
+
+export function useGetMostWatchedMovies<
+  TData = Awaited<ReturnType<typeof getMostWatchedMovies>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMostWatchedMovies>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetMostWatchedMoviesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
  * @summary Get movie stats (admin)
  */
 export const getGetMovieStatsUrl = () => {

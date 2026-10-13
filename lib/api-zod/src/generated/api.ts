@@ -360,6 +360,49 @@ export const GetFeaturedMoviesResponse = zod.array(
 );
 
 /**
+ * @summary Get the most watched published movies
+ */
+export const GetMostWatchedMoviesResponseItem = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  description: zod.string(),
+  imageUrl: zod.string(),
+  videoUrl: zod.string(),
+  playbackUrl: zod.string().nullish(),
+  genre: zod.string(),
+  year: zod.number(),
+  rating: zod.string(),
+  isFree: zod.boolean(),
+  isFeatured: zod.boolean(),
+  isSeries: zod.boolean(),
+  isClearCopy: zod.boolean(),
+  seasons: zod
+    .array(
+      zod.object({
+        season: zod.number(),
+        episodes: zod.array(
+          zod.object({
+            ep: zod.number(),
+            title: zod.string(),
+            url: zod.string(),
+            playbackUrl: zod.string().nullish(),
+          }),
+        ),
+      }),
+    )
+    .nullish(),
+  actors: zod.string().nullish(),
+  vj: zod.string().nullish(),
+  duration: zod.string(),
+  viewCount: zod.number(),
+  likeCount: zod.number(),
+  createdAt: zod.string(),
+});
+export const GetMostWatchedMoviesResponse = zod.array(
+  GetMostWatchedMoviesResponseItem,
+);
+
+/**
  * @summary Get movie stats (admin)
  */
 export const GetMovieStatsResponse = zod.object({
