@@ -33,7 +33,6 @@ export default function Home() {
     return () => clearTimeout(t);
   }, [markAllSeen]);
 
-  const [selectedGenre, setSelectedGenre] = useState<string | undefined>();
   const [searchInput, setSearchInput] = useState(sharedQuery);
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -41,7 +40,7 @@ export default function Home() {
   const heroTimerRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
   const PAGE_SIZE = 50;
-  const hasActiveFilter = !!debouncedSearch || !!selectedGenre;
+  const hasActiveFilter = !!debouncedSearch;
   const browseRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (sharedQuery) browseRef.current?.scrollIntoView({ behavior: "auto", block: "start" });
@@ -73,7 +72,6 @@ export default function Home() {
     });
   }, [genres]);
   const movieListParams = {
-    genre: selectedGenre,
     search: debouncedSearch || undefined,
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
@@ -98,18 +96,17 @@ export default function Home() {
     if (
       previousTotal !== null
       && total > previousTotal
-      && !selectedGenre
       && !debouncedSearch
       && page > 1
     ) {
       setPage(1);
     }
-  }, [total, selectedGenre, debouncedSearch, page]);
+  }, [total, debouncedSearch, page]);
 
-  // Reset to page 1 whenever a filter or search changes
+  // Reset to page 1 whenever search changes
   useEffect(() => {
     setPage(1);
-  }, [selectedGenre, debouncedSearch]);
+  }, [debouncedSearch]);
 
   // Debounce search
   useEffect(() => {
@@ -295,35 +292,12 @@ export default function Home() {
               </div>
             </div>
 
-            {/* Genre Filter */}
-            <div className="flex overflow-x-auto overflow-y-hidden pb-2 -mx-4 px-4 md:mx-0 md:px-0 hide-scrollbar gap-2 whitespace-nowrap">
-              <Button
-                variant={selectedGenre === undefined ? "default" : "outline"}
-                onClick={() => { setSelectedGenre(undefined); }}
-                size="sm"
-                className={`flex-shrink-0 ${!selectedGenre ? "shadow-[0_0_10px_rgba(74,222,128,0.2)]" : "border-border/50 text-muted-foreground hover:text-white"}`}
-              >
-                All
-              </Button>
-              {genres?.map((genre) => (
-                <Button
-                  key={genre}
-                  variant={selectedGenre === genre ? "default" : "outline"}
-                  onClick={() => { setSelectedGenre(genre); }}
-                  size="sm"
-                  className={`flex-shrink-0 ${selectedGenre === genre ? "shadow-[0_0_10px_rgba(74,222,128,0.2)]" : "border-border/50 text-muted-foreground hover:text-white"}`}
-                >
-                  {genre}
-                </Button>
-              ))}
-            </div>
-
             {hasActiveFilter && (
               <button
-                onClick={() => { setSelectedGenre(undefined); setSearchInput(""); }}
+                onClick={() => { setSearchInput(""); }}
                 className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1 self-start"
               >
-                <X size={12} /> Clear filters
+                <X size={12} /> Clear search
               </button>
             )}
           </div>
@@ -382,10 +356,10 @@ export default function Home() {
               <p className="text-muted-foreground text-lg">No movies found.</p>
               {hasActiveFilter && (
                 <button
-                  onClick={() => { setSelectedGenre(undefined); setSearchInput(""); }}
+                  onClick={() => { setSearchInput(""); }}
                   className="mt-3 text-sm text-primary hover:underline"
                 >
-                  Clear filters
+                  Clear search
                 </button>
               )}
             </div>
