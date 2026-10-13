@@ -53,7 +53,7 @@ export function MovieRow({
       </div>
       <div
         ref={listRef}
-        className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-3 scrollbar-thin md:mx-0 md:px-0"
+        className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-0 scrollbar-thin md:mx-0 md:px-0"
         data-testid={`movie-list-${rowId}`}
       >
         {isLoading

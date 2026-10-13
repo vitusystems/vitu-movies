@@ -390,7 +390,7 @@ export default function Home() {
               )}
             </div>
           ) : (
-            <div className="space-y-10">
+            <div className="space-y-[2px]">
               {uniqueGenres.map((genre) => (
                 <GenreMovieRow key={genre.trim().toLocaleLowerCase()} genre={genre} />
               ))}
