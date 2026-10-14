@@ -86,6 +86,14 @@ export async function subscribeToPush(): Promise<{ ok: boolean; reason?: string 
     if (!vapidKey) return { ok: false, reason: "Could not load VAPID key from server." };
 
     let subscription = await withTimeout(reg.pushManager.getSubscription(), "Push subscription lookup");
+    if (subscription) {
+      const currentKey = subscription.options.applicationServerKey;
+      if (currentKey && !applicationServerKeyMatches(currentKey, vapidKey)) {
+        await removePushSubscriptionFromServer(subscription.endpoint);
+        await withTimeout(subscription.unsubscribe(), "Old push subscription cleanup");
+        subscription = null;
+      }
+    }
     if (!subscription) {
       subscription = await withTimeout(
         reg.pushManager.subscribe({
@@ -109,18 +117,31 @@ export async function subscribeToPush(): Promise<{ ok: boolean; reason?: string 
   }
 }
 
+function applicationServerKeyMatches(currentKey: ArrayBuffer | ArrayBufferView, vapidKey: string): boolean {
+  const currentBytes = currentKey instanceof ArrayBuffer
+    ? new Uint8Array(currentKey)
+    : new Uint8Array(currentKey.buffer, currentKey.byteOffset, currentKey.byteLength);
+  const expectedBytes = new Uint8Array(urlBase64ToUint8Array(vapidKey));
+  return currentBytes.length === expectedBytes.length
+    && currentBytes.every((byte, index) => byte === expectedBytes[index]);
+}
+
+async function removePushSubscriptionFromServer(endpoint: string): Promise<void> {
+  const response = await fetchWithTimeout(`${basePath}/api/push/unsubscribe`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ endpoint }),
+  });
+  if (!response.ok) throw new Error(`Server rejected push unsubscribe (${response.status}).`);
+}
+
 export async function unsubscribeFromPush(): Promise<boolean> {
   if (!("serviceWorker" in navigator)) return false;
   try {
     const reg = await withTimeout(navigator.serviceWorker.ready, "Service worker startup");
     const sub = await withTimeout(reg.pushManager.getSubscription(), "Push subscription lookup");
     if (!sub) return true;
-    const res = await fetchWithTimeout(`${basePath}/api/push/unsubscribe`, {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ endpoint: sub.endpoint }),
-    });
-    if (!res.ok) return false;
+    await removePushSubscriptionFromServer(sub.endpoint);
     return await withTimeout(sub.unsubscribe(), "Push unsubscribe");
   } catch {
     return false;
@@ -253,7 +274,18 @@ export function PushNotificationPrompt() {
               const active = await withTimeout(navigator.serviceWorker.ready, "Service worker startup");
               const subscription = await withTimeout(active.pushManager.getSubscription(), "Push subscription lookup");
               if (subscription) {
-                setSubscribed(true);
+                // A TWA/PWA may keep its browser subscription through an app
+                // update while the server no longer has the current endpoint.
+                // Re-save it so broadcasts reach this installed app again.
+                const result = await subscribeToPush();
+                if (result.ok) {
+                  setSubscribed(true);
+                  return;
+                }
+                if (mounted) {
+                  setError(result.reason ?? "Could not refresh this device's notification subscription.");
+                  setVisible(true);
+                }
                 return;
               }
             }

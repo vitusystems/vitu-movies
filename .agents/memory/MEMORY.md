@@ -12,3 +12,4 @@
 - [Vitu preview forwarding](vitu-preview-forwarding.md) — Vite can bind successfully while the managed artifact preview intermittently returns 502.
 - [Direct Wasabi movie playback](streaming-publication-readiness.md) — publish original uploads with fresh signed playback URLs; do not generate HLS chunks or MP4 copies.
 - [Route merge safety](merge-route-safety.md) — automatic merges can move code between similar handlers without markers; verify merged routes and permissions.
+- [PWA push subscription recovery](pwa-push-sync.md) — app permission and browser subscription can survive while the server record goes stale; resync it on installed-app startup.
