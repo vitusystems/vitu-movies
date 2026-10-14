@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.movies.vitusystems",
+      "sha256_cert_fingerprints": [
+        "44:53:31:FE:E9:C2:D3:87:7E:9A:81:E4:F4:75:7D:01:08:2B:5E:39:03:42:62:29:4A:11:1F:13:35:5D:C5:8A"
+      ]
+    }
+  }
+]
