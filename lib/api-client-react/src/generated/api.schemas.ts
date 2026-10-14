@@ -648,6 +648,8 @@ export interface User {
   moderationUpdatedAt: string | null;
   canEnforceModeration: boolean;
   createdAt: string;
+  /** @nullable */
+  lastSeenAt: string | null;
 }
 
 export type UserModerationInputStatus =

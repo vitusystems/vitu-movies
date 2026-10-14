@@ -112,7 +112,7 @@ export function MovieCard({
         <div
           className={`mt-2 flex flex-wrap items-center gap-x-2 text-[11px] ${
             isGrid
-              ? "text-gray-300"
+              ? "text-gray-300 opacity-0 transition-opacity group-hover:opacity-100"
               : "text-muted-foreground"
           }`}
         >

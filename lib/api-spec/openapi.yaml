@@ -2775,6 +2775,9 @@ components:
         createdAt:
           type: string
           format: date-time
+        lastSeenAt:
+          type: ["string", "null"]
+          format: date-time
       required:
         - id
         - phone
@@ -2789,6 +2792,7 @@ components:
         - moderationUpdatedAt
         - canEnforceModeration
         - createdAt
+        - lastSeenAt
 
     UserModerationInput:
       type: object

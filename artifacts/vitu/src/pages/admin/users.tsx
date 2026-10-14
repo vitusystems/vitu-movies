@@ -95,9 +95,31 @@ type UserItem = {
   moderationUpdatedAt: string | null;
   canEnforceModeration: boolean;
   createdAt: string;
+  lastSeenAt: string | null;
 };
 
 type ModerationStatus = UserItem["moderationStatus"];
+
+const ONLINE_WINDOW_MS = 2 * 60 * 1000;
+
+function isUserOnline(lastSeenAt: string | null, now: number): boolean {
+  if (!lastSeenAt) return false;
+  const elapsed = now - new Date(lastSeenAt).getTime();
+  return Number.isFinite(elapsed) && elapsed >= 0 && elapsed <= ONLINE_WINDOW_MS;
+}
+
+function formatLastSeen(lastSeenAt: string | null, now: number): string {
+  if (!lastSeenAt) return "Never";
+  const timestamp = new Date(lastSeenAt).getTime();
+  if (!Number.isFinite(timestamp)) return "Unknown";
+
+  const elapsed = Math.max(0, now - timestamp);
+  if (elapsed < 60_000) return "Just now";
+  if (elapsed < 60 * 60_000) return `${Math.floor(elapsed / 60_000)}m ago`;
+  if (elapsed < 24 * 60 * 60_000) return `${Math.floor(elapsed / (60 * 60_000))}h ago`;
+  if (elapsed < 7 * 24 * 60 * 60_000) return `${Math.floor(elapsed / (24 * 60 * 60_000))}d ago`;
+  return new Date(timestamp).toLocaleDateString();
+}
 
 const MODERATION_LABELS: Record<ModerationStatus, string> = {
   active: "Active",
@@ -273,13 +295,14 @@ export default function AdminUsers() {
                 <TableHead>Moderation</TableHead>
                 <TableHead>Time Remaining</TableHead>
                 <TableHead>Joined</TableHead>
+                <TableHead>Last Seen</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                  <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
                     Loading users...
                   </TableCell>
                 </TableRow>
@@ -289,11 +312,15 @@ export default function AdminUsers() {
                   const planLabel = user.subscriptionPlan ? PLAN_LABELS[user.subscriptionPlan] ?? user.subscriptionPlan : null;
                   const isLifetime = user.subscriptionPlan === "lifetime";
                   const remaining = formatRemainingShort(user.subscriptionExpiresAt, user.subscriptionPlan, now);
+                  const online = isUserOnline(user.lastSeenAt, now);
                   return (
                   <TableRow key={user.id} className="hover:bg-muted/30 transition-colors">
                     <TableCell>
                       <div className="flex items-center gap-3">
-                        <Avatar className="h-8 w-8 border border-border/50">
+                        <Avatar
+                          className={`h-8 w-8 border ${online ? "border-emerald-400 online-avatar-ring" : "border-border/50"}`}
+                          aria-label={online ? `${user.name} is online` : `${user.name} profile`}
+                        >
                           <AvatarImage src={user.avatarUrl ?? undefined} />
                           <AvatarFallback className="bg-primary/15 text-primary text-xs font-bold">
                             {user.name.charAt(0).toUpperCase()}
@@ -368,6 +395,21 @@ export default function AdminUsers() {
                     <TableCell className="text-sm text-muted-foreground">
                       {new Date(user.createdAt).toLocaleDateString()}
                     </TableCell>
+                    <TableCell className="text-sm">
+                      {online ? (
+                        <span className="inline-flex items-center gap-1.5 font-medium text-emerald-400">
+                          <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
+                          Online
+                        </span>
+                      ) : (
+                        <span
+                          className="text-muted-foreground"
+                          title={user.lastSeenAt ? new Date(user.lastSeenAt).toLocaleString() : "No activity recorded"}
+                        >
+                          {formatLastSeen(user.lastSeenAt, now)}
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-2">
                         <Button
@@ -393,7 +435,7 @@ export default function AdminUsers() {
                 })
               ) : (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
+                  <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
                     <User size={32} className="mx-auto mb-3 opacity-30" />
                     <p>{searchTerm.trim() ? "No users match this search." : "No users have signed up yet."}</p>
                   </TableCell>

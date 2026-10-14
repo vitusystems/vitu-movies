@@ -304,3 +304,26 @@
     app-region: no-drag;
   }
 }
+
+.online-avatar-ring {
+  animation: online-avatar-ring 1.8s ease-out infinite;
+}
+
+@keyframes online-avatar-ring {
+  0% {
+    box-shadow: 0 0 0 0 hsl(142 70% 45% / 0.85);
+  }
+  70% {
+    box-shadow: 0 0 0 5px hsl(142 70% 45% / 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 hsl(142 70% 45% / 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .online-avatar-ring {
+    animation: none;
+    box-shadow: 0 0 0 2px hsl(142 70% 45% / 0.45);
+  }
+}

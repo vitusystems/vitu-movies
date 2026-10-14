@@ -714,6 +714,7 @@ export const CreateUserResponse = zod.object({
   moderationUpdatedAt: zod.coerce.date().nullable(),
   canEnforceModeration: zod.boolean(),
   createdAt: zod.coerce.date(),
+  lastSeenAt: zod.coerce.date().nullable(),
 });
 
 /**
@@ -733,6 +734,7 @@ export const GetCurrentUserResponse = zod.object({
   moderationUpdatedAt: zod.coerce.date().nullable(),
   canEnforceModeration: zod.boolean(),
   createdAt: zod.coerce.date(),
+  lastSeenAt: zod.coerce.date().nullable(),
 });
 
 /**
@@ -875,6 +877,7 @@ export const GrantUserSubscriptionResponse = zod.object({
   moderationUpdatedAt: zod.coerce.date().nullable(),
   canEnforceModeration: zod.boolean(),
   createdAt: zod.coerce.date(),
+  lastSeenAt: zod.coerce.date().nullable(),
 });
 
 /**
@@ -927,6 +930,7 @@ export const ListUsersResponseItem = zod.object({
   moderationUpdatedAt: zod.coerce.date().nullable(),
   canEnforceModeration: zod.boolean(),
   createdAt: zod.coerce.date(),
+  lastSeenAt: zod.coerce.date().nullable(),
 });
 export const ListUsersResponse = zod.array(ListUsersResponseItem);
 
@@ -970,6 +974,7 @@ export const SetUserModerationResponse = zod.object({
   moderationUpdatedAt: zod.coerce.date().nullable(),
   canEnforceModeration: zod.boolean(),
   createdAt: zod.coerce.date(),
+  lastSeenAt: zod.coerce.date().nullable(),
 });
 
 /**

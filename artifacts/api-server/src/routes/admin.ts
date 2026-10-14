@@ -339,6 +339,7 @@ function formatAdminUser(user: typeof usersTable.$inferSelect) {
     moderationUpdatedAt: user.moderationUpdatedAt ? user.moderationUpdatedAt.toISOString() : null,
     canEnforceModeration: Boolean(user.clerkUserId),
     createdAt: user.createdAt.toISOString(),
+    lastSeenAt: user.lastSeenAt ? user.lastSeenAt.toISOString() : null,
   };
 }
 
