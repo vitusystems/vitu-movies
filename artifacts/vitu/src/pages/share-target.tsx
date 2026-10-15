@@ -26,7 +26,7 @@ export default function ShareTarget() {
         const targetPath = stripBase(target.pathname);
         if (
           target.origin === window.location.origin
-          && /^\/movie\/[^/]+\/?$/.test(targetPath)
+          && /^\/(?:movie|m)\/[^/]+\/?$/.test(targetPath)
         ) {
           setLocation(`${targetPath}${target.search}${target.hash}`);
           return;

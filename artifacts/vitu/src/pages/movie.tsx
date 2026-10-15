@@ -19,12 +19,13 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { AlertCircle, Lock, ChevronDown, ChevronUp, Play, Heart, Download, Crown, SkipBack, SkipForward } from "lucide-react";
+import { AlertCircle, Lock, ChevronDown, ChevronUp, Play, Heart, Download, Crown, SkipBack, SkipForward, Share2 } from "lucide-react";
 import { useUser, useAuth } from "@clerk/react";
 import { cn } from "@/lib/utils";
 import { useSubscription } from "@/hooks/use-subscription";
 import { getOrCreateDeviceId } from "@/lib/device-id";
 import { useToast } from "@/hooks/use-toast";
+import { decodeMovieShareToken, getMovieShareUrl } from "@/lib/movie-sharing";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -74,8 +75,14 @@ function useLikes(movieId: number) {
 }
 
 export default function MovieDetail() {
-  const [, params] = useRoute("/movie/:id");
-  const movieId = params?.id ? parseInt(params.id) : 0;
+  const [isLegacyRoute, legacyParams] = useRoute("/movie/:id");
+  const [isSharedRoute, sharedParams] = useRoute("/m/:token");
+  const rawMovieId = isSharedRoute
+    ? decodeMovieShareToken(sharedParams?.token ?? "")
+    : isLegacyRoute && /^[1-9]\d*$/.test(legacyParams?.id ?? "")
+      ? Number(legacyParams?.id)
+      : null;
+  const movieId = rawMovieId ?? 0;
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
@@ -120,6 +127,83 @@ export default function MovieDetail() {
   const { liked, count: likeCount, toggle: toggleLike } = useLikes(movieId);
 
   const canWatch = (movie?.isFree) || subscription.isSubscribed;
+
+  useEffect(() => {
+    if (!movie) return;
+
+    const previousTitle = document.title;
+    const previousMeta: Array<{ element: HTMLMetaElement; content: string }> = [];
+    const createdMeta: HTMLMetaElement[] = [];
+    const previousCanonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    const previousCanonicalHref = previousCanonical?.href;
+
+    const setMeta = (selector: string, attribute: "name" | "property", key: string, content: string) => {
+      let element = document.head.querySelector<HTMLMetaElement>(selector);
+      if (!element) {
+        element = document.createElement("meta");
+        element.setAttribute(attribute, key);
+        document.head.append(element);
+        createdMeta.push(element);
+      } else {
+        previousMeta.push({ element, content: element.content });
+      }
+      element.content = content;
+    };
+
+    const title = `${movie.title} | Vitu Movies`;
+    const description = movie.description?.trim() || `Watch ${movie.title} on Vitu Movies.`;
+    const shareUrl = getMovieShareUrl(movie.id);
+    document.title = title;
+    setMeta('meta[property="og:title"]', "property", "og:title", title);
+    setMeta('meta[property="og:description"]', "property", "og:description", description);
+    setMeta('meta[property="og:image"]', "property", "og:image", movie.imageUrl);
+    setMeta('meta[property="og:url"]', "property", "og:url", shareUrl);
+    setMeta('meta[name="twitter:card"]', "name", "twitter:card", "summary_large_image");
+    setMeta('meta[name="twitter:title"]', "name", "twitter:title", title);
+    setMeta('meta[name="twitter:description"]', "name", "twitter:description", description);
+    setMeta('meta[name="twitter:image"]', "name", "twitter:image", movie.imageUrl);
+    setMeta('meta[name="description"]', "name", "description", description);
+
+    let canonical = previousCanonical;
+    if (!canonical) {
+      canonical = document.createElement("link");
+      canonical.rel = "canonical";
+      document.head.append(canonical);
+    }
+    canonical.href = shareUrl;
+
+    return () => {
+      document.title = previousTitle;
+      for (const { element, content } of previousMeta) element.content = content;
+      for (const element of createdMeta) element.remove();
+      if (!previousCanonical && canonical) canonical.remove();
+      else if (previousCanonical && previousCanonicalHref) previousCanonical.href = previousCanonicalHref;
+    };
+  }, [movie]);
+
+  const shareMovie = async () => {
+    if (!movie) return;
+    const url = getMovieShareUrl(movie.id);
+    const details = [movie.description?.trim(), movie.genre, movie.year].filter(Boolean).join(" • ");
+    const text = details ? `${movie.title}\n${details}` : movie.title;
+
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: movie.title, text, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      toast({ title: "Movie link copied", description: "Share it with anyone to open this movie." });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      try {
+        await navigator.clipboard.writeText(url);
+        toast({ title: "Movie link copied", description: "Share it with anyone to open this movie." });
+      } catch {
+        toast({ title: "Could not share movie", description: "Please try again.", variant: "destructive" });
+      }
+    }
+  };
 
   const seasons: Season[] = (movie?.seasons as Season[] | undefined) ?? [];
   const isSeries = movie?.isSeries ?? false;
@@ -471,6 +555,9 @@ export default function MovieDetail() {
 
               {/* Like button */}
               <div className="flex items-center gap-3">
+                <Button variant="outline" onClick={() => void shareMovie()} className="gap-2">
+                  <Share2 size={16} /> Share
+                </Button>
                 <button
                   onClick={toggleLike}
                   disabled={!isSignedIn}

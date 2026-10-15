@@ -304,6 +304,7 @@ function Router() {
       <Route path="/share-target" component={ShareTarget} />
       <Route path="/sign-in/*?" component={SignInPage} />
       <Route path="/sign-up/*?" component={SignUpPage} />
+      <Route path="/m/:token" component={MovieDetail} />
       <Route path="/movie/:id" component={MovieDetail} />
       <Route path="/subscribe" component={Subscribe} />
       <Route path="/profile" component={Profile} />
