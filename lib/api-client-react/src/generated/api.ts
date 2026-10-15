@@ -27,6 +27,8 @@ import type {
   AnalyticsResponse,
   Announcement,
   AnnouncementInput,
+  AnnouncementPollState,
+  AnnouncementPollVoteInput,
   AnnouncementUpdate,
   ChangePasswordBody,
   CreateHelpRequestInput,
@@ -4671,6 +4673,94 @@ export const useToggleAnnouncement = <
   TContext
 > => {
   return useMutation(getToggleAnnouncementMutationOptions(options));
+};
+
+/**
+ * @summary Vote in an announcement poll (signed-in user)
+ */
+export const getVoteOnAnnouncementPollUrl = (id: number) => {
+  return `/api/announcements/${id}/vote`;
+};
+
+export const voteOnAnnouncementPoll = async (
+  id: number,
+  announcementPollVoteInput: AnnouncementPollVoteInput,
+  options?: RequestInit,
+): Promise<AnnouncementPollState> => {
+  return customFetch<AnnouncementPollState>(getVoteOnAnnouncementPollUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(announcementPollVoteInput),
+  });
+};
+
+export const getVoteOnAnnouncementPollMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof voteOnAnnouncementPoll>>,
+    TError,
+    { id: number; data: BodyType<AnnouncementPollVoteInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof voteOnAnnouncementPoll>>,
+  TError,
+  { id: number; data: BodyType<AnnouncementPollVoteInput> },
+  TContext
+> => {
+  const mutationKey = ["voteOnAnnouncementPoll"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof voteOnAnnouncementPoll>>,
+    { id: number; data: BodyType<AnnouncementPollVoteInput> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return voteOnAnnouncementPoll(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type VoteOnAnnouncementPollMutationResult = NonNullable<
+  Awaited<ReturnType<typeof voteOnAnnouncementPoll>>
+>;
+export type VoteOnAnnouncementPollMutationBody =
+  BodyType<AnnouncementPollVoteInput>;
+export type VoteOnAnnouncementPollMutationError = ErrorType<void>;
+
+/**
+ * @summary Vote in an announcement poll (signed-in user)
+ */
+export const useVoteOnAnnouncementPoll = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof voteOnAnnouncementPoll>>,
+    TError,
+    { id: number; data: BodyType<AnnouncementPollVoteInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof voteOnAnnouncementPoll>>,
+  TError,
+  { id: number; data: BodyType<AnnouncementPollVoteInput> },
+  TContext
+> => {
+  return useMutation(getVoteOnAnnouncementPollMutationOptions(options));
 };
 
 /**

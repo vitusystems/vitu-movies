@@ -22,6 +22,7 @@ interface Announcement {
   animation?: "none" | "fade" | "slide" | "glow";
   animationDurationMs?: number;
   contentAlignment?: "left" | "center" | "right";
+  displayMode?: "banner" | "popup";
 }
 
 const DISMISSED_KEY = "vitu_dismissed_announcements";
@@ -71,7 +72,7 @@ export function AnnouncementBanner() {
     return () => { mounted = false; window.clearInterval(interval); };
   }, []);
 
-  const visible = announcements.filter((a) => !dismissed.includes(a.id));
+  const visible = announcements.filter((a) => (a.displayMode ?? "banner") === "banner" && !dismissed.includes(a.id));
   if (visible.length === 0) return null;
 
   const dismiss = (id: number) => {

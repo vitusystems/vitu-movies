@@ -1073,6 +1073,8 @@ export const ListActiveAnnouncementsResponseItem = zod.object({
   headingWeight: zod.string(),
   buttonText: zod.string().nullish(),
   buttonLink: zod.string().nullish(),
+  linkText: zod.string().nullish(),
+  linkUrl: zod.string().nullish(),
   buttonColor: zod.string(),
   buttonTextColor: zod.string(),
   isActive: zod.boolean(),
@@ -1082,6 +1084,10 @@ export const ListActiveAnnouncementsResponseItem = zod.object({
   animation: zod.enum(["none", "fade", "slide", "glow"]),
   animationDurationMs: zod.number(),
   contentAlignment: zod.enum(["left", "center", "right"]),
+  displayMode: zod.enum(["banner", "popup"]),
+  pollOptions: zod.array(zod.string()).nullable(),
+  pollResults: zod.array(zod.number()).optional(),
+  viewerPollOption: zod.number().nullish(),
   recipientUserIds: zod.array(zod.number()).optional(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
@@ -1107,6 +1113,8 @@ export const ListAllAnnouncementsResponseItem = zod.object({
   headingWeight: zod.string(),
   buttonText: zod.string().nullish(),
   buttonLink: zod.string().nullish(),
+  linkText: zod.string().nullish(),
+  linkUrl: zod.string().nullish(),
   buttonColor: zod.string(),
   buttonTextColor: zod.string(),
   isActive: zod.boolean(),
@@ -1116,6 +1124,10 @@ export const ListAllAnnouncementsResponseItem = zod.object({
   animation: zod.enum(["none", "fade", "slide", "glow"]),
   animationDurationMs: zod.number(),
   contentAlignment: zod.enum(["left", "center", "right"]),
+  displayMode: zod.enum(["banner", "popup"]),
+  pollOptions: zod.array(zod.string()).nullable(),
+  pollResults: zod.array(zod.number()).optional(),
+  viewerPollOption: zod.number().nullish(),
   recipientUserIds: zod.array(zod.number()).optional(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
@@ -1143,6 +1155,8 @@ export const CreateAnnouncementBody = zod.object({
   headingWeight: zod.string().optional(),
   buttonText: zod.string().optional(),
   buttonLink: zod.string().optional(),
+  linkText: zod.string().optional(),
+  linkUrl: zod.string().optional(),
   buttonColor: zod.string().optional(),
   buttonTextColor: zod.string().optional(),
   isActive: zod.boolean().optional(),
@@ -1157,6 +1171,8 @@ export const CreateAnnouncementBody = zod.object({
     .optional(),
   contentAlignment: zod.enum(["left", "center", "right"]).optional(),
   recipientUserIds: zod.array(zod.number()).optional(),
+  displayMode: zod.enum(["banner", "popup"]).optional(),
+  pollOptions: zod.array(zod.string()).nullish(),
 });
 
 /**
@@ -1182,6 +1198,8 @@ export const UpdateAnnouncementBody = zod.object({
   headingWeight: zod.string().optional(),
   buttonText: zod.string().nullish(),
   buttonLink: zod.string().nullish(),
+  linkText: zod.string().nullish(),
+  linkUrl: zod.string().nullish(),
   buttonColor: zod.string().optional(),
   buttonTextColor: zod.string().optional(),
   isActive: zod.boolean().optional(),
@@ -1196,6 +1214,8 @@ export const UpdateAnnouncementBody = zod.object({
     .optional(),
   contentAlignment: zod.enum(["left", "center", "right"]).optional(),
   recipientUserIds: zod.array(zod.number()).optional(),
+  displayMode: zod.enum(["banner", "popup"]).optional(),
+  pollOptions: zod.array(zod.string()).nullish(),
 });
 
 export const UpdateAnnouncementResponse = zod.object({
@@ -1212,6 +1232,8 @@ export const UpdateAnnouncementResponse = zod.object({
   headingWeight: zod.string(),
   buttonText: zod.string().nullish(),
   buttonLink: zod.string().nullish(),
+  linkText: zod.string().nullish(),
+  linkUrl: zod.string().nullish(),
   buttonColor: zod.string(),
   buttonTextColor: zod.string(),
   isActive: zod.boolean(),
@@ -1221,6 +1243,10 @@ export const UpdateAnnouncementResponse = zod.object({
   animation: zod.enum(["none", "fade", "slide", "glow"]),
   animationDurationMs: zod.number(),
   contentAlignment: zod.enum(["left", "center", "right"]),
+  displayMode: zod.enum(["banner", "popup"]),
+  pollOptions: zod.array(zod.string()).nullable(),
+  pollResults: zod.array(zod.number()).optional(),
+  viewerPollOption: zod.number().nullish(),
   recipientUserIds: zod.array(zod.number()).optional(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
@@ -1259,6 +1285,8 @@ export const PostToggleAnnouncementResponse = zod.object({
   headingWeight: zod.string(),
   buttonText: zod.string().nullish(),
   buttonLink: zod.string().nullish(),
+  linkText: zod.string().nullish(),
+  linkUrl: zod.string().nullish(),
   buttonColor: zod.string(),
   buttonTextColor: zod.string(),
   isActive: zod.boolean(),
@@ -1268,6 +1296,10 @@ export const PostToggleAnnouncementResponse = zod.object({
   animation: zod.enum(["none", "fade", "slide", "glow"]),
   animationDurationMs: zod.number(),
   contentAlignment: zod.enum(["left", "center", "right"]),
+  displayMode: zod.enum(["banner", "popup"]),
+  pollOptions: zod.array(zod.string()).nullable(),
+  pollResults: zod.array(zod.number()).optional(),
+  viewerPollOption: zod.number().nullish(),
   recipientUserIds: zod.array(zod.number()).optional(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
@@ -1294,6 +1326,8 @@ export const ToggleAnnouncementResponse = zod.object({
   headingWeight: zod.string(),
   buttonText: zod.string().nullish(),
   buttonLink: zod.string().nullish(),
+  linkText: zod.string().nullish(),
+  linkUrl: zod.string().nullish(),
   buttonColor: zod.string(),
   buttonTextColor: zod.string(),
   isActive: zod.boolean(),
@@ -1303,9 +1337,31 @@ export const ToggleAnnouncementResponse = zod.object({
   animation: zod.enum(["none", "fade", "slide", "glow"]),
   animationDurationMs: zod.number(),
   contentAlignment: zod.enum(["left", "center", "right"]),
+  displayMode: zod.enum(["banner", "popup"]),
+  pollOptions: zod.array(zod.string()).nullable(),
+  pollResults: zod.array(zod.number()).optional(),
+  viewerPollOption: zod.number().nullish(),
   recipientUserIds: zod.array(zod.number()).optional(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
+});
+
+/**
+ * @summary Vote in an announcement poll (signed-in user)
+ */
+export const VoteOnAnnouncementPollParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const voteOnAnnouncementPollBodyOptionIndexMin = 0;
+
+export const VoteOnAnnouncementPollBody = zod.object({
+  optionIndex: zod.number().min(voteOnAnnouncementPollBodyOptionIndexMin),
+});
+
+export const VoteOnAnnouncementPollResponse = zod.object({
+  pollResults: zod.array(zod.number()),
+  viewerPollOption: zod.number().nullable(),
 });
 
 /**

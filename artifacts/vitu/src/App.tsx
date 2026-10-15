@@ -43,6 +43,7 @@ import UnifiedSignInForm from "@/pages/unified-sign-in";
 import SignUpPage from "@/pages/sign-up";
 import HelpPage from "@/pages/help";
 import AdminHelpRequests from "@/pages/admin/help-requests";
+import { AnnouncementPopup } from "@/components/announcement-popup";
 
 const queryClient = new QueryClient();
 
@@ -309,6 +310,7 @@ function Router() {
 
       <Route component={NotFound} />
     </Switch>
+    <AnnouncementPopup />
     <UploadWindowManager />
     </>
   );

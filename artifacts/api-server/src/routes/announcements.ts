@@ -1,8 +1,8 @@
 import { Router } from "express";
 import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
-import { announcementsTable, usersTable } from "@workspace/db";
-import { eq, and, lte, gte, or, isNull } from "drizzle-orm";
+import { announcementsTable, announcementPollVotesTable, usersTable } from "@workspace/db";
+import { eq, and, lte, gte, or, isNull, inArray, sql } from "drizzle-orm";
 import { logger } from "../lib/logger";
 import { requireAdmin } from "../lib/admin-auth";
 import {
@@ -10,11 +10,17 @@ import {
   UpdateAnnouncementBody,
   ListActiveAnnouncementsResponse,
   ListAllAnnouncementsResponse,
+  VoteOnAnnouncementPollBody,
+  VoteOnAnnouncementPollResponse,
 } from "@workspace/api-zod";
 
 const router = Router();
 
-function serializeAnnouncement(a: typeof announcementsTable.$inferSelect) {
+function serializeAnnouncement(
+  a: typeof announcementsTable.$inferSelect,
+  pollResults: number[] = [],
+  viewerPollOption: number | null = null,
+) {
   return {
     id: a.id,
     heading: a.heading ?? null,
@@ -29,6 +35,8 @@ function serializeAnnouncement(a: typeof announcementsTable.$inferSelect) {
     headingWeight: a.headingWeight,
     buttonText: a.buttonText ?? null,
     buttonLink: a.buttonLink ?? null,
+    linkText: a.linkText ?? null,
+    linkUrl: a.linkUrl ?? null,
     buttonColor: a.buttonColor,
     buttonTextColor: a.buttonTextColor,
     isActive: a.isActive,
@@ -38,6 +46,10 @@ function serializeAnnouncement(a: typeof announcementsTable.$inferSelect) {
     animation: a.animation,
     animationDurationMs: a.animationDurationMs,
     contentAlignment: a.contentAlignment ?? "left",
+    displayMode: a.displayMode === "popup" ? "popup" : "banner",
+    pollOptions: a.pollOptions ?? null,
+    pollResults,
+    viewerPollOption,
     recipientUserIds: a.recipientUserIds ?? [],
     createdAt: a.createdAt.toISOString(),
     updatedAt: a.updatedAt.toISOString(),
@@ -62,7 +74,38 @@ router.get("/active", async (req, res) => {
       ? await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.clerkUserId, auth.userId)).limit(1)
       : [];
     const visible = rows.filter((row) => !row.recipientUserIds.length || Boolean(user && row.recipientUserIds.includes(user.id)));
-    return res.json(ListActiveAnnouncementsResponse.parse(visible.map(serializeAnnouncement)));
+    const pollIds = visible.filter((row) => row.pollOptions?.length).map((row) => row.id);
+    const voteRows = pollIds.length
+      ? await db.select({
+          announcementId: announcementPollVotesTable.announcementId,
+          optionIndex: announcementPollVotesTable.optionIndex,
+          votes: sql<number>`count(*)::int`,
+        }).from(announcementPollVotesTable)
+          .where(inArray(announcementPollVotesTable.announcementId, pollIds))
+          .groupBy(announcementPollVotesTable.announcementId, announcementPollVotesTable.optionIndex)
+      : [];
+    const ownVotes = user && pollIds.length
+      ? await db.select({
+          announcementId: announcementPollVotesTable.announcementId,
+          optionIndex: announcementPollVotesTable.optionIndex,
+        }).from(announcementPollVotesTable)
+          .where(and(
+            inArray(announcementPollVotesTable.announcementId, pollIds),
+            eq(announcementPollVotesTable.userId, user.id),
+          ))
+      : [];
+    const voteCounts = new Map<number, number[]>();
+    for (const row of visible) {
+      if (row.pollOptions?.length) voteCounts.set(row.id, row.pollOptions.map(() => 0));
+    }
+    for (const vote of voteRows) {
+      const counts = voteCounts.get(vote.announcementId);
+      if (counts && vote.optionIndex >= 0 && vote.optionIndex < counts.length) counts[vote.optionIndex] = Number(vote.votes);
+    }
+    const ownVoteMap = new Map(ownVotes.map((vote) => [vote.announcementId, vote.optionIndex]));
+    return res.json(ListActiveAnnouncementsResponse.parse(visible.map((row) =>
+      serializeAnnouncement(row, voteCounts.get(row.id) ?? [], ownVoteMap.get(row.id) ?? null),
+    )));
   } catch (err) {
     logger.error({ err }, "Failed to fetch active announcements");
     return res.status(500).json({ error: "Failed to fetch announcements" });
@@ -75,7 +118,7 @@ router.get("/", requireAdmin, async (_req, res) => {
       .select()
       .from(announcementsTable)
       .orderBy(announcementsTable.createdAt);
-    return res.json(ListAllAnnouncementsResponse.parse(rows.map(serializeAnnouncement)));
+    return res.json(ListAllAnnouncementsResponse.parse(rows.map((row) => serializeAnnouncement(row))));
   } catch (err) {
     logger.error({ err }, "Failed to fetch announcements");
     return res.status(500).json({ error: "Failed to fetch announcements" });
@@ -89,12 +132,19 @@ router.post("/", requireAdmin, async (req, res) => {
     const {
       heading, body, bannerColor, textColor, headingColor,
       fontSize, headingSize, fontFamily, fontWeight, headingWeight,
-      buttonText, buttonLink, buttonColor, buttonTextColor,
+      buttonText, buttonLink, linkText, linkUrl, buttonColor, buttonTextColor,
       isActive, startAt, endAt,
-      imageUrl, animation, animationDurationMs, contentAlignment, recipientUserIds,
+      imageUrl, animation, animationDurationMs, contentAlignment, recipientUserIds, displayMode, pollOptions,
     } = parsed.data;
 
     if (!body && !heading) return res.status(400).json({ error: "body or heading is required" });
+    const normalizedPollOptions = pollOptions?.map((option) => option.trim()).filter(Boolean) ?? null;
+    if (normalizedPollOptions && (normalizedPollOptions.length < 2 || normalizedPollOptions.length > 6)) {
+      return res.status(400).json({ error: "Polls need between 2 and 6 non-empty options" });
+    }
+    if (normalizedPollOptions && new Set(normalizedPollOptions.map((option) => option.toLocaleLowerCase())).size !== normalizedPollOptions.length) {
+      return res.status(400).json({ error: "Poll options must be unique" });
+    }
 
     const [row] = await db.insert(announcementsTable).values({
       heading: heading || null,
@@ -109,6 +159,8 @@ router.post("/", requireAdmin, async (req, res) => {
       headingWeight: headingWeight || "700",
       buttonText: buttonText || null,
       buttonLink: buttonLink || null,
+      linkText: linkText || null,
+      linkUrl: linkUrl || null,
       buttonColor: buttonColor || "#4ade80",
       buttonTextColor: buttonTextColor || "#0d1f11",
       isActive: isActive ?? false,
@@ -118,6 +170,8 @@ router.post("/", requireAdmin, async (req, res) => {
       animation,
       animationDurationMs,
       contentAlignment: contentAlignment ?? "left",
+      displayMode: displayMode ?? "banner",
+      pollOptions: normalizedPollOptions,
       recipientUserIds: recipientUserIds ?? [],
     }).returning();
 
@@ -138,9 +192,16 @@ router.put("/:id", requireAdmin, async (req, res) => {
     const {
       heading, body, bannerColor, textColor, headingColor,
       fontSize, headingSize, fontFamily, fontWeight, headingWeight,
-      buttonText, buttonLink, buttonColor, buttonTextColor,
-      isActive, startAt, endAt, imageUrl, animation, animationDurationMs, contentAlignment, recipientUserIds,
+      buttonText, buttonLink, linkText, linkUrl, buttonColor, buttonTextColor,
+      isActive, startAt, endAt, imageUrl, animation, animationDurationMs, contentAlignment, recipientUserIds, displayMode, pollOptions,
     } = parsed.data;
+    const normalizedPollOptions = pollOptions?.map((option) => option.trim()).filter(Boolean) ?? pollOptions;
+    if (normalizedPollOptions && (normalizedPollOptions.length < 2 || normalizedPollOptions.length > 6)) {
+      return res.status(400).json({ error: "Polls need between 2 and 6 non-empty options" });
+    }
+    if (normalizedPollOptions && new Set(normalizedPollOptions.map((option) => option.toLocaleLowerCase())).size !== normalizedPollOptions.length) {
+      return res.status(400).json({ error: "Poll options must be unique" });
+    }
 
     const [row] = await db
       .update(announcementsTable)
@@ -157,6 +218,8 @@ router.put("/:id", requireAdmin, async (req, res) => {
         headingWeight: headingWeight || undefined,
         buttonText: buttonText !== undefined ? (buttonText || null) : undefined,
         buttonLink: buttonLink !== undefined ? (buttonLink || null) : undefined,
+        linkText: linkText !== undefined ? (linkText || null) : undefined,
+        linkUrl: linkUrl !== undefined ? (linkUrl || null) : undefined,
         buttonColor: buttonColor || undefined,
         buttonTextColor: buttonTextColor || undefined,
         isActive: isActive !== undefined ? isActive : undefined,
@@ -166,6 +229,8 @@ router.put("/:id", requireAdmin, async (req, res) => {
         animation: animation !== undefined ? animation : undefined,
         animationDurationMs: animationDurationMs !== undefined ? animationDurationMs : undefined,
         contentAlignment: contentAlignment !== undefined ? contentAlignment : undefined,
+        displayMode: displayMode !== undefined ? displayMode : undefined,
+        pollOptions: pollOptions !== undefined ? normalizedPollOptions : undefined,
         recipientUserIds: recipientUserIds !== undefined ? recipientUserIds : undefined,
         updatedAt: new Date(),
       })
@@ -203,6 +268,61 @@ async function toggleAnnouncement(req: any, res: any) {
     return res.status(500).json({ error: "Failed to toggle announcement" });
   }
 }
+
+router.post("/:id/vote", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid announcement id" });
+  const parsed = VoteOnAnnouncementPollBody.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
+
+  try {
+    const auth = getAuth(req);
+    if (!auth?.userId) return res.status(401).json({ error: "Sign in to vote" });
+    const [user] = await db.select({ id: usersTable.id }).from(usersTable)
+      .where(eq(usersTable.clerkUserId, auth.userId)).limit(1);
+    if (!user) return res.status(401).json({ error: "Sign in to vote" });
+
+    const now = new Date();
+    const [announcement] = await db.select().from(announcementsTable)
+      .where(and(
+        eq(announcementsTable.id, id),
+        eq(announcementsTable.isActive, true),
+        or(isNull(announcementsTable.startAt), lte(announcementsTable.startAt, now)),
+        or(isNull(announcementsTable.endAt), gte(announcementsTable.endAt, now)),
+      )).limit(1);
+    const options = announcement?.pollOptions;
+    if (!announcement || !options || options.length < 2) return res.status(404).json({ error: "Poll not found" });
+    if (parsed.data.optionIndex < 0 || parsed.data.optionIndex >= options.length) {
+      return res.status(400).json({ error: "Invalid poll option" });
+    }
+
+    await db.insert(announcementPollVotesTable).values({
+      announcementId: id,
+      userId: user.id,
+      optionIndex: parsed.data.optionIndex,
+    }).onConflictDoUpdate({
+      target: [announcementPollVotesTable.announcementId, announcementPollVotesTable.userId],
+      set: { optionIndex: parsed.data.optionIndex, createdAt: new Date() },
+    });
+
+    const voteRows = await db.select({
+      optionIndex: announcementPollVotesTable.optionIndex,
+      votes: sql<number>`count(*)::int`,
+    }).from(announcementPollVotesTable)
+      .where(eq(announcementPollVotesTable.announcementId, id))
+      .groupBy(announcementPollVotesTable.optionIndex);
+    const pollResults = options.map((_, index) =>
+      Number(voteRows.find((row) => row.optionIndex === index)?.votes ?? 0),
+    );
+    return res.json(VoteOnAnnouncementPollResponse.parse({
+      pollResults,
+      viewerPollOption: parsed.data.optionIndex,
+    }));
+  } catch (err) {
+    logger.error({ err }, "Failed to record announcement poll vote");
+    return res.status(500).json({ error: "Failed to submit vote" });
+  }
+});
 
 router.post("/:id/toggle", requireAdmin, toggleAnnouncement);
 router.patch("/:id/toggle", requireAdmin, toggleAnnouncement);

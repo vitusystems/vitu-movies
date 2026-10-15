@@ -25,11 +25,14 @@ import "@/components/announcement-banner.css";
 
 type AnnouncementAnimation = "none" | "fade" | "slide" | "glow";
 type AnnouncementContentAlignment = "left" | "center" | "right";
+type AnnouncementDisplayMode = "banner" | "popup";
 
 interface AnnouncementForm {
   heading: string;
   body: string;
   contentAlignment: AnnouncementContentAlignment;
+  displayMode: AnnouncementDisplayMode;
+  pollOptions: string[];
   bannerColor: string;
   textColor: string;
   headingColor: string;
@@ -40,6 +43,8 @@ interface AnnouncementForm {
   headingWeight: string;
   buttonText: string;
   buttonLink: string;
+  linkText: string;
+  linkUrl: string;
   buttonColor: string;
   buttonTextColor: string;
   imageUrl: string;
@@ -89,6 +94,8 @@ const defaultForm = (): AnnouncementForm => ({
   heading: "",
   body: "",
   contentAlignment: "left",
+  displayMode: "banner",
+  pollOptions: [],
   bannerColor: "#1e3a24",
   textColor: "#e8f5e2",
   headingColor: "#4ade80",
@@ -99,6 +106,8 @@ const defaultForm = (): AnnouncementForm => ({
   headingWeight: "700",
   buttonText: "",
   buttonLink: "",
+  linkText: "",
+  linkUrl: "",
   buttonColor: "#4ade80",
   buttonTextColor: "#0d1f11",
   imageUrl: "",
@@ -216,6 +225,8 @@ export default function AdminAnnouncements() {
       heading: a.heading ?? "",
       body: a.body ?? "",
       contentAlignment: a.contentAlignment ?? "left",
+      displayMode: a.displayMode === "popup" ? "popup" : "banner",
+      pollOptions: Array.isArray(a.pollOptions) ? a.pollOptions : [],
       bannerColor: a.bannerColor ?? "#1e3a24",
       textColor: a.textColor ?? "#e8f5e2",
       headingColor: a.headingColor ?? "#4ade80",
@@ -226,6 +237,8 @@ export default function AdminAnnouncements() {
       headingWeight: a.headingWeight ?? "700",
       buttonText: a.buttonText ?? "",
       buttonLink: a.buttonLink ?? "",
+      linkText: a.linkText ?? "",
+      linkUrl: a.linkUrl ?? "",
       buttonColor: a.buttonColor ?? "#4ade80",
       buttonTextColor: a.buttonTextColor ?? "#0d1f11",
       imageUrl: a.imageUrl ?? "",
@@ -248,6 +261,10 @@ export default function AdminAnnouncements() {
       heading: form.heading.trim() || undefined,
       body: form.body.trim(),
       contentAlignment: form.contentAlignment,
+      displayMode: form.displayMode,
+      pollOptions: form.pollOptions.map((option) => option.trim()).filter(Boolean).length >= 2
+        ? form.pollOptions.map((option) => option.trim()).filter(Boolean)
+        : null,
       bannerColor: form.bannerColor,
       textColor: form.textColor,
       headingColor: form.headingColor,
@@ -258,6 +275,8 @@ export default function AdminAnnouncements() {
       headingWeight: form.headingWeight,
       buttonText: form.buttonText.trim() || undefined,
       buttonLink: form.buttonLink.trim() || undefined,
+      linkText: form.linkText.trim() || undefined,
+      linkUrl: form.linkUrl.trim() || undefined,
       buttonColor: form.buttonColor,
       buttonTextColor: form.buttonTextColor,
       imageUrl: form.imageUrl.trim() || null,
@@ -340,7 +359,7 @@ export default function AdminAnnouncements() {
               <Sparkles size={13} /> Audience messaging
             </div>
             <h1 className="text-3xl font-bold tracking-tight">Announcements</h1>
-            <p className="mt-1 max-w-xl text-muted-foreground">Publish a banner that feels at home above every Vitu screening room.</p>
+            <p className="mt-1 max-w-xl text-muted-foreground">Publish a banner below navigation or a separate in-app popup with a poll, image, and links.</p>
           </div>
           <Button onClick={openCreate} className="w-full gap-2 sm:w-auto" data-testid="button-new-announcement">
             <Plus size={16} /> New Announcement
@@ -368,7 +387,7 @@ export default function AdminAnnouncements() {
         ) : isError ? (
           <Card className="border-dashed border-destructive/40"><CardContent className="flex flex-col items-center gap-3 py-14 text-center"><p className="font-semibold">Announcements could not be loaded</p><p className="text-sm text-muted-foreground">Try again to reconnect to the publishing workspace.</p><Button variant="outline" onClick={() => refetch()} data-testid="button-retry-announcements">Try Again</Button></CardContent></Card>
         ) : announcements.length === 0 ? (
-          <Card className="border-dashed border-border/50"><CardContent className="flex flex-col items-center justify-center gap-4 py-16 text-center"><div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10"><Eye size={28} className="text-primary" /></div><div><p className="text-lg font-semibold">Your announcement shelf is empty</p><p className="mt-1 text-sm text-muted-foreground">Create a banner to give viewers the next thing to watch.</p></div><Button onClick={openCreate} className="gap-2" data-testid="button-create-first-announcement"><Plus size={16} /> Create First</Button></CardContent></Card>
+          <Card className="border-dashed border-border/50"><CardContent className="flex flex-col items-center justify-center gap-4 py-16 text-center"><div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10"><Eye size={28} className="text-primary" /></div><div><p className="text-lg font-semibold">Your announcements are empty</p><p className="mt-1 text-sm text-muted-foreground">Create a banner or an in-app popup for viewers.</p></div><Button onClick={openCreate} className="gap-2" data-testid="button-create-first-announcement"><Plus size={16} /> Create First</Button></CardContent></Card>
         ) : (
           <div className="space-y-4">
             {(announcements as any[]).map((a) => {
@@ -380,6 +399,8 @@ export default function AdminAnnouncements() {
                       <div className="flex min-w-0 items-center gap-2">
                         <Badge className={a.isActive ? "border-primary/30 bg-primary/15 text-primary" : "border-border/50 bg-muted text-muted-foreground"} data-testid={`status-announcement-${a.id}`}>{a.isActive ? "Active" : "Inactive"}</Badge>
                         {a.imageUrl && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><ImageIcon size={12} /> Image</span>}
+                        <Badge variant="outline">{a.displayMode === "popup" ? "Popup" : "Banner"}</Badge>
+                        {a.pollOptions?.length >= 2 && <Badge variant="outline">Poll</Badge>}
                         {animation !== "none" && <span className="hidden items-center gap-1 text-xs text-muted-foreground sm:inline-flex"><Sparkles size={12} /> {animation}</span>}
                       </div>
                       <span className="text-xs tabular-nums text-muted-foreground">#{a.id}</span>
@@ -420,7 +441,7 @@ export default function AdminAnnouncements() {
 
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogContent className="max-h-[92dvh] w-[calc(100%-1rem)] max-w-3xl overflow-y-auto border-border/60 bg-card p-4 sm:w-full sm:p-6">
-          <DialogHeader><DialogTitle className="text-xl font-bold">{editingId ? "Edit Announcement" : "New Announcement"}</DialogTitle><p className="text-sm text-muted-foreground">Compose the exact banner your audience will see across Vitu.</p></DialogHeader>
+          <DialogHeader><DialogTitle className="text-xl font-bold">{editingId ? "Edit Announcement" : "New Announcement"}</DialogTitle><p className="text-sm text-muted-foreground">{form.displayMode === "popup" ? "Compose a separate in-app popup. It will not appear below the navigation." : "Compose a banner displayed below the navigation."}</p></DialogHeader>
           <div className="space-y-7 py-2">
             <div className="space-y-2"><Label className="text-xs uppercase tracking-wider text-muted-foreground">Live Preview</Label><AnnouncementPreview form={form} /></div>
 
@@ -446,6 +467,19 @@ export default function AdminAnnouncements() {
                 ))}
               </div>
             </section>
+
+            <div className="space-y-4">
+              <SectionHeading><Bell size={14} className="text-primary" /> Display format</SectionHeading>
+              <div className="grid grid-cols-2 gap-2">
+                {(["banner", "popup"] as const).map((mode) => (
+                  <button key={mode} type="button" aria-pressed={form.displayMode === mode}
+                    onClick={() => setField("displayMode", mode)}
+                    className={`rounded-lg border p-3 text-left text-sm capitalize ${form.displayMode === mode ? "border-primary bg-primary/10 text-primary" : "border-border/60 bg-background hover:border-primary/40"}`}>
+                    {mode === "popup" ? "Popup in the app" : "Banner below navigation"}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             <div className="space-y-4">
               <SectionHeading><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Content</SectionHeading>
@@ -503,11 +537,19 @@ export default function AdminAnnouncements() {
             <div className="space-y-4"><SectionHeading><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Colors</SectionHeading><div className="grid gap-4 sm:grid-cols-2"><ColorField label="Banner Background" id="bannerColor" value={form.bannerColor} onChange={(v) => setField("bannerColor", v)} /><ColorField label="Heading Color" id="headingColor" value={form.headingColor} onChange={(v) => setField("headingColor", v)} /><ColorField label="Body Text Color" id="textColor" value={form.textColor} onChange={(v) => setField("textColor", v)} /></div></div>
 
             <div className="space-y-4"><SectionHeading><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Button <span className="font-normal normal-case tracking-normal text-muted-foreground">(optional)</span></SectionHeading><div className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="buttonText" className="text-xs">Button Label</Label><Input id="buttonText" value={form.buttonText} onChange={(e) => setField("buttonText", e.target.value)} placeholder="Learn More" className="bg-background" /></div><div className="space-y-2"><Label htmlFor="buttonLink" className="text-xs">Button URL</Label><Input id="buttonLink" value={form.buttonLink} onChange={(e) => setField("buttonLink", e.target.value)} placeholder="https://..." className="bg-background" /></div><ColorField label="Button Background" id="buttonColor" value={form.buttonColor} onChange={(v) => setField("buttonColor", v)} /><ColorField label="Button Text Color" id="buttonTextColor" value={form.buttonTextColor} onChange={(v) => setField("buttonTextColor", v)} /></div></div>
+            <div className="space-y-4"><SectionHeading><Link2 size={14} className="text-primary" /> Text link <span className="font-normal normal-case tracking-normal text-muted-foreground">(optional)</span></SectionHeading><div className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="linkText">Link label</Label><Input id="linkText" value={form.linkText} onChange={(e) => setField("linkText", e.target.value)} placeholder="Read the full announcement" className="bg-background" /></div><div className="space-y-2"><Label htmlFor="linkUrl">Link URL</Label><Input id="linkUrl" value={form.linkUrl} onChange={(e) => setField("linkUrl", e.target.value)} placeholder="https://..." className="bg-background" /></div></div></div>
+            <div className="space-y-3 rounded-xl border border-border/60 bg-background/50 p-4">
+              <SectionHeading><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Poll <span className="font-normal normal-case tracking-normal text-muted-foreground">(optional, popup)</span></SectionHeading>
+              <Label htmlFor="pollOptions">One choice per line (2–6 choices)</Label>
+              <Textarea id="pollOptions" value={form.pollOptions.join("\n")}
+                onChange={(event) => setField("pollOptions", event.target.value.split("\n").slice(0, 6))}
+                placeholder={"Which movie should we feature next?\nAction\nComedy"} rows={4} className="resize-y bg-background" />
+            </div>
 
             <div className="space-y-4"><SectionHeading><Clock size={14} className="text-primary" /> Scheduling <span className="font-normal normal-case tracking-normal text-muted-foreground">(optional)</span></SectionHeading><div className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="startAt" className="text-xs">Show From</Label><Input id="startAt" type="datetime-local" value={form.startAt} onChange={(e) => setField("startAt", e.target.value)} className="bg-background" /></div><div className="space-y-2"><Label htmlFor="endAt" className="text-xs">Hide After</Label><Input id="endAt" type="datetime-local" value={form.endAt} onChange={(e) => setField("endAt", e.target.value)} className="bg-background" /></div></div></div>
 
             <div className="flex flex-col gap-3 rounded-xl border border-border/50 bg-background px-4 py-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-medium">Active</p><p className="text-xs text-muted-foreground">Immediately show this banner to {form.recipientUserIds.length ? "the selected users" : "all users"}.</p></div><Switch checked={form.isActive} onCheckedChange={(value) => setField("isActive", value)} className="data-[state=checked]:bg-primary" data-testid="switch-announcement-active" /></div>
-            <div className="flex flex-col-reverse gap-3 pt-1 sm:flex-row sm:justify-end"><Button variant="outline" onClick={() => setIsOpen(false)} data-testid="button-cancel-announcement">Cancel</Button><Button onClick={handleSave} disabled={isSaving} className="min-w-[140px]" data-testid="button-save-announcement">{isSaving ? "Saving..." : editingId ? "Save Changes" : "Create Banner"}</Button></div>
+            <div className="flex flex-col-reverse gap-3 pt-1 sm:flex-row sm:justify-end"><Button variant="outline" onClick={() => setIsOpen(false)} data-testid="button-cancel-announcement">Cancel</Button><Button onClick={handleSave} disabled={isSaving} className="min-w-[140px]" data-testid="button-save-announcement">{isSaving ? "Saving..." : editingId ? "Save Changes" : "Create Announcement"}</Button></div>
           </div>
         </DialogContent>
       </Dialog>

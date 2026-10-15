@@ -1207,6 +1207,35 @@ paths:
               schema:
                 $ref: "#/components/schemas/Announcement"
 
+  /announcements/{id}/vote:
+    post:
+      operationId: voteOnAnnouncementPoll
+      tags: [announcements]
+      summary: Vote in an announcement poll (signed-in user)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnnouncementPollVoteInput"
+      responses:
+        "200":
+          description: Updated poll results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnnouncementPollState"
+        "401":
+          description: Sign in is required to vote
+        "404":
+          description: Poll not found or inactive
+
   /uploads/presign:
     post:
       operationId: presignUpload
@@ -3123,6 +3152,12 @@ components:
         buttonLink:
           type: string
           nullable: true
+        linkText:
+          type: string
+          nullable: true
+        linkUrl:
+          type: string
+          nullable: true
         buttonColor:
           type: string
         buttonTextColor:
@@ -3145,6 +3180,19 @@ components:
         contentAlignment:
           type: string
           enum: [left, center, right]
+        displayMode:
+          type: string
+          enum: [banner, popup]
+        pollOptions:
+          type: ["array", "null"]
+          items:
+            type: string
+        pollResults:
+          type: array
+          items:
+            type: integer
+        viewerPollOption:
+          type: ["integer", "null"]
         recipientUserIds:
           type: array
           items:
@@ -3171,6 +3219,8 @@ components:
         - animation
         - animationDurationMs
         - contentAlignment
+        - displayMode
+        - pollOptions
         - createdAt
         - updatedAt
 
@@ -3201,6 +3251,10 @@ components:
           type: string
         buttonLink:
           type: string
+        linkText:
+          type: string
+        linkUrl:
+          type: string
         buttonColor:
           type: string
         buttonTextColor:
@@ -3227,6 +3281,13 @@ components:
           type: array
           items:
             type: integer
+        displayMode:
+          type: string
+          enum: [banner, popup]
+        pollOptions:
+          type: ["array", "null"]
+          items:
+            type: string
 
     AnnouncementUpdate:
       type: object
@@ -3255,6 +3316,10 @@ components:
           type: ["string", "null"]
         buttonLink:
           type: ["string", "null"]
+        linkText:
+          type: ["string", "null"]
+        linkUrl:
+          type: ["string", "null"]
         buttonColor:
           type: string
         buttonTextColor:
@@ -3281,3 +3346,30 @@ components:
           type: array
           items:
             type: integer
+        displayMode:
+          type: string
+          enum: [banner, popup]
+        pollOptions:
+          type: ["array", "null"]
+          items:
+            type: string
+
+    AnnouncementPollVoteInput:
+      type: object
+      required: [optionIndex]
+      properties:
+        optionIndex:
+          type: integer
+          minimum: 0
+
+    AnnouncementPollState:
+      type: object
+      required: [pollResults, viewerPollOption]
+      properties:
+        pollResults:
+          type: array
+          items:
+            type: integer
+        viewerPollOption:
+          type: integer
+          nullable: true

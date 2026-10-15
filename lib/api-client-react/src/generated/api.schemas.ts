@@ -864,6 +864,14 @@ export const AnnouncementContentAlignment = {
   right: "right",
 } as const;
 
+export type AnnouncementDisplayMode =
+  (typeof AnnouncementDisplayMode)[keyof typeof AnnouncementDisplayMode];
+
+export const AnnouncementDisplayMode = {
+  banner: "banner",
+  popup: "popup",
+} as const;
+
 export interface Announcement {
   id: number;
   heading?: string | null;
@@ -878,6 +886,8 @@ export interface Announcement {
   headingWeight: string;
   buttonText?: string | null;
   buttonLink?: string | null;
+  linkText?: string | null;
+  linkUrl?: string | null;
   buttonColor: string;
   buttonTextColor: string;
   isActive: boolean;
@@ -888,6 +898,12 @@ export interface Announcement {
   animation: AnnouncementAnimation;
   animationDurationMs: number;
   contentAlignment: AnnouncementContentAlignment;
+  displayMode: AnnouncementDisplayMode;
+  /** @nullable */
+  pollOptions: string[] | null;
+  pollResults?: number[];
+  /** @nullable */
+  viewerPollOption?: number | null;
   recipientUserIds?: number[];
   createdAt: string;
   updatedAt: string;
@@ -912,6 +928,14 @@ export const AnnouncementInputContentAlignment = {
   right: "right",
 } as const;
 
+export type AnnouncementInputDisplayMode =
+  (typeof AnnouncementInputDisplayMode)[keyof typeof AnnouncementInputDisplayMode];
+
+export const AnnouncementInputDisplayMode = {
+  banner: "banner",
+  popup: "popup",
+} as const;
+
 export interface AnnouncementInput {
   heading?: string;
   body?: string;
@@ -925,6 +949,8 @@ export interface AnnouncementInput {
   headingWeight?: string;
   buttonText?: string;
   buttonLink?: string;
+  linkText?: string;
+  linkUrl?: string;
   buttonColor?: string;
   buttonTextColor?: string;
   isActive?: boolean;
@@ -940,6 +966,9 @@ export interface AnnouncementInput {
   animationDurationMs?: number;
   contentAlignment?: AnnouncementInputContentAlignment;
   recipientUserIds?: number[];
+  displayMode?: AnnouncementInputDisplayMode;
+  /** @nullable */
+  pollOptions?: string[] | null;
 }
 
 export type AnnouncementUpdateAnimation =
@@ -961,6 +990,14 @@ export const AnnouncementUpdateContentAlignment = {
   right: "right",
 } as const;
 
+export type AnnouncementUpdateDisplayMode =
+  (typeof AnnouncementUpdateDisplayMode)[keyof typeof AnnouncementUpdateDisplayMode];
+
+export const AnnouncementUpdateDisplayMode = {
+  banner: "banner",
+  popup: "popup",
+} as const;
+
 export interface AnnouncementUpdate {
   heading?: string;
   body?: string;
@@ -976,6 +1013,10 @@ export interface AnnouncementUpdate {
   buttonText?: string | null;
   /** @nullable */
   buttonLink?: string | null;
+  /** @nullable */
+  linkText?: string | null;
+  /** @nullable */
+  linkUrl?: string | null;
   buttonColor?: string;
   buttonTextColor?: string;
   isActive?: boolean;
@@ -993,6 +1034,19 @@ export interface AnnouncementUpdate {
   animationDurationMs?: number;
   contentAlignment?: AnnouncementUpdateContentAlignment;
   recipientUserIds?: number[];
+  displayMode?: AnnouncementUpdateDisplayMode;
+  /** @nullable */
+  pollOptions?: string[] | null;
+}
+
+export interface AnnouncementPollVoteInput {
+  /** @minimum 0 */
+  optionIndex: number;
+}
+
+export interface AnnouncementPollState {
+  pollResults: number[];
+  viewerPollOption: number | null;
 }
 
 export type ListMyPaymentsParams = {
