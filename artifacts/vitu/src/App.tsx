@@ -50,6 +50,20 @@ const queryClient = new QueryClient();
 const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string;
 const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL as string | undefined;
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+const ANONYMOUS_VISITOR_KEY = "vitu_anonymous_presence_id";
+
+function getAnonymousVisitorId(): string | null {
+  try {
+    let visitorId = localStorage.getItem(ANONYMOUS_VISITOR_KEY);
+    if (!visitorId || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(visitorId)) {
+      visitorId = crypto.randomUUID();
+      localStorage.setItem(ANONYMOUS_VISITOR_KEY, visitorId);
+    }
+    return visitorId;
+  } catch {
+    return null;
+  }
+}
 
 function stripBase(path: string): string {
   return basePath && path.startsWith(basePath)
@@ -242,17 +256,28 @@ function PresenceHeartbeat() {
   const { getToken } = useAuth();
 
   useEffect(() => {
-    if (!isLoaded || !isSignedIn) return;
+    if (!isLoaded) return;
 
     let cancelled = false;
+    const visitorId = getAnonymousVisitorId();
+    if (!visitorId) return;
     const ping = async () => {
       try {
-        const token = await getToken();
-        if (!token || cancelled) return;
-        await fetch(`${basePath}/api/users/heartbeat`, {
+        const token = isSignedIn ? await getToken() : null;
+        if (cancelled || (isSignedIn && !token)) return;
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (token) headers.Authorization = `Bearer ${token}`;
+        await fetch(`${basePath}/api/users/anonymous-heartbeat`, {
           method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
+          headers,
+          body: JSON.stringify({ visitorId }),
         });
+        if (token) {
+          await fetch(`${basePath}/api/users/heartbeat`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` },
+          });
+        }
       } catch {}
     };
 

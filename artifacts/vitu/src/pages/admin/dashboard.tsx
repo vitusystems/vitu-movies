@@ -184,15 +184,26 @@ export default function AdminDashboard() {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold text-foreground flex items-center gap-2">
-                    {card.value}
-                    {card.live && (
-                      <span className="relative flex h-2 w-2">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
-                      </span>
-                    )}
-                  </div>
+                  {card.live ? (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-muted-foreground">With accounts</span>
+                        <span className="flex items-center gap-2 text-xl font-bold text-foreground">
+                          {(stats?.onlineUsers ?? 0).toLocaleString()}
+                          <span className="relative flex h-2 w-2" aria-label="Live">
+                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75" />
+                            <span className="relative inline-flex h-2 w-2 rounded-full bg-green-500" />
+                          </span>
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2">
+                        <span className="text-xs text-muted-foreground">Without accounts</span>
+                        <span className="text-xl font-bold text-foreground">{(stats?.onlineAnonymousUsers ?? 0).toLocaleString()}</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-2xl font-bold text-foreground">{card.value}</div>
+                  )}
                 </CardContent>
               </Card>
             );

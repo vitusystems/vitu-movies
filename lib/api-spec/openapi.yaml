@@ -1040,6 +1040,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/SuccessResponse"
 
+  /users/anonymous-heartbeat:
+    post:
+      operationId: heartbeatAnonymousPresence
+      tags: [users]
+      summary: Update anonymous visitor presence or remove it after sign-in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnonymousPresenceInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
   /users/signin-event:
     post:
       operationId: recordSignin
@@ -2997,7 +3016,17 @@ components:
           type: integer
         onlineUsers:
           type: integer
-      required: [totalMovies, totalUsers, subscribedUsers, freeMovies, featuredMovies, totalViews, topMovies]
+        onlineAnonymousUsers:
+          type: integer
+      required: [totalMovies, totalUsers, subscribedUsers, freeMovies, featuredMovies, totalViews, topMovies, onlineUsers, onlineAnonymousUsers]
+
+    AnonymousPresenceInput:
+      type: object
+      properties:
+        visitorId:
+          type: string
+          format: uuid
+      required: [visitorId]
 
     OnlineUsersResponse:
       type: object

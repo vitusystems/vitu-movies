@@ -777,7 +777,12 @@ export interface AdminStats {
   totalViews: number;
   topMovies: AdminStatsTopMoviesItem[];
   totalDownloads?: number;
-  onlineUsers?: number;
+  onlineUsers: number;
+  onlineAnonymousUsers: number;
+}
+
+export interface AnonymousPresenceInput {
+  visitorId: string;
 }
 
 export interface OnlineUsersResponse {

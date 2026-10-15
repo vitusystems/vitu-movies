@@ -1,15 +1,16 @@
 import { Router } from "express";
 import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
-import { usersTable, signinEventsTable, deviceSessionsTable, downloadsTable, moviesTable } from "@workspace/db";
-import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
-import { CreateUserBody, GetMyDownloadHistoryResponse, GetUserSubscriptionParams, GrantUserSubscriptionParams, GrantUserSubscriptionBody } from "@workspace/api-zod";
+import { usersTable, signinEventsTable, deviceSessionsTable, downloadsTable, moviesTable, anonymousPresenceTable } from "@workspace/db";
+import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { CreateUserBody, GetMyDownloadHistoryResponse, GetUserSubscriptionParams, GrantUserSubscriptionParams, GrantUserSubscriptionBody, HeartbeatAnonymousPresenceBody } from "@workspace/api-zod";
 import { requireAdmin } from "../lib/admin-auth";
 import { touchDeviceSession } from "../lib/device-sessions";
 import { deviceLimitForUser, getPlanDurationDays, normalizePlanDuration, isSubscriptionActive } from "../lib/subscription-entitlements";
 import { sendPushToUser } from "../lib/push-helpers";
 
 const router = Router();
+let lastAnonymousPresenceCleanupAt = 0;
 
 const REFERRAL_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function generateReferralCode(): string {
@@ -293,6 +294,31 @@ router.post("/heartbeat", async (req, res) => {
     .set({ lastSeenAt: new Date() })
     .where(eq(usersTable.clerkUserId, auth.userId));
 
+  return res.json({ success: true, message: "ok" });
+});
+
+router.post("/anonymous-heartbeat", async (req, res) => {
+  const parsed = HeartbeatAnonymousPresenceBody.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
+
+  const { visitorId } = parsed.data;
+  const auth = getAuth(req);
+  if (auth?.userId) {
+    await db.delete(anonymousPresenceTable).where(eq(anonymousPresenceTable.visitorId, visitorId));
+  } else {
+    const now = new Date();
+    await db.insert(anonymousPresenceTable).values({ visitorId, lastSeenAt: now }).onConflictDoUpdate({
+      target: anonymousPresenceTable.visitorId,
+      set: { lastSeenAt: now },
+    });
+    if (now.getTime() - lastAnonymousPresenceCleanupAt > 60 * 60 * 1000) {
+      lastAnonymousPresenceCleanupAt = now.getTime();
+      await db.delete(anonymousPresenceTable).where(lt(
+        anonymousPresenceTable.lastSeenAt,
+        new Date(now.getTime() - 24 * 60 * 60 * 1000),
+      ));
+    }
+  }
   return res.json({ success: true, message: "ok" });
 });
 

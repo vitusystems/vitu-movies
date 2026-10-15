@@ -2,6 +2,7 @@ import { Router } from "express";
 import { db } from "@workspace/db";
 import {
   commentsTable,
+  anonymousPresenceTable,
   downloadsTable,
   helpRequestsTable,
   likesTable,
@@ -73,7 +74,7 @@ router.post("/logout", async (req, res) => {
 
 router.get("/stats", async (_req, res) => {
   const onlineSince = new Date(Date.now() - ONLINE_WINDOW_MINUTES * 60 * 1000);
-  const [totalMovies, totalUsers, subscribedUsers, freeMovies, featuredMovies, totalViews, topMovies, totalDownloads, onlineUsers] = await Promise.all([
+  const [totalMovies, totalUsers, subscribedUsers, freeMovies, featuredMovies, totalViews, topMovies, totalDownloads, onlineUsers, onlineAnonymousUsers] = await Promise.all([
     db.select({ count: sql<number>`count(*)` }).from(moviesTable),
     db.select({ count: sql<number>`count(*)` }).from(usersTable),
     db.select({ count: sql<number>`count(*)` }).from(usersTable).where(eq(usersTable.isSubscribed, true)),
@@ -86,6 +87,7 @@ router.get("/stats", async (_req, res) => {
       .limit(5),
     db.select({ count: sql<number>`count(*)` }).from(downloadsTable),
     db.select({ count: sql<number>`count(*)` }).from(usersTable).where(gte(usersTable.lastSeenAt, onlineSince)),
+    db.select({ count: sql<number>`count(*)` }).from(anonymousPresenceTable).where(gte(anonymousPresenceTable.lastSeenAt, onlineSince)),
   ]);
 
   return res.json({
@@ -98,6 +100,7 @@ router.get("/stats", async (_req, res) => {
     topMovies: topMovies.map((m) => ({ id: m.id, title: m.title, viewCount: Number(m.viewCount ?? 0) })),
     totalDownloads: Number(totalDownloads[0]?.count ?? 0),
     onlineUsers: Number(onlineUsers[0]?.count ?? 0),
+    onlineAnonymousUsers: Number(onlineAnonymousUsers[0]?.count ?? 0),
   });
 });
 

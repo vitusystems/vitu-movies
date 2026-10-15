@@ -30,6 +30,7 @@ import type {
   AnnouncementPollState,
   AnnouncementPollVoteInput,
   AnnouncementUpdate,
+  AnonymousPresenceInput,
   ChangePasswordBody,
   CreateHelpRequestInput,
   CreateMarzPayCheckout201,
@@ -3929,6 +3930,93 @@ export const useUserHeartbeat = <
   TContext
 > => {
   return useMutation(getUserHeartbeatMutationOptions(options));
+};
+
+/**
+ * @summary Update anonymous visitor presence or remove it after sign-in
+ */
+export const getHeartbeatAnonymousPresenceUrl = () => {
+  return `/api/users/anonymous-heartbeat`;
+};
+
+export const heartbeatAnonymousPresence = async (
+  anonymousPresenceInput: AnonymousPresenceInput,
+  options?: RequestInit,
+): Promise<SuccessResponse> => {
+  return customFetch<SuccessResponse>(getHeartbeatAnonymousPresenceUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(anonymousPresenceInput),
+  });
+};
+
+export const getHeartbeatAnonymousPresenceMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof heartbeatAnonymousPresence>>,
+    TError,
+    { data: BodyType<AnonymousPresenceInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof heartbeatAnonymousPresence>>,
+  TError,
+  { data: BodyType<AnonymousPresenceInput> },
+  TContext
+> => {
+  const mutationKey = ["heartbeatAnonymousPresence"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof heartbeatAnonymousPresence>>,
+    { data: BodyType<AnonymousPresenceInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return heartbeatAnonymousPresence(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type HeartbeatAnonymousPresenceMutationResult = NonNullable<
+  Awaited<ReturnType<typeof heartbeatAnonymousPresence>>
+>;
+export type HeartbeatAnonymousPresenceMutationBody =
+  BodyType<AnonymousPresenceInput>;
+export type HeartbeatAnonymousPresenceMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Update anonymous visitor presence or remove it after sign-in
+ */
+export const useHeartbeatAnonymousPresence = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof heartbeatAnonymousPresence>>,
+    TError,
+    { data: BodyType<AnonymousPresenceInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof heartbeatAnonymousPresence>>,
+  TError,
+  { data: BodyType<AnonymousPresenceInput> },
+  TContext
+> => {
+  return useMutation(getHeartbeatAnonymousPresenceMutationOptions(options));
 };
 
 /**

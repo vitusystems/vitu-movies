@@ -910,7 +910,8 @@ export const GetAdminStatsResponse = zod.object({
     }),
   ),
   totalDownloads: zod.number().optional(),
-  onlineUsers: zod.number().optional(),
+  onlineUsers: zod.number(),
+  onlineAnonymousUsers: zod.number(),
 });
 
 /**
@@ -1027,6 +1028,18 @@ export const GetAnalyticsResponse = zod.object({
  * @summary Mark current user as online
  */
 export const UserHeartbeatResponse = zod.object({
+  success: zod.boolean(),
+  message: zod.string(),
+});
+
+/**
+ * @summary Update anonymous visitor presence or remove it after sign-in
+ */
+export const HeartbeatAnonymousPresenceBody = zod.object({
+  visitorId: zod.string().uuid(),
+});
+
+export const HeartbeatAnonymousPresenceResponse = zod.object({
   success: zod.boolean(),
   message: zod.string(),
 });
