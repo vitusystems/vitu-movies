@@ -27,3 +27,56 @@ export function getMovieShareUrl(movieId: number): string {
   const token = encodeMovieShareToken(movieId);
   return new URL(`${basePath}/m/${token}`, window.location.origin).toString();
 }
+
+export interface MovieShareMetadata {
+  id: number;
+  title: string;
+  description: string;
+  imageUrl: string;
+  rating: string;
+  duration: string;
+  year: number;
+}
+
+export async function shareMovieMetadata(movie: MovieShareMetadata): Promise<"shared" | "copied"> {
+  const url = getMovieShareUrl(movie.id);
+  const text = [
+    movie.title,
+    movie.description,
+    `Rating: ${movie.rating}`,
+    `Duration: ${movie.duration}`,
+    `Release date: ${movie.year}`,
+    `Poster: ${movie.imageUrl}`,
+    `Watch: ${url}`,
+  ].filter(Boolean).join("\n");
+
+  if (navigator.share) {
+    let posterFile: File | undefined;
+    const canShare = (navigator as { canShare?: (data?: ShareData) => boolean }).canShare;
+    if (canShare && movie.imageUrl) {
+      try {
+        const response = await fetch(movie.imageUrl);
+        if (response.ok) {
+          const blob = await response.blob();
+          if (blob.type.startsWith("image/")) {
+            posterFile = new File([blob], `${movie.title.replace(/[^\w-]+/g, "-")}-poster`, {
+              type: blob.type,
+            });
+          }
+        }
+      } catch {
+        // Some poster hosts block cross-origin reads; the poster URL remains in the shared text.
+      }
+    }
+
+    const shareData: ShareData = { title: movie.title, text, url };
+    if (posterFile && canShare?.({ files: [posterFile] })) {
+      shareData.files = [posterFile];
+    }
+    await navigator.share(shareData);
+    return "shared";
+  }
+
+  await navigator.clipboard.writeText(text);
+  return "copied";
+}

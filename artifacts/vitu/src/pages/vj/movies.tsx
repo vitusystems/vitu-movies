@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { MovieShareButton } from "@/components/movie-share-button";
 
 type Row = VjMovie;
 
@@ -230,6 +231,7 @@ export default function VjMovies() {
                   <TableCell className="text-xs text-muted-foreground">{new Date(m.createdAt).toLocaleDateString()}</TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-1">
+                      <MovieShareButton movie={m} />
                       <Button type="button" size="icon" variant="ghost" aria-label={`Edit ${m.title}`} data-testid={`button-edit-vj-movie-${m.id}`} onClick={() => openEdit(m)}>
                         <Pencil size={16} />
                       </Button>

@@ -23,6 +23,7 @@ import { adminJson } from "@/lib/vj-fetch";
 import { Progress } from "@/components/ui/progress";
 import { Link } from "wouter";
 import { openUploadWindow } from "@/components/upload-window-manager";
+import { MovieShareButton } from "@/components/movie-share-button";
 
 interface Episode { ep: number; title: string; url: string; }
 interface Season { season: number; episodes: Episode[]; }
@@ -620,6 +621,7 @@ export default function AdminMovies() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
+                        <MovieShareButton movie={movie} />
                         {!movie.isPublished && movie.streamingReady && (
                           <Button
                             variant="outline"
