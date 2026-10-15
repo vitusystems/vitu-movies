@@ -38,9 +38,9 @@ export interface MovieShareMetadata {
   year: number;
 }
 
-export async function shareMovieMetadata(movie: MovieShareMetadata): Promise<"shared" | "copied"> {
+export function formatMovieShareText(movie: MovieShareMetadata): string {
   const url = getMovieShareUrl(movie.id);
-  const text = [
+  return [
     movie.title,
     movie.description,
     `Rating: ${movie.rating}`,
@@ -49,6 +49,13 @@ export async function shareMovieMetadata(movie: MovieShareMetadata): Promise<"sh
     `Poster: ${movie.imageUrl}`,
     `Watch: ${url}`,
   ].filter(Boolean).join("\n");
+}
+
+export async function shareMovieMetadata(
+  movie: MovieShareMetadata,
+): Promise<"shared" | "copied" | { manualText: string }> {
+  const url = getMovieShareUrl(movie.id);
+  const text = formatMovieShareText(movie);
 
   if (navigator.share) {
     let posterFile: File | undefined;
@@ -72,11 +79,28 @@ export async function shareMovieMetadata(movie: MovieShareMetadata): Promise<"sh
     const shareData: ShareData = { title: movie.title, text, url };
     if (posterFile && canShare?.({ files: [posterFile] })) {
       shareData.files = [posterFile];
+      try {
+        await navigator.share(shareData);
+        return "shared";
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") throw error;
+        // A browser may reject sharing files while still allowing a regular link share.
+      }
     }
-    await navigator.share(shareData);
-    return "shared";
+
+    try {
+      await navigator.share({ title: movie.title, text, url });
+      return "shared";
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
+      // Continue with clipboard/manual copy when the browser blocks its share sheet.
+    }
   }
 
-  await navigator.clipboard.writeText(text);
-  return "copied";
+  try {
+    await navigator.clipboard.writeText(text);
+    return "copied";
+  } catch {
+    return { manualText: text };
+  }
 }
