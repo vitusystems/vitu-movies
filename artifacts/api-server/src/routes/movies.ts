@@ -32,6 +32,79 @@ import {
 const router = Router();
 const MAX_WATCH_HEARTBEAT_SECONDS = 30;
 
+function decodeMovieShareToken(token: string): number | null {
+  const match = /^v1_([A-Za-z0-9_-]+)$/.exec(token);
+  if (!match) return null;
+  try {
+    const base64 = match[1].replace(/-/g, "+").replace(/_/g, "/");
+    const decoded = Buffer.from(base64 + "=".repeat((4 - (base64.length % 4)) % 4), "base64").toString("utf8");
+    if (!/^[1-9]\d*$/.test(decoded)) return null;
+    const id = Number(decoded);
+    return Number.isSafeInteger(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[char]!);
+}
+
+router.get("/share/:token", async (req, res) => {
+  const movieId = decodeMovieShareToken(req.params.token);
+  if (!movieId) return res.status(404).send("Movie not found");
+
+  const [movie] = await db.select({
+    title: moviesTable.title,
+    description: moviesTable.description,
+    imageUrl: moviesTable.imageUrl,
+  }).from(moviesTable).where(and(
+    eq(moviesTable.id, movieId),
+    eq(moviesTable.isPublished, true),
+  )).limit(1);
+  if (!movie) return res.status(404).send("Movie not found");
+
+  const forwardedProto = req.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const protocol = forwardedProto === "https" || forwardedProto === "http" ? forwardedProto : req.protocol;
+  const host = (req.get("x-forwarded-host") ?? req.get("host"))?.split(",")[0]?.trim();
+  if (!host || /[\\/?#@\s]/.test(host)) return res.status(400).send("Invalid host");
+  const origin = new URL(`${protocol}://${host}`).origin;
+  const appUrl = new URL(`/m/${encodeURIComponent(req.params.token)}`, origin).toString();
+  const posterUrl = imageUrlForClient(movie.imageUrl, req);
+  const poster = posterUrl ? new URL(posterUrl, origin) : null;
+  if (poster?.pathname === "/api/media/image") {
+    poster.protocol = `${protocol}:`;
+    poster.host = host;
+  }
+  const absolutePosterUrl = poster?.toString() ?? "";
+  const title = escapeHtml(movie.title);
+  const description = escapeHtml(movie.description);
+  const image = escapeHtml(absolutePosterUrl);
+  const safeAppUrl = escapeHtml(appUrl);
+
+  res.set({
+    "Cache-Control": "public, max-age=300",
+    "Content-Type": "text/html; charset=utf-8",
+    "X-Robots-Tag": "noindex",
+  });
+  return res.send(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title} | Vitu Movies</title><meta name="description" content="${description}">
+<meta property="og:type" content="website"><meta property="og:title" content="${title}">
+<meta property="og:description" content="${description}"><meta property="og:image" content="${image}">
+<meta property="og:url" content="${safeAppUrl}"><meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${description}">
+<meta name="twitter:image" content="${image}"><meta http-equiv="refresh" content="0;url=${safeAppUrl}">
+<link rel="canonical" href="${safeAppUrl}"><script>location.replace(${JSON.stringify(appUrl)})</script>
+</head><body><p>Opening <a href="${safeAppUrl}">${title}</a> in Vitu Movies…</p></body></html>`);
+});
+
 function episodeVideoUrls(seasons: unknown): string[] {
   const parsed = seasonsSchema.safeParse(seasons);
   return parsed.success ? parsed.data.flatMap((season) => season.episodes.map((episode) => episode.url)) : [];

@@ -25,7 +25,7 @@ export function decodeMovieShareToken(token: string): number | null {
 
 export function getMovieShareUrl(movieId: number): string {
   const token = encodeMovieShareToken(movieId);
-  return new URL(`${basePath}/m/${token}`, window.location.origin).toString();
+  return new URL(`${basePath}/api/movies/share/${token}`, window.location.origin).toString();
 }
 
 export interface MovieShareMetadata {
@@ -48,38 +48,6 @@ export async function shareMovieMetadata(
   const description = movie.description.trim();
 
   if (navigator.share) {
-    let posterFile: File | undefined;
-    const canShare = (navigator as { canShare?: (data?: ShareData) => boolean }).canShare?.bind(navigator);
-    if (canShare && movie.imageUrl) {
-      try {
-        const response = await fetch(movie.imageUrl);
-        if (response.ok) {
-          const blob = await response.blob();
-          if (blob.type.startsWith("image/")) {
-            const extension = blob.type.split("/")[1]?.split("+")[0] || "jpg";
-            const filename = movie.title.replace(/[^\w-]+/g, "-") || "movie";
-            posterFile = new File([blob], `${filename}-poster.${extension}`, {
-              type: blob.type,
-            });
-          }
-        }
-      } catch {
-        // Some poster hosts block cross-origin reads; continue with the description and encoded link.
-      }
-    }
-
-    const shareData: ShareData = { text: description, url };
-    if (posterFile && canShare?.({ files: [posterFile] })) {
-      shareData.files = [posterFile];
-      try {
-        await navigator.share(shareData);
-        return "shared";
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") throw error;
-        // A browser may reject sharing files while still allowing a regular link share.
-      }
-    }
-
     try {
       await navigator.share({ text: description, url });
       return "shared";
