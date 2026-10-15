@@ -52,7 +52,7 @@ export async function shareMovieMetadata(movie: MovieShareMetadata): Promise<"sh
 
   if (navigator.share) {
     let posterFile: File | undefined;
-    const canShare = (navigator as { canShare?: (data?: ShareData) => boolean }).canShare;
+    const canShare = (navigator as { canShare?: (data?: ShareData) => boolean }).canShare?.bind(navigator);
     if (canShare && movie.imageUrl) {
       try {
         const response = await fetch(movie.imageUrl);
