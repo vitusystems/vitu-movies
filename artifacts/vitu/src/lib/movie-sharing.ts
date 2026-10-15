@@ -33,22 +33,11 @@ export interface MovieShareMetadata {
   title: string;
   description: string;
   imageUrl: string;
-  rating: string;
-  duration: string;
-  year: number;
 }
 
 export function formatMovieShareText(movie: MovieShareMetadata): string {
   const url = getMovieShareUrl(movie.id);
-  return [
-    movie.title,
-    movie.description,
-    `Rating: ${movie.rating}`,
-    `Duration: ${movie.duration}`,
-    `Release date: ${movie.year}`,
-    `Poster: ${movie.imageUrl}`,
-    `Watch: ${url}`,
-  ].filter(Boolean).join("\n");
+  return [movie.description.trim(), url].filter(Boolean).join("\n");
 }
 
 export async function shareMovieMetadata(
@@ -56,6 +45,7 @@ export async function shareMovieMetadata(
 ): Promise<"shared" | "copied" | { manualText: string }> {
   const url = getMovieShareUrl(movie.id);
   const text = formatMovieShareText(movie);
+  const description = movie.description.trim();
 
   if (navigator.share) {
     let posterFile: File | undefined;
@@ -66,17 +56,19 @@ export async function shareMovieMetadata(
         if (response.ok) {
           const blob = await response.blob();
           if (blob.type.startsWith("image/")) {
-            posterFile = new File([blob], `${movie.title.replace(/[^\w-]+/g, "-")}-poster`, {
+            const extension = blob.type.split("/")[1]?.split("+")[0] || "jpg";
+            const filename = movie.title.replace(/[^\w-]+/g, "-") || "movie";
+            posterFile = new File([blob], `${filename}-poster.${extension}`, {
               type: blob.type,
             });
           }
         }
       } catch {
-        // Some poster hosts block cross-origin reads; the poster URL remains in the shared text.
+        // Some poster hosts block cross-origin reads; continue with the description and encoded link.
       }
     }
 
-    const shareData: ShareData = { title: movie.title, text, url };
+    const shareData: ShareData = { text: description, url };
     if (posterFile && canShare?.({ files: [posterFile] })) {
       shareData.files = [posterFile];
       try {
@@ -89,7 +81,7 @@ export async function shareMovieMetadata(
     }
 
     try {
-      await navigator.share({ title: movie.title, text, url });
+      await navigator.share({ text: description, url });
       return "shared";
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
