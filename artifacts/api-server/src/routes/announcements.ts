@@ -2,7 +2,7 @@ import { Router } from "express";
 import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
 import { announcementsTable, announcementPollVotesTable, usersTable } from "@workspace/db";
-import { eq, and, lte, gte, or, isNull, inArray, sql } from "drizzle-orm";
+import { eq, and, lte, gte, or, isNull, inArray, sql, desc } from "drizzle-orm";
 import { logger } from "../lib/logger";
 import { requireAdmin } from "../lib/admin-auth";
 import {
@@ -122,6 +122,76 @@ router.get("/", requireAdmin, async (_req, res) => {
   } catch (err) {
     logger.error({ err }, "Failed to fetch announcements");
     return res.status(500).json({ error: "Failed to fetch announcements" });
+  }
+});
+
+router.get("/performance", requireAdmin, async (_req, res) => {
+  try {
+    const now = new Date();
+    const [announcements, voteRows] = await Promise.all([
+      db.select({
+        id: announcementsTable.id,
+        heading: announcementsTable.heading,
+        body: announcementsTable.body,
+        isActive: announcementsTable.isActive,
+        startAt: announcementsTable.startAt,
+        endAt: announcementsTable.endAt,
+        displayMode: announcementsTable.displayMode,
+        pollOptions: announcementsTable.pollOptions,
+        createdAt: announcementsTable.createdAt,
+      }).from(announcementsTable).orderBy(desc(announcementsTable.createdAt)),
+      db.select({
+        announcementId: announcementPollVotesTable.announcementId,
+        optionIndex: announcementPollVotesTable.optionIndex,
+        votes: sql<number>`count(*)::int`,
+      }).from(announcementPollVotesTable)
+        .groupBy(announcementPollVotesTable.announcementId, announcementPollVotesTable.optionIndex),
+    ]);
+
+    const counts = new Map<number, number[]>();
+    for (const row of announcements) {
+      if (row.pollOptions?.length) counts.set(row.id, row.pollOptions.map(() => 0));
+    }
+    for (const vote of voteRows) {
+      const rowCounts = counts.get(vote.announcementId);
+      if (rowCounts && vote.optionIndex >= 0 && vote.optionIndex < rowCounts.length) {
+        rowCounts[vote.optionIndex] = Number(vote.votes);
+      }
+    }
+    const items = announcements.map((row) => {
+      const voteCounts = counts.get(row.id) ?? [];
+      const totalVotes = voteCounts.reduce((total, count) => total + count, 0);
+      const active = row.isActive
+        && (!row.startAt || row.startAt <= now)
+        && (!row.endAt || row.endAt >= now);
+      return {
+        id: row.id,
+        title: row.heading || row.body.slice(0, 90) || `Announcement ${row.id}`,
+        displayMode: row.displayMode === "popup" ? "popup" : "banner",
+        status: active ? "active" : row.isActive && row.startAt && row.startAt > now ? "scheduled" : "inactive",
+        createdAt: row.createdAt.toISOString(),
+        poll: row.pollOptions?.length ? {
+          totalVotes,
+          options: row.pollOptions.map((label, index) => ({
+            label,
+            votes: voteCounts[index] ?? 0,
+            percentage: totalVotes ? Math.round(((voteCounts[index] ?? 0) / totalVotes) * 100) : 0,
+          })),
+        } : null,
+      };
+    });
+    return res.json({
+      summary: {
+        totalAnnouncements: items.length,
+        activeAnnouncements: items.filter((item) => item.status === "active").length,
+        polls: items.filter((item) => item.poll !== null).length,
+        totalVotes: items.reduce((total, item) => total + (item.poll?.totalVotes ?? 0), 0),
+      },
+      announcements: items,
+    });
+  } catch (err) {
+    logger.error({ err }, "Failed to fetch announcement performance");
+    return res.status(500).json({ error: "Failed to fetch announcement performance" });
   }
 });
 

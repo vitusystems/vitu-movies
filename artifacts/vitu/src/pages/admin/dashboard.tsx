@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   useGetAdminStats,
   useGetMovieDownloads,
@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Film, Users, Crown, Gift, Star, Eye, TrendingUp, Download, Wifi, BarChart3, RefreshCw, ExternalLink, LifeBuoy } from "lucide-react";
 import { Link } from "wouter";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -32,10 +33,27 @@ const RANGE_LABELS: Record<Range, string> = {
   month: "Last 30 Days",
   year: "Last 12 Months",
 };
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+type AnnouncementPerformance = {
+  summary: { totalAnnouncements: number; activeAnnouncements: number; polls: number; totalVotes: number };
+  announcements: Array<{
+    id: number;
+    title: string;
+    displayMode: string;
+    status: string;
+    createdAt: string;
+    poll: null | {
+      totalVotes: number;
+      options: Array<{ label: string; votes: number; percentage: number }>;
+    };
+  }>;
+};
 
 export default function AdminDashboard() {
   const queryClient = useQueryClient();
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [performanceTab, setPerformanceTab] = useState("site");
 
   const liveQueryOpts = {
     refetchInterval: 10_000,
@@ -56,6 +74,20 @@ export default function AdminDashboard() {
     { range },
     { query: { queryKey: getGetAnalyticsQueryKey({ range }), ...liveQueryOpts } },
   );
+  const announcementPerformanceQuery = useQuery<AnnouncementPerformance>({
+    queryKey: ["/api/announcements/performance"],
+    enabled: performanceTab === "announcements",
+    refetchInterval: performanceTab === "announcements" ? 30_000 : false,
+    queryFn: async () => {
+      const token = localStorage.getItem("vitu_admin_token");
+      const response = await fetch(`${basePath}/api/announcements/performance`, {
+        headers: token ? { "x-admin-token": token } : {},
+      });
+      if (response.status === 401) throw new Error("Admin session expired. Sign in again.");
+      if (!response.ok) throw new Error("Could not load announcement performance.");
+      return response.json();
+    },
+  });
 
   const refreshAll = async () => {
     setIsRefreshing(true);
@@ -63,6 +95,7 @@ export default function AdminDashboard() {
       queryClient.refetchQueries({ queryKey: getGetAdminStatsQueryKey() }),
       queryClient.refetchQueries({ queryKey: getGetMovieDownloadsQueryKey() }),
       queryClient.refetchQueries({ queryKey: getGetAnalyticsQueryKey({ range }) }),
+      queryClient.refetchQueries({ queryKey: ["/api/announcements/performance"] }),
     ]);
     setIsRefreshing(false);
   };
@@ -229,29 +262,105 @@ export default function AdminDashboard() {
 
         {/* Analytics */}
         <Card className="border-border/50 bg-card/50">
-          <CardHeader className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <Tabs value={performanceTab} onValueChange={setPerformanceTab}>
+          <CardHeader className="flex flex-col gap-3">
             <div>
               <CardTitle className="flex items-center gap-2">
                 <BarChart3 size={18} className="text-primary" />
-                Performance Analytics
+                {performanceTab === "site" ? "Performance Analytics" : "Announcement Performance"}
               </CardTitle>
-              <p className="text-xs text-muted-foreground mt-1">{RANGE_LABELS[range]}</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {performanceTab === "site" ? RANGE_LABELS[range] : "Poll participation and current announcement status"}
+              </p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {(["day", "week", "month", "year"] as Range[]).map((r) => (
-                <Button
-                  key={r}
-                  variant={r === range ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setRange(r)}
-                  className="capitalize"
-                >
-                  {r}
-                </Button>
-              ))}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <TabsList aria-label="Dashboard performance views">
+                <TabsTrigger value="site">Site performance</TabsTrigger>
+                <TabsTrigger value="announcements">Announcements</TabsTrigger>
+              </TabsList>
+              {performanceTab === "site" && <div className="flex flex-wrap gap-2">
+                {(["day", "week", "month", "year"] as Range[]).map((r) => (
+                  <Button
+                    key={r}
+                    variant={r === range ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setRange(r)}
+                    className="capitalize"
+                  >
+                    {r}
+                  </Button>
+                ))}
+              </div>}
             </div>
           </CardHeader>
           <CardContent className="space-y-6">
+            <TabsContent value="announcements" className="space-y-6">
+              {announcementPerformanceQuery.isLoading ? <Skeleton className="h-72 rounded-lg" /> :
+              announcementPerformanceQuery.isError ? (
+                <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
+                  {announcementPerformanceQuery.error instanceof Error ? announcementPerformanceQuery.error.message : "Could not load announcement performance."}
+                  <Button className="ml-3" size="sm" variant="outline" onClick={() => void announcementPerformanceQuery.refetch()}>Retry</Button>
+                </div>
+              ) : announcementPerformanceQuery.data ? (
+                <>
+                  <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                    <TotalChip label="Announcements" value={announcementPerformanceQuery.data.summary.totalAnnouncements} color="text-primary" />
+                    <TotalChip label="Active now" value={announcementPerformanceQuery.data.summary.activeAnnouncements} color="text-emerald-400" />
+                    <TotalChip label="Polls" value={announcementPerformanceQuery.data.summary.polls} color="text-cyan-400" />
+                    <TotalChip label="Poll votes" value={announcementPerformanceQuery.data.summary.totalVotes} color="text-amber-400" />
+                  </div>
+                  <p className="text-xs text-muted-foreground">Poll totals reflect current votes. Views and link clicks are not tracked yet.</p>
+                  {announcementPerformanceQuery.data.announcements.length === 0 ? (
+                    <p className="py-10 text-center text-sm text-muted-foreground">No announcements have been created yet.</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {announcementPerformanceQuery.data.announcements.map((announcement) => (
+                        <section key={announcement.id} className="rounded-lg border border-border/50 bg-background p-4">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <h3 className="font-semibold">{announcement.title}</h3>
+                              <p className="mt-1 text-xs text-muted-foreground">
+                                {announcement.displayMode === "popup" ? "Popup" : "Banner"} · Created {new Date(announcement.createdAt).toLocaleDateString()}
+                              </p>
+                            </div>
+                            <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                              announcement.status === "active" ? "bg-emerald-500/10 text-emerald-400" :
+                              announcement.status === "scheduled" ? "bg-amber-500/10 text-amber-400" :
+                              "bg-muted text-muted-foreground"
+                            }`}>{announcement.status}</span>
+                          </div>
+                          {announcement.poll ? (
+                            <div className="mt-4 space-y-3">
+                              <div className="flex justify-between text-sm">
+                                <span className="font-medium">Poll results</span>
+                                <span className="text-muted-foreground">{announcement.poll.totalVotes.toLocaleString()} votes</span>
+                              </div>
+                              {announcement.poll.options.map((option) => (
+                                <div key={option.label} className="space-y-1.5">
+                                  <div className="flex justify-between gap-3 text-sm">
+                                    <span className="truncate">{option.label}</span>
+                                    <span className="shrink-0 tabular-nums text-muted-foreground">{option.votes.toLocaleString()} · {option.percentage}%</span>
+                                  </div>
+                                  <div
+                                    role="progressbar"
+                                    aria-label={`${option.label}: ${option.percentage}%`}
+                                    aria-valuemin={0}
+                                    aria-valuemax={100}
+                                    aria-valuenow={option.percentage}
+                                    className="h-2 overflow-hidden rounded-full bg-muted"
+                                  ><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${option.percentage}%` }} /></div>
+                                </div>
+                              ))}
+                            </div>
+                          ) : <p className="mt-3 text-sm text-muted-foreground">No poll attached to this announcement.</p>}
+                        </section>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : null}
+            </TabsContent>
+            <TabsContent value="site" className="space-y-6">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <TotalChip label="Downloads" value={totals.downloads} color="text-indigo-400" />
               <TotalChip label="Sign-ups" value={totals.signups} color="text-emerald-400" />
@@ -305,7 +414,9 @@ export default function AdminDashboard() {
                 </ResponsiveContainer>
               </div>
             )}
+            </TabsContent>
           </CardContent>
+          </Tabs>
         </Card>
 
         {/* Two columns: Top Movies + Top Downloads */}
