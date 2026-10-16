@@ -1,5 +1,6 @@
-import { index, integer, pgTable, serial, text, timestamp, boolean } from "drizzle-orm/pg-core";
+import { index, integer, pgTable, primaryKey, serial, text, timestamp, boolean } from "drizzle-orm/pg-core";
 import { usersTable } from "./users";
+import { moviesTable } from "./movies";
 
 export const developerApiAccessTable = pgTable("developer_api_access", {
   id: serial("id").primaryKey(),
@@ -35,4 +36,13 @@ export const developerApiUsageTable = pgTable("developer_api_usage", {
 }, (table) => ({
   createdIndex: index("developer_api_usage_created_at_idx").on(table.createdAt),
   userIndex: index("developer_api_usage_user_id_idx").on(table.userId),
+}));
+
+export const developerApiMovieLicensesTable = pgTable("developer_api_movie_licenses", {
+  developerUserId: integer("developer_user_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
+  movieId: integer("movie_id").notNull().references(() => moviesTable.id, { onDelete: "cascade" }),
+  assignedAt: timestamp("assigned_at").defaultNow().notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.developerUserId, table.movieId] }),
+  movieIndex: index("developer_api_movie_licenses_movie_id_idx").on(table.movieId),
 }));

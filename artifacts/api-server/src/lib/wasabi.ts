@@ -345,7 +345,7 @@ export async function presignDownloadUrl(publicUrl: string, title: string): Prom
 }
 
 /** Fresh inline source URL for a movie response; never store this expiring link in movie metadata. */
-export async function presignPlaybackUrl(publicUrl: string): Promise<string> {
+export async function presignPlaybackUrl(publicUrl: string, expiresInSeconds = 24 * 60 * 60): Promise<string> {
   if (!isWasabiConfigured) throw new Error("Wasabi not configured");
   const key = keyFromPublicUrl(publicUrl);
   if (!key || !isValidStoredVideoKey(key)) throw new Error("Video is not stored in the configured Wasabi bucket");
@@ -353,7 +353,7 @@ export async function presignPlaybackUrl(publicUrl: string): Promise<string> {
     Bucket: BUCKET,
     Key: key,
     ResponseContentDisposition: "inline",
-  }), { expiresIn: 24 * 60 * 60 });
+  }), { expiresIn: Math.max(60, Math.min(7 * 24 * 60 * 60, expiresInSeconds)) });
 }
 
 export async function deleteObject(key: string): Promise<void> {

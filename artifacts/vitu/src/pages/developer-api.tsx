@@ -43,10 +43,10 @@ export default function DeveloperApiPage() {
     finally { setBusy(false); }
   };
   if (!isSignedIn) return <main className="container mx-auto max-w-4xl space-y-6 p-8">
-    <header><p className="text-sm font-semibold uppercase tracking-widest text-primary">Vitu Movies</p><h1 className="mt-2 text-3xl font-bold">Developer API</h1><p className="mt-3 text-muted-foreground">Fetch Vitu’s published movie catalog for your website or app. API access costs UGX 70,000 per month; admins can grant time-limited trials.</p></header>
+    <header><p className="text-sm font-semibold uppercase tracking-widest text-primary">Vitu Movies</p><h1 className="mt-2 text-3xl font-bold">Developer API</h1><p className="mt-3 text-muted-foreground">Fetch movies licensed to your developer account for your website or app, including metadata and video files. API access costs UGX 70,000 per month; admins can grant time-limited trials.</p></header>
     <section className="rounded-xl border border-border bg-card p-6"><h2 className="text-xl font-semibold">Quick start</h2><p className="mt-2 text-muted-foreground">Create a Vitu account, activate access, then create a revocable API key. Keep that key on your server and send it in the <code>x-api-key</code> header.</p>
       <pre className="mt-4 overflow-x-auto rounded-lg bg-muted p-4 text-sm">{`GET ${window.location.origin}${basePath}/api/developer/v1/movies\nx-api-key: vitu_live_YOUR_KEY`}</pre>
-      <p className="mt-3 text-sm">The listing includes all published movies, both recent and older titles. Use <code>limit</code>, <code>offset</code>, and <code>q</code> to browse or search. Movie detail: <code>GET /api/developer/v1/movies/:id</code>.</p>
+      <p className="mt-3 text-sm">The listing includes only published movies licensed to your developer account. Responses include metadata and signed video file URLs that expire after one hour; the <code>videoUrlExpiresAt</code> field gives their expiry time. Use <code>limit</code>, <code>offset</code>, and <code>q</code> to browse or search. Movie detail: <code>GET /api/developer/v1/movies/:id</code>.</p>
       <p className="mt-2 text-sm">Configure a movie URL template in your developer account, such as <code>https://yourapp.com/movie/{"{id}"}</code>. Each movie response then includes a <code>shareUrl</code> that opens on your own app or website.</p>
     </section>
     <div className="flex gap-3"><Button asChild><Link href="/sign-up">Create account</Link></Button><Button asChild variant="outline"><Link href="/sign-in">Sign in</Link></Button></div>
@@ -99,7 +99,7 @@ export default function DeveloperApiPage() {
     <section className="rounded-xl border border-border bg-card p-6">
       <h2 className="text-xl font-semibold">Quick start</h2><p className="mt-2 text-muted-foreground">Only published movies are returned. Keep your API key on a trusted server; never expose it in public browser code.</p>
       <pre className="mt-4 overflow-x-auto rounded-lg bg-muted p-4 text-sm">{`curl \"${window.location.origin}${basePath}/api/developer/v1/movies\" \\\\\\n  -H \"x-api-key: vitu_live_YOUR_KEY\"`}</pre>
-      <p className="mt-3 text-sm">The list contains all published movies, new and old, and supports <code>limit</code>, <code>offset</code>, and title search with <code>q</code>. Responses include title, description, poster, genre, year, rating, duration, free/paid status, and your configured <code>shareUrl</code>. Set your URL template above (for example, <code>https://yourapp.com/movie/{"{id}"}</code>) so shared links open on your app, not Vitu.</p>
+      <p className="mt-3 text-sm">The list contains published movies licensed to your account and supports <code>limit</code>, <code>offset</code>, and title search with <code>q</code>. Responses include metadata and signed <code>videoUrl</code> links to the actual video files; links expire after one hour and their expiry is returned in <code>videoUrlExpiresAt</code>. Series include signed episode URLs. Never expose your API key in public browser code. Your configured <code>shareUrl</code> opens on your app or website.</p>
     </section>
   </main>;
 }
@@ -108,6 +108,9 @@ export function AdminDeveloperApiPage() {
   const developerApiUrl = `${window.location.origin}${basePath}/developer/api`;
   const [rows, setRows] = useState<any[]>([]);
   const [developers, setDevelopers] = useState<any[]>([]);
+  const [movieCatalog, setMovieCatalog] = useState<any[]>([]);
+  const [editingLicenseId, setEditingLicenseId] = useState<number | null>(null);
+  const [editLicenseIds, setEditLicenseIds] = useState<number[]>([]);
   const [email, setEmail] = useState("");
   const [days, setDays] = useState("30");
   const [message, setMessage] = useState("");
@@ -123,10 +126,12 @@ export function AdminDeveloperApiPage() {
     Promise.all([
       fetch(`${basePath}/api/developer/admin/usage`, { headers }),
       fetch(`${basePath}/api/developer/admin/developers`, { headers }),
-    ]).then(async ([activityResponse, developerResponse]) => {
-      if (!activityResponse.ok || !developerResponse.ok) throw new Error("Admin session expired. Sign in again.");
+      fetch(`${basePath}/api/developer/admin/movies`, { headers }),
+    ]).then(async ([activityResponse, developerResponse, movieResponse]) => {
+      if (!activityResponse.ok || !developerResponse.ok || !movieResponse.ok) throw new Error("Admin session expired. Sign in again.");
       setRows(await activityResponse.json());
       setDevelopers(await developerResponse.json());
+      setMovieCatalog(await movieResponse.json());
     }).catch((e) => setError(e instanceof Error ? e.message : "Could not load developer API data."));
   }, [refreshKey]);
   const adminRequest = async (path: string, init: RequestInit = {}) => {
@@ -144,6 +149,18 @@ export function AdminDeveloperApiPage() {
     return result;
   };
   const refresh = () => setRefreshKey((v) => v + 1);
+  const saveMovieLicenses = async (userId: number) => {
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await adminRequest(`/admin/developers/${userId}/movies`, {
+        method: "PUT", body: JSON.stringify({ movieIds: editLicenseIds }),
+      });
+      setEditingLicenseId(null);
+      setMessage("Movie licenses updated.");
+      refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not update movie licenses."); }
+    finally { setBusy(false); }
+  };
   const createDeveloper = async () => {
     setBusy(true); setError(""); setMessage("");
     try {
@@ -214,7 +231,7 @@ export function AdminDeveloperApiPage() {
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Developer accounts</h2>
-          <p className="text-sm text-muted-foreground">Pausing blocks all keys. Removing access revokes keys but keeps activity history.</p>
+          <p className="text-sm text-muted-foreground">Only assigned published movies appear in a developer’s API. API responses include one-hour signed video links. Pausing blocks all keys.</p>
           <a className="mt-1 inline-block text-sm text-primary underline underline-offset-4" href={`${basePath}/developer/api`} target="_blank" rel="noreferrer">Open developer API page</a>
           <p className="break-all font-mono text-xs text-muted-foreground">{developerApiUrl}</p>
         </div>
@@ -232,20 +249,38 @@ export function AdminDeveloperApiPage() {
         </div>
       </div>
       <table className="w-full min-w-[760px] text-left text-sm">
-        <thead><tr className="border-b border-border text-muted-foreground"><th className="p-2">Developer</th><th className="p-2">Access</th><th className="p-2">Expires</th><th className="p-2">Keys / requests</th><th className="p-2">Actions</th></tr></thead>
+         <thead><tr className="border-b border-border text-muted-foreground"><th className="p-2">Developer</th><th className="p-2">Access</th><th className="p-2">Expires</th><th className="p-2">Movies</th><th className="p-2">Keys / requests</th><th className="p-2">Actions</th></tr></thead>
         <tbody>{developers.map((developer) => <Fragment key={developer.userId}>
           <tr className="border-b border-border/50 align-top">
             <td className="p-2"><strong>{developer.name || developer.email}</strong><p className="text-xs text-muted-foreground">{developer.email}</p>{developer.isTrial && <span className="text-xs text-muted-foreground">Trial</span>}</td>
-            <td className="p-2">{developer.isPaused ? "Paused" : developer.active ? "Active" : "Expired"}</td>
+             <td className="p-2">{developer.isPaused ? "Paused" : developer.active ? "Active" : "Expired"}</td>
             <td className="p-2">{new Date(developer.expiresAt).toLocaleDateString()}</td>
+             <td className="p-2">{developer.licensedMovieIds?.length ?? 0}</td>
             <td className="p-2">{developer.activeKeyCount}/{developer.keyCount} keys · {developer.requestCount} requests</td>
             <td className="p-2"><div className="flex flex-wrap gap-2">
+               <Button size="sm" variant="outline" disabled={busy} onClick={() => {
+                 setEditingLicenseId(editingLicenseId === developer.userId ? null : developer.userId);
+                 setEditLicenseIds(developer.licensedMovieIds ?? []);
+               }}>License movies</Button>
               <Button size="sm" variant="outline" disabled={busy} onClick={() => void togglePause(developer)}>{developer.isPaused ? "Resume" : "Pause"}</Button>
               <Button size="sm" variant="outline" disabled={busy} onClick={() => startEdit(developer)}>Edit</Button>
               <Button size="sm" variant="destructive" disabled={busy} onClick={() => void deleteDeveloper(developer)}>Remove</Button>
             </div></td>
           </tr>
-          {editingId === developer.userId && <tr><td colSpan={5} className="p-3">
+           {editingLicenseId === developer.userId && <tr><td colSpan={6} className="p-3">
+             <fieldset className="space-y-3">
+               <legend className="font-medium">Published movies licensed to {developer.name || developer.email}</legend>
+               <div className="grid max-h-64 gap-2 overflow-y-auto sm:grid-cols-2">
+                 {movieCatalog.map((movie) => <label key={movie.id} className="flex items-start gap-2 rounded border border-border p-2 text-sm">
+                   <input type="checkbox" checked={editLicenseIds.includes(movie.id)} onChange={(event) => setEditLicenseIds((ids) => event.target.checked ? [...ids, movie.id] : ids.filter((id) => id !== movie.id))} />
+                   <span>{movie.title}{movie.year ? ` (${movie.year})` : ""}</span>
+                 </label>)}
+                 {movieCatalog.length === 0 && <p className="text-sm text-muted-foreground">No published movies are available to license.</p>}
+               </div>
+               <div className="flex gap-2"><Button size="sm" disabled={busy} onClick={() => void saveMovieLicenses(developer.userId)}>Save licenses</Button><Button size="sm" variant="ghost" onClick={() => setEditingLicenseId(null)}>Cancel</Button></div>
+             </fieldset>
+           </td></tr>}
+           {editingId === developer.userId && <tr><td colSpan={6} className="p-3">
             <div className="grid gap-2 sm:grid-cols-[180px_1fr_auto_auto]">
               <label className="text-xs text-muted-foreground">Access expiry<Input type="date" value={editExpiry} onChange={(e) => setEditExpiry(e.target.value)} /></label>
               <label className="text-xs text-muted-foreground">Movie link template<Input value={editTemplate} onChange={(e) => setEditTemplate(e.target.value)} placeholder="https://yourapp.com/movie/{id}" /></label>

@@ -1,17 +1,44 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { getAuth } from "@clerk/express";
-import { and, desc, eq, gt, ilike, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, ilike, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@workspace/db";
 import {
   developerApiAccessTable, developerApiKeysTable, developerApiUsageTable,
-  moviesTable, usersTable,
+  developerApiMovieLicensesTable, moviesTable, seasonsSchema, usersTable,
 } from "@workspace/db";
 import { requireAdmin } from "../lib/admin-auth";
+import { presignPlaybackUrl } from "../lib/wasabi";
 
 const router = Router();
 const hashKey = (key: string) => createHash("sha256").update(key).digest("hex");
 const API_PRICE_UGX = 70_000;
+const VIDEO_URL_TTL_SECONDS = 60 * 60;
+
+async function developerMovieResponse(movie: typeof moviesTable.$inferSelect, movieUrlTemplate: string | null) {
+  const videoUrlExpiresAt = new Date(Date.now() + VIDEO_URL_TTL_SECONDS * 1000).toISOString();
+  const parsedSeasons = seasonsSchema.safeParse(movie.seasons);
+  const seasons = parsedSeasons.success
+    ? await Promise.all(parsedSeasons.data.map(async (season) => ({
+        ...season,
+        episodes: await Promise.all(season.episodes.map(async (episode) => ({
+          ...episode,
+          url: await presignPlaybackUrl(episode.url, VIDEO_URL_TTL_SECONDS),
+        }))),
+      })))
+    : null;
+  return {
+    id: movie.id, title: movie.title, description: movie.description,
+    poster: movie.imageUrl, genre: movie.genre, year: movie.year,
+    rating: movie.rating, duration: movie.duration, isFree: movie.isFree,
+    videoUrl: await presignPlaybackUrl(movie.videoUrl, VIDEO_URL_TTL_SECONDS),
+    videoUrlExpiresAt,
+    seasons,
+    shareUrl: movieUrlTemplate
+      ? movieUrlTemplate.replaceAll("{id}", encodeURIComponent(String(movie.id)))
+      : null,
+  };
+}
 
 async function currentUser(req: Request) {
   const clerkUserId = getAuth(req)?.userId;
@@ -172,13 +199,17 @@ router.get("/v1/movies", authenticateApiKey, async (req, res) => {
   const offset = Math.max(0, Math.min(100_000, Number(req.query.offset) || 0));
   const conditions = [eq(moviesTable.isPublished, true)];
   if (query) conditions.push(ilike(moviesTable.title, `%${query}%`));
+  const licensedRows = ownerId ? await db.select({ movieId: developerApiMovieLicensesTable.movieId })
+    .from(developerApiMovieLicensesTable)
+    .where(eq(developerApiMovieLicensesTable.developerUserId, ownerId)) : [];
+  const licensedMovieIds = licensedRows.map((row) => row.movieId);
+  const licensedConditions = licensedMovieIds.length
+    ? [...conditions, inArray(moviesTable.id, licensedMovieIds)]
+    : [...conditions, sql`false`];
   const [movies, total] = await Promise.all([
-    db.select({
-      id: moviesTable.id, title: moviesTable.title, description: moviesTable.description,
-      poster: moviesTable.imageUrl, genre: moviesTable.genre, year: moviesTable.year,
-      rating: moviesTable.rating, duration: moviesTable.duration, isFree: moviesTable.isFree,
-    }).from(moviesTable).where(and(...conditions)).orderBy(desc(moviesTable.createdAt)).limit(limit).offset(offset),
-    db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(and(...conditions)),
+    db.select().from(moviesTable).where(and(...licensedConditions))
+      .orderBy(desc(moviesTable.createdAt)).limit(limit).offset(offset),
+    db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(and(...licensedConditions)),
   ]);
   await logRequest(
     (req as Request & { developerApiUserId?: number }).developerApiUserId ?? null,
@@ -186,12 +217,7 @@ router.get("/v1/movies", authenticateApiKey, async (req, res) => {
     req, 200,
   );
   return res.json({
-    movies: movies.map((movie) => ({
-      ...movie,
-      shareUrl: access?.movieUrlTemplate
-        ? access.movieUrlTemplate.replaceAll("{id}", encodeURIComponent(String(movie.id)))
-        : null,
-    })),
+    movies: await Promise.all(movies.map((movie) => developerMovieResponse(movie, access?.movieUrlTemplate ?? null))),
     total: Number(total[0]?.count ?? 0), limit, offset,
   });
 });
@@ -204,20 +230,18 @@ router.get("/v1/movies/:id", authenticateApiKey, async (req, res) => {
     await logRequest(userId, keyId, req, 400);
     return res.status(400).json({ error: "Invalid movie id" });
   }
-  const [movie] = await db.select({
-    id: moviesTable.id, title: moviesTable.title, description: moviesTable.description,
-    poster: moviesTable.imageUrl, genre: moviesTable.genre, year: moviesTable.year,
-    rating: moviesTable.rating, duration: moviesTable.duration, isFree: moviesTable.isFree,
-  }).from(moviesTable).where(and(eq(moviesTable.id, id), eq(moviesTable.isPublished, true))).limit(1);
+  const [license] = userId ? await db.select({ movieId: developerApiMovieLicensesTable.movieId })
+    .from(developerApiMovieLicensesTable).where(and(
+      eq(developerApiMovieLicensesTable.developerUserId, userId),
+      eq(developerApiMovieLicensesTable.movieId, id),
+    )).limit(1) : [];
+  const [movie] = license ? await db.select().from(moviesTable)
+    .where(and(eq(moviesTable.id, id), eq(moviesTable.isPublished, true))).limit(1) : [];
   const [access] = userId ? await db.select({ movieUrlTemplate: developerApiAccessTable.movieUrlTemplate })
     .from(developerApiAccessTable).where(eq(developerApiAccessTable.userId, userId)).limit(1) : [];
   await logRequest(userId, keyId, req, movie ? 200 : 404);
-  return movie ? res.json({
-    ...movie,
-    shareUrl: access?.movieUrlTemplate
-      ? access.movieUrlTemplate.replaceAll("{id}", encodeURIComponent(String(movie.id)))
-      : null,
-  }) : res.status(404).json({ error: "Movie not found" });
+  return movie ? res.json(await developerMovieResponse(movie, access?.movieUrlTemplate ?? null))
+    : res.status(404).json({ error: "Movie not found or not licensed to this developer" });
 });
 
 router.get("/admin/usage", requireAdmin, async (req, res) => {
@@ -252,6 +276,16 @@ router.get("/admin/developers", requireAdmin, async (_req, res) => {
   }).from(developerApiAccessTable)
     .innerJoin(usersTable, eq(developerApiAccessTable.userId, usersTable.id))
     .orderBy(desc(developerApiAccessTable.updatedAt));
+  const licenseRows = await db.select({
+    developerUserId: developerApiMovieLicensesTable.developerUserId,
+    movieId: developerApiMovieLicensesTable.movieId,
+  }).from(developerApiMovieLicensesTable);
+  const movieIdsByDeveloper = new Map<number, number[]>();
+  for (const license of licenseRows) {
+    const ids = movieIdsByDeveloper.get(license.developerUserId) ?? [];
+    ids.push(license.movieId);
+    movieIdsByDeveloper.set(license.developerUserId, ids);
+  }
   return res.json(rows.map((row) => ({
     ...row,
     expiresAt: row.expiresAt.toISOString(),
@@ -260,7 +294,45 @@ router.get("/admin/developers", requireAdmin, async (_req, res) => {
     activeKeyCount: Number(row.activeKeyCount),
     requestCount: Number(row.requestCount),
     active: row.expiresAt > new Date() && !row.isPaused,
+    licensedMovieIds: movieIdsByDeveloper.get(row.userId) ?? [],
   })));
+});
+
+router.get("/admin/movies", requireAdmin, async (_req, res) => {
+  const movies = await db.select({
+    id: moviesTable.id, title: moviesTable.title, year: moviesTable.year,
+  }).from(moviesTable).where(eq(moviesTable.isPublished, true)).orderBy(moviesTable.title);
+  return res.json(movies);
+});
+
+router.put("/admin/developers/:userId/movies", requireAdmin, async (req, res) => {
+  const userId = Number(req.params.userId);
+  const rawIds = req.body?.movieIds;
+  if (!Number.isSafeInteger(userId) || userId <= 0 || !Array.isArray(rawIds)
+    || rawIds.some((id: unknown) => !Number.isSafeInteger(id) || Number(id) <= 0)) {
+    return res.status(400).json({ error: "Provide a developer account and an array of published movie IDs." });
+  }
+  const movieIds = [...new Set(rawIds as number[])];
+  const [account] = await db.select({ userId: developerApiAccessTable.userId })
+    .from(developerApiAccessTable).where(eq(developerApiAccessTable.userId, userId)).limit(1);
+  if (!account) return res.status(404).json({ error: "Developer API account not found." });
+  const published = movieIds.length
+    ? await db.select({ id: moviesTable.id }).from(moviesTable)
+      .where(and(eq(moviesTable.isPublished, true), inArray(moviesTable.id, movieIds)))
+    : [];
+  if (published.length !== movieIds.length) {
+    return res.status(400).json({ error: "Only published movies can be licensed to a developer." });
+  }
+  await db.transaction(async (tx) => {
+    await tx.delete(developerApiMovieLicensesTable)
+      .where(eq(developerApiMovieLicensesTable.developerUserId, userId));
+    if (movieIds.length) {
+      await tx.insert(developerApiMovieLicensesTable).values(movieIds.map((movieId) => ({
+        developerUserId: userId, movieId,
+      })));
+    }
+  });
+  return res.json({ success: true, licensedMovieIds: movieIds });
 });
 
 router.post("/admin/developers", requireAdmin, async (req, res) => {
