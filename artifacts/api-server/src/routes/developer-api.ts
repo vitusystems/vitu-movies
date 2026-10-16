@@ -41,11 +41,39 @@ router.get("/me", async (req, res) => {
       expiresAt: access.expiresAt.toISOString(),
       active: access.expiresAt > new Date(),
       isTrial: access.isTrial,
+      movieUrlTemplate: access.movieUrlTemplate,
     } : null,
     keys,
     requests: Number(usage?.total ?? 0),
     priceUgx: API_PRICE_UGX,
   });
+});
+
+router.put("/settings", async (req, res) => {
+  const user = await currentUser(req);
+  if (!user) return res.status(401).json({ error: "Sign in required" });
+  const template = typeof req.body?.movieUrlTemplate === "string"
+    ? req.body.movieUrlTemplate.trim()
+    : "";
+  if (template) {
+    if (template.length > 500 || !template.includes("{id}")) {
+      return res.status(400).json({ error: "Use a movie URL containing the {id} placeholder." });
+    }
+    try {
+      const parsed = new URL(template.replaceAll("{id}", "123"));
+      if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) {
+        return res.status(400).json({ error: "Enter a valid public http or https movie URL." });
+      }
+    } catch {
+      return res.status(400).json({ error: "Enter a valid movie URL containing {id}." });
+    }
+  }
+  const [updated] = await db.update(developerApiAccessTable)
+    .set({ movieUrlTemplate: template || null, updatedAt: new Date() })
+    .where(eq(developerApiAccessTable.userId, user.id))
+    .returning({ movieUrlTemplate: developerApiAccessTable.movieUrlTemplate });
+  if (!updated) return res.status(403).json({ error: "Activate API access before configuring movie links." });
+  return res.json(updated);
 });
 
 router.post("/keys", async (req, res) => {
@@ -121,6 +149,9 @@ async function authenticateApiKey(req: Request, res: Response, next: NextFunctio
 }
 
 router.get("/v1/movies", authenticateApiKey, async (req, res) => {
+  const ownerId = (req as Request & { developerApiUserId?: number }).developerApiUserId ?? null;
+  const [access] = ownerId ? await db.select({ movieUrlTemplate: developerApiAccessTable.movieUrlTemplate })
+    .from(developerApiAccessTable).where(eq(developerApiAccessTable.userId, ownerId)).limit(1) : [];
   const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
   const offset = Math.max(0, Math.min(100_000, Number(req.query.offset) || 0));
@@ -139,7 +170,15 @@ router.get("/v1/movies", authenticateApiKey, async (req, res) => {
     (req as Request & { developerApiKeyId?: number }).developerApiKeyId ?? null,
     req, 200,
   );
-  return res.json({ movies, total: Number(total[0]?.count ?? 0), limit, offset });
+  return res.json({
+    movies: movies.map((movie) => ({
+      ...movie,
+      shareUrl: access?.movieUrlTemplate
+        ? access.movieUrlTemplate.replaceAll("{id}", encodeURIComponent(String(movie.id)))
+        : null,
+    })),
+    total: Number(total[0]?.count ?? 0), limit, offset,
+  });
 });
 
 router.get("/v1/movies/:id", authenticateApiKey, async (req, res) => {
@@ -155,8 +194,15 @@ router.get("/v1/movies/:id", authenticateApiKey, async (req, res) => {
     poster: moviesTable.imageUrl, genre: moviesTable.genre, year: moviesTable.year,
     rating: moviesTable.rating, duration: moviesTable.duration, isFree: moviesTable.isFree,
   }).from(moviesTable).where(and(eq(moviesTable.id, id), eq(moviesTable.isPublished, true))).limit(1);
+  const [access] = userId ? await db.select({ movieUrlTemplate: developerApiAccessTable.movieUrlTemplate })
+    .from(developerApiAccessTable).where(eq(developerApiAccessTable.userId, userId)).limit(1) : [];
   await logRequest(userId, keyId, req, movie ? 200 : 404);
-  return movie ? res.json(movie) : res.status(404).json({ error: "Movie not found" });
+  return movie ? res.json({
+    ...movie,
+    shareUrl: access?.movieUrlTemplate
+      ? access.movieUrlTemplate.replaceAll("{id}", encodeURIComponent(String(movie.id)))
+      : null,
+  }) : res.status(404).json({ error: "Movie not found" });
 });
 
 router.get("/admin/usage", requireAdmin, async (req, res) => {

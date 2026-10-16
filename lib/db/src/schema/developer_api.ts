@@ -6,6 +6,7 @@ export const developerApiAccessTable = pgTable("developer_api_access", {
   userId: integer("user_id").notNull().unique().references(() => usersTable.id, { onDelete: "cascade" }),
   expiresAt: timestamp("expires_at").notNull(),
   isTrial: boolean("is_trial").notNull().default(false),
+  movieUrlTemplate: text("movie_url_template"),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
