@@ -23,7 +23,6 @@ import {
   MessageCircle,
   Facebook,
   Instagram,
-  KeyRound,
 } from "lucide-react";
 import { useClerk } from "@clerk/react";
 import { useSiteSettings } from "@/hooks/use-settings";
@@ -35,7 +34,6 @@ const mobileNavigation = [
   { href: "/translated", label: "Translated", icon: Languages },
   { href: "/clear-copies", label: "Clear copies", icon: Film },
   { href: "/profile", label: "Profile", icon: User },
-  { href: "/developer/api", label: "Developer API", icon: KeyRound },
 ];
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -174,12 +172,6 @@ export function Layout({ children }: { children: ReactNode }) {
                     >
                       <Film size={14} />
                       Subscription Plans
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link href="/developer/api" className="flex items-center gap-2 cursor-pointer">
-                      <KeyRound size={14} />
-                      Developer API
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
