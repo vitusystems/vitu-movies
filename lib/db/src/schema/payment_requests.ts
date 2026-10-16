@@ -9,6 +9,7 @@ export const paymentRequestsTable = pgTable("payment_requests", {
   userName: text("user_name").notNull(),
   planId: integer("plan_id").notNull(),
   planLabel: text("plan_label").notNull(),
+  productType: text("product_type").notNull().default("subscription"),
   priceUgx: integer("price_ugx").notNull(),
   transactionRef: text("transaction_ref").notNull(),
   paymentMethod: text("payment_method").notNull().default("MTN MoMo"),

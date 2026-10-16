@@ -16,6 +16,7 @@ import subAdminsRouter from "./sub-admins";
 import withdrawalsRouter from "./withdrawals";
 import mediaRouter from "./media";
 import helpRequestsRouter from "./help-requests";
+import developerApiRouter from "./developer-api";
 
 const router: IRouter = Router();
 
@@ -36,5 +37,6 @@ router.use("/help-requests", helpRequestsRouter);
 router.use("/two-factor", twoFactorRouter);
 router.use("/sub-admins", subAdminsRouter);
 router.use("/withdrawals", withdrawalsRouter);
+router.use("/developer", developerApiRouter);
 
 export default router;

@@ -1,0 +1,195 @@
+import { createHash, randomBytes } from "node:crypto";
+import { Router, type Request, type Response, type NextFunction } from "express";
+import { getAuth } from "@clerk/express";
+import { and, desc, eq, gt, ilike, isNull, sql } from "drizzle-orm";
+import { db } from "@workspace/db";
+import {
+  developerApiAccessTable, developerApiKeysTable, developerApiUsageTable,
+  moviesTable, usersTable,
+} from "@workspace/db";
+import { requireAdmin } from "../lib/admin-auth";
+
+const router = Router();
+const hashKey = (key: string) => createHash("sha256").update(key).digest("hex");
+const API_PRICE_UGX = 70_000;
+
+async function currentUser(req: Request) {
+  const clerkUserId = getAuth(req)?.userId;
+  if (!clerkUserId) return null;
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.clerkUserId, clerkUserId)).limit(1);
+  return user ?? null;
+}
+
+router.get("/me", async (req, res) => {
+  const user = await currentUser(req);
+  if (!user) return res.status(401).json({ error: "Sign in required" });
+  const [access] = await db.select().from(developerApiAccessTable)
+    .where(eq(developerApiAccessTable.userId, user.id)).limit(1);
+  const keys = await db.select({
+    id: developerApiKeysTable.id,
+    name: developerApiKeysTable.name,
+    prefix: developerApiKeysTable.prefix,
+    revokedAt: developerApiKeysTable.revokedAt,
+    lastUsedAt: developerApiKeysTable.lastUsedAt,
+    createdAt: developerApiKeysTable.createdAt,
+  }).from(developerApiKeysTable).where(eq(developerApiKeysTable.userId, user.id))
+    .orderBy(desc(developerApiKeysTable.createdAt));
+  const [usage] = await db.select({ total: sql<number>`count(*)` })
+    .from(developerApiUsageTable).where(eq(developerApiUsageTable.userId, user.id));
+  return res.json({
+    access: access ? {
+      expiresAt: access.expiresAt.toISOString(),
+      active: access.expiresAt > new Date(),
+      isTrial: access.isTrial,
+    } : null,
+    keys,
+    requests: Number(usage?.total ?? 0),
+    priceUgx: API_PRICE_UGX,
+  });
+});
+
+router.post("/keys", async (req, res) => {
+  const user = await currentUser(req);
+  if (!user) return res.status(401).json({ error: "Sign in required" });
+  const [access] = await db.select().from(developerApiAccessTable)
+    .where(and(eq(developerApiAccessTable.userId, user.id), gt(developerApiAccessTable.expiresAt, new Date())))
+    .limit(1);
+  if (!access) return res.status(403).json({ error: "Active API access is required" });
+  const name = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 80) : "";
+  if (!name) return res.status(400).json({ error: "Enter a name for this key" });
+  const secret = `vitu_live_${randomBytes(32).toString("base64url")}`;
+  const prefix = secret.slice(0, 16);
+  const [key] = await db.insert(developerApiKeysTable).values({
+    userId: user.id, name, prefix, keyHash: hashKey(secret),
+  }).returning({ id: developerApiKeysTable.id, name: developerApiKeysTable.name, prefix: developerApiKeysTable.prefix });
+  return res.status(201).json({ ...key, secret });
+});
+
+router.patch("/keys/:id", async (req, res) => {
+  const user = await currentUser(req);
+  if (!user) return res.status(401).json({ error: "Sign in required" });
+  const name = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 80) : "";
+  const id = Number(req.params.id);
+  if (!name || !Number.isSafeInteger(id)) return res.status(400).json({ error: "Invalid key name or id" });
+  const [updated] = await db.update(developerApiKeysTable).set({ name })
+    .where(and(eq(developerApiKeysTable.id, id), eq(developerApiKeysTable.userId, user.id), isNull(developerApiKeysTable.revokedAt)))
+    .returning({ id: developerApiKeysTable.id, name: developerApiKeysTable.name });
+  return updated ? res.json(updated) : res.status(404).json({ error: "Active API key not found" });
+});
+
+router.delete("/keys/:id", async (req, res) => {
+  const user = await currentUser(req);
+  if (!user) return res.status(401).json({ error: "Sign in required" });
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id)) return res.status(400).json({ error: "Invalid key id" });
+  const [updated] = await db.update(developerApiKeysTable).set({ revokedAt: new Date() })
+    .where(and(eq(developerApiKeysTable.id, id), eq(developerApiKeysTable.userId, user.id), isNull(developerApiKeysTable.revokedAt)))
+    .returning({ id: developerApiKeysTable.id });
+  return updated ? res.json({ success: true }) : res.status(404).json({ error: "Active API key not found" });
+});
+
+async function logRequest(userId: number | null, keyId: number | null, req: Request, statusCode: number) {
+  await db.insert(developerApiUsageTable).values({
+    userId, apiKeyId: keyId, endpoint: req.path.slice(0, 160), statusCode,
+    origin: req.get("origin")?.slice(0, 255) ?? null,
+  });
+  if (keyId) await db.update(developerApiKeysTable).set({ lastUsedAt: new Date() })
+    .where(eq(developerApiKeysTable.id, keyId));
+}
+
+async function authenticateApiKey(req: Request, res: Response, next: NextFunction) {
+  const raw = req.get("x-api-key") ?? req.get("authorization")?.replace(/^Bearer\s+/i, "");
+  if (!raw || raw.length > 160) {
+    await logRequest(null, null, req, 401);
+    return res.status(401).json({ error: "A valid Vitu API key is required" });
+  }
+  const [key] = await db.select().from(developerApiKeysTable)
+    .where(and(eq(developerApiKeysTable.keyHash, hashKey(raw)), isNull(developerApiKeysTable.revokedAt))).limit(1);
+  if (!key) {
+    await logRequest(null, null, req, 401);
+    return res.status(401).json({ error: "A valid Vitu API key is required" });
+  }
+  const [access] = await db.select().from(developerApiAccessTable)
+    .where(and(eq(developerApiAccessTable.userId, key.userId), gt(developerApiAccessTable.expiresAt, new Date()))).limit(1);
+  if (!access) {
+    await logRequest(key.userId, key.id, req, 403);
+    return res.status(403).json({ error: "API access has expired. Renew access from the Vitu developer portal." });
+  }
+  (req as Request & { developerApiUserId?: number; developerApiKeyId?: number }).developerApiUserId = key.userId;
+  (req as Request & { developerApiUserId?: number; developerApiKeyId?: number }).developerApiKeyId = key.id;
+  return next();
+}
+
+router.get("/v1/movies", authenticateApiKey, async (req, res) => {
+  const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
+  const offset = Math.max(0, Math.min(100_000, Number(req.query.offset) || 0));
+  const conditions = [eq(moviesTable.isPublished, true)];
+  if (query) conditions.push(ilike(moviesTable.title, `%${query}%`));
+  const [movies, total] = await Promise.all([
+    db.select({
+      id: moviesTable.id, title: moviesTable.title, description: moviesTable.description,
+      poster: moviesTable.imageUrl, genre: moviesTable.genre, year: moviesTable.year,
+      rating: moviesTable.rating, duration: moviesTable.duration, isFree: moviesTable.isFree,
+    }).from(moviesTable).where(and(...conditions)).orderBy(desc(moviesTable.createdAt)).limit(limit).offset(offset),
+    db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(and(...conditions)),
+  ]);
+  await logRequest(
+    (req as Request & { developerApiUserId?: number }).developerApiUserId ?? null,
+    (req as Request & { developerApiKeyId?: number }).developerApiKeyId ?? null,
+    req, 200,
+  );
+  return res.json({ movies, total: Number(total[0]?.count ?? 0), limit, offset });
+});
+
+router.get("/v1/movies/:id", authenticateApiKey, async (req, res) => {
+  const id = Number(req.params.id);
+  const userId = (req as Request & { developerApiUserId?: number }).developerApiUserId ?? null;
+  const keyId = (req as Request & { developerApiKeyId?: number }).developerApiKeyId ?? null;
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    await logRequest(userId, keyId, req, 400);
+    return res.status(400).json({ error: "Invalid movie id" });
+  }
+  const [movie] = await db.select({
+    id: moviesTable.id, title: moviesTable.title, description: moviesTable.description,
+    poster: moviesTable.imageUrl, genre: moviesTable.genre, year: moviesTable.year,
+    rating: moviesTable.rating, duration: moviesTable.duration, isFree: moviesTable.isFree,
+  }).from(moviesTable).where(and(eq(moviesTable.id, id), eq(moviesTable.isPublished, true))).limit(1);
+  await logRequest(userId, keyId, req, movie ? 200 : 404);
+  return movie ? res.json(movie) : res.status(404).json({ error: "Movie not found" });
+});
+
+router.get("/admin/usage", requireAdmin, async (req, res) => {
+  const rows = await db.select({
+    id: developerApiUsageTable.id,
+    userId: developerApiUsageTable.userId,
+    email: usersTable.email,
+    name: usersTable.name,
+    endpoint: developerApiUsageTable.endpoint,
+    statusCode: developerApiUsageTable.statusCode,
+    origin: developerApiUsageTable.origin,
+    createdAt: developerApiUsageTable.createdAt,
+  }).from(developerApiUsageTable)
+    .leftJoin(usersTable, eq(developerApiUsageTable.userId, usersTable.id))
+    .orderBy(desc(developerApiUsageTable.createdAt)).limit(500);
+  return res.json(rows);
+});
+
+router.post("/admin/trials", requireAdmin, async (req, res) => {
+  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  const days = Number(req.body?.days);
+  if (!email || !Number.isSafeInteger(days) || days < 1 || days > 90) {
+    return res.status(400).json({ error: "Enter a developer email and trial duration from 1 to 90 days" });
+  }
+  const [user] = await db.select().from(usersTable).where(eq(sql`lower(${usersTable.email})`, email)).limit(1);
+  if (!user) return res.status(404).json({ error: "No Vitu account found for that email" });
+  const [existing] = await db.select().from(developerApiAccessTable)
+    .where(eq(developerApiAccessTable.userId, user.id)).limit(1);
+  const base = existing?.expiresAt && existing.expiresAt > new Date() ? existing.expiresAt : new Date();
+  const expiresAt = new Date(base.getTime() + days * 86_400_000);
+  await db.insert(developerApiAccessTable).values({ userId: user.id, expiresAt, isTrial: true })
+    .onConflictDoUpdate({ target: developerApiAccessTable.userId, set: { expiresAt, isTrial: true, updatedAt: new Date() } });
+  return res.json({ success: true, email: user.email, expiresAt: expiresAt.toISOString() });
+});
+
+export default router;

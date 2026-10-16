@@ -2,7 +2,7 @@ import { Router, type Request } from "express";
 import { getAuth } from "@clerk/express";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { db } from "@workspace/db";
-import { paymentRequestsTable, usersTable, subscriptionPlansTable } from "@workspace/db";
+import { paymentRequestsTable, usersTable, subscriptionPlansTable, developerApiAccessTable } from "@workspace/db";
 import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { sendSubscriptionApprovedEmail } from "../lib/email";
 import { logger } from "../lib/logger";
@@ -79,6 +79,30 @@ async function activateConfirmedPayment(transactionRef: string, paidAmountUgx: n
     // two-minute local timeout already expired the request.
     if (payment.status !== "pending" && payment.status !== "expired") {
       return { outcome: "not_pending" as const };
+    }
+
+    if (payment.productType === "developer_api") {
+      if (payment.priceUgx !== 70_000 || paidAmountUgx < 70_000) {
+        return { outcome: "amount_mismatch" as const, payment };
+      }
+      const [user] = await tx.select().from(usersTable)
+        .where(eq(usersTable.clerkUserId, payment.clerkUserId)).limit(1);
+      if (!user) return { outcome: "missing_user" as const };
+      const [updatedPayment] = await tx.update(paymentRequestsTable)
+        .set({ status: "paid", statusReason: null, updatedAt: new Date() })
+        .where(and(eq(paymentRequestsTable.id, payment.id), inArray(paymentRequestsTable.status, ["pending", "expired"])))
+        .returning({ id: paymentRequestsTable.id });
+      if (!updatedPayment) return { outcome: "not_pending" as const };
+      const [access] = await tx.select().from(developerApiAccessTable)
+        .where(eq(developerApiAccessTable.userId, user.id)).limit(1);
+      const base = access?.expiresAt && access.expiresAt > new Date() ? access.expiresAt : new Date();
+      const expiresAt = new Date(base.getTime() + 30 * 86_400_000);
+      await tx.insert(developerApiAccessTable).values({ userId: user.id, expiresAt, isTrial: false })
+        .onConflictDoUpdate({
+          target: developerApiAccessTable.userId,
+          set: { expiresAt, isTrial: false, updatedAt: new Date() },
+        });
+      return { outcome: "activated" as const, payment };
     }
 
     const [plan] = await tx
@@ -227,7 +251,18 @@ async function sendPaymentConfirmation(payment: {
   planLabel: string;
   userEmail: string;
   userName: string;
+  productType?: string;
 }, transactionRef: string) {
+  if (payment.productType === "developer_api") {
+    await sendPushToUser(payment.clerkUserId, {
+      title: "Developer API access active",
+      body: "Your Vitu Movies API access is active for 30 days.",
+      url: "/developer/api",
+      tag: `payment-${payment.id}`,
+      data: { kind: "payment-status", paymentId: payment.id },
+    }).catch((err) => logger.warn({ err, transactionRef }, "Failed to send API access confirmation push"));
+    return;
+  }
   await Promise.all([
     sendSubscriptionApprovedEmail({
       to: payment.userEmail,
@@ -463,6 +498,49 @@ function verifyMarzPaySignature(req: Request & { rawBody?: Buffer }): boolean {
   const received = Buffer.from(receivedHex, "hex");
   return expected.length === received.length && timingSafeEqual(expected, received);
 }
+
+router.post("/marzpay/developer-api-checkout", async (req, res) => {
+  const auth = getAuth(req);
+  if (!auth?.userId) return res.status(401).json({ error: "Unauthorized" });
+  const apiKey = process.env.MARZPAY_API_KEY;
+  const apiSecret = process.env.MARZPAY_API_SECRET;
+  if (!apiKey || !apiSecret) return res.status(503).json({ error: "Payments are temporarily unavailable" });
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.clerkUserId, auth.userId)).limit(1);
+  if (!user?.email || !normalizeUgandaPhone(user.phone)) {
+    return res.status(400).json({ error: "Add an email and valid Uganda mobile-money number to your Vitu profile first" });
+  }
+  const transactionRef = randomUUID();
+  const [payment] = await db.insert(paymentRequestsTable).values({
+    clerkUserId: auth.userId, userEmail: user.email, userName: user.name || "Vitu Developer",
+    planId: 0, planLabel: "Developer API monthly access", productType: "developer_api",
+    priceUgx: 70_000, transactionRef, paymentMethod: "MarzPay mobile money", status: "pending",
+  }).returning();
+  const form = new FormData();
+  form.set("phone_number", normalizeUgandaPhone(user.phone)!);
+  form.set("amount", "70000"); form.set("country", "UG"); form.set("reference", transactionRef);
+  form.set("description", "Vitu Movies Developer API - Monthly access");
+  form.set("callback_url", `${requestOrigin(req)}/api/payments/marzpay/webhook`);
+  form.set("metadata", JSON.stringify([{ vituPaymentRequestId: String(payment.id), productType: "developer_api" }]));
+  try {
+    const response = await fetch("https://wallet.wearemarz.com/api/v1/collect-money", {
+      method: "POST",
+      headers: { Authorization: `Basic ${Buffer.from(`${apiKey}:${apiSecret}`).toString("base64")}`, Accept: "application/json" },
+      body: form,
+    });
+    const result = await response.json().catch(() => null) as MarzPayCollectionResponse | null;
+    if (!response.ok || (!result?.success && result?.status !== "success") || isSandboxMarzPayMode(result?.data?.collection?.mode)) {
+      await db.update(paymentRequestsTable).set({ status: "failed", statusReason: "MarzPay did not start the payment.", updatedAt: new Date() }).where(eq(paymentRequestsTable.id, payment.id));
+      return res.status(502).json({ error: "MarzPay could not start the payment. Please try again." });
+    }
+    const expiresAt = new Date(Date.now() + PAYMENT_CONFIRMATION_TIMEOUT_MS);
+    await db.update(paymentRequestsTable).set({ expiresAt, statusReason: PAYMENT_WAITING_REASON, updatedAt: new Date() }).where(eq(paymentRequestsTable.id, payment.id));
+    return res.status(201).json({ success: true, reference: transactionRef, expiresAt: expiresAt.toISOString(), message: "Approve the mobile-money prompt on your phone." });
+  } catch (err) {
+    await db.update(paymentRequestsTable).set({ status: "failed", statusReason: "Could not reach MarzPay.", updatedAt: new Date() }).where(eq(paymentRequestsTable.id, payment.id));
+    logger.error({ err, paymentId: payment.id }, "Developer API payment initiation failed");
+    return res.status(502).json({ error: "Could not reach MarzPay. Please try again." });
+  }
+});
 
 router.post("/marzpay/checkout", async (req, res) => {
   const auth = getAuth(req);

@@ -43,6 +43,7 @@ import UnifiedSignInForm from "@/pages/unified-sign-in";
 import SignUpPage from "@/pages/sign-up";
 import HelpPage from "@/pages/help";
 import AdminHelpRequests from "@/pages/admin/help-requests";
+import DeveloperApiPage, { AdminDeveloperApiPage } from "@/pages/developer-api";
 import { AnnouncementPopup } from "@/components/announcement-popup";
 
 const queryClient = new QueryClient();
@@ -308,6 +309,7 @@ function Router() {
       <Route path="/movie/:id" component={MovieDetail} />
       <Route path="/subscribe" component={Subscribe} />
       <Route path="/profile" component={Profile} />
+      <Route path="/developer/api" component={DeveloperApiPage} />
       <Route path="/translated">{() => <MovieCollectionPage kind="translated" />}</Route>
       <Route path="/clear-copies">{() => <MovieCollectionPage kind="clear-copies" />}</Route>
       <Route path="/terms">{() => <LegalPage which="terms" />}</Route>
@@ -327,6 +329,7 @@ function Router() {
       <Route path="/admin/sub-admins" component={AdminSubAdmins} />
       <Route path="/admin/withdrawals" component={AdminWithdrawals} />
       <Route path="/admin/help-requests" component={AdminHelpRequests} />
+      <Route path="/admin/developer-api" component={AdminDeveloperApiPage} />
 
       <Route path="/vj" component={VjLogin} />
       <Route path="/vj/dashboard" component={VjDashboard} />
