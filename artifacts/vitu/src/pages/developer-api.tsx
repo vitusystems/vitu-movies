@@ -105,6 +105,7 @@ export default function DeveloperApiPage() {
 }
 
 export function AdminDeveloperApiPage() {
+  const developerApiUrl = `${window.location.origin}${basePath}/developer/api`;
   const [rows, setRows] = useState<any[]>([]);
   const [developers, setDevelopers] = useState<any[]>([]);
   const [email, setEmail] = useState("");
@@ -210,7 +211,26 @@ export function AdminDeveloperApiPage() {
       </div>
     </section>
     <section className="overflow-x-auto rounded-xl border border-border bg-card p-5">
-      <div className="mb-3 flex items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Developer accounts</h2><p className="text-sm text-muted-foreground">Pausing blocks all keys. Removing access revokes keys but keeps activity history.</p></div><Button variant="outline" disabled={busy} onClick={refresh}>Refresh</Button></div>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">Developer accounts</h2>
+          <p className="text-sm text-muted-foreground">Pausing blocks all keys. Removing access revokes keys but keeps activity history.</p>
+          <a className="mt-1 inline-block text-sm text-primary underline underline-offset-4" href={`${basePath}/developer/api`} target="_blank" rel="noreferrer">Open developer API page</a>
+          <p className="break-all font-mono text-xs text-muted-foreground">{developerApiUrl}</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" disabled={busy} onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(developerApiUrl);
+              setError("");
+              setMessage(`Developer API link copied: ${developerApiUrl}`);
+            } catch {
+              setError("Could not copy the link. Use the displayed URL to share the developer API page.");
+            }
+          }}>Copy share link</Button>
+          <Button variant="outline" disabled={busy} onClick={refresh}>Refresh</Button>
+        </div>
+      </div>
       <table className="w-full min-w-[760px] text-left text-sm">
         <thead><tr className="border-b border-border text-muted-foreground"><th className="p-2">Developer</th><th className="p-2">Access</th><th className="p-2">Expires</th><th className="p-2">Keys / requests</th><th className="p-2">Actions</th></tr></thead>
         <tbody>{developers.map((developer) => <Fragment key={developer.userId}>
