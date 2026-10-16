@@ -39,9 +39,10 @@ router.get("/me", async (req, res) => {
   return res.json({
     access: access ? {
       expiresAt: access.expiresAt.toISOString(),
-      active: access.expiresAt > new Date(),
+      active: access.expiresAt > new Date() && !access.isPaused,
       isTrial: access.isTrial,
       movieUrlTemplate: access.movieUrlTemplate,
+      isPaused: access.isPaused,
     } : null,
     keys,
     requests: Number(usage?.total ?? 0),
@@ -80,7 +81,11 @@ router.post("/keys", async (req, res) => {
   const user = await currentUser(req);
   if (!user) return res.status(401).json({ error: "Sign in required" });
   const [access] = await db.select().from(developerApiAccessTable)
-    .where(and(eq(developerApiAccessTable.userId, user.id), gt(developerApiAccessTable.expiresAt, new Date())))
+    .where(and(
+      eq(developerApiAccessTable.userId, user.id),
+      gt(developerApiAccessTable.expiresAt, new Date()),
+      eq(developerApiAccessTable.isPaused, false),
+    ))
     .limit(1);
   if (!access) return res.status(403).json({ error: "Active API access is required" });
   const name = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 80) : "";
@@ -138,10 +143,20 @@ async function authenticateApiKey(req: Request, res: Response, next: NextFunctio
     return res.status(401).json({ error: "A valid Vitu API key is required" });
   }
   const [access] = await db.select().from(developerApiAccessTable)
-    .where(and(eq(developerApiAccessTable.userId, key.userId), gt(developerApiAccessTable.expiresAt, new Date()))).limit(1);
+    .where(and(
+      eq(developerApiAccessTable.userId, key.userId),
+      gt(developerApiAccessTable.expiresAt, new Date()),
+      eq(developerApiAccessTable.isPaused, false),
+    )).limit(1);
   if (!access) {
     await logRequest(key.userId, key.id, req, 403);
-    return res.status(403).json({ error: "API access has expired. Renew access from the Vitu developer portal." });
+    const [currentAccess] = await db.select({ isPaused: developerApiAccessTable.isPaused })
+      .from(developerApiAccessTable).where(eq(developerApiAccessTable.userId, key.userId)).limit(1);
+    return res.status(403).json({
+      error: currentAccess?.isPaused
+        ? "API access is paused by an administrator."
+        : "API access has expired. Renew access from the Vitu developer portal.",
+    });
   }
   (req as Request & { developerApiUserId?: number; developerApiKeyId?: number }).developerApiUserId = key.userId;
   (req as Request & { developerApiUserId?: number; developerApiKeyId?: number }).developerApiKeyId = key.id;
@@ -219,6 +234,95 @@ router.get("/admin/usage", requireAdmin, async (req, res) => {
     .leftJoin(usersTable, eq(developerApiUsageTable.userId, usersTable.id))
     .orderBy(desc(developerApiUsageTable.createdAt)).limit(500);
   return res.json(rows);
+});
+
+router.get("/admin/developers", requireAdmin, async (_req, res) => {
+  const rows = await db.select({
+    userId: usersTable.id,
+    email: usersTable.email,
+    name: usersTable.name,
+    expiresAt: developerApiAccessTable.expiresAt,
+    isTrial: developerApiAccessTable.isTrial,
+    isPaused: developerApiAccessTable.isPaused,
+    movieUrlTemplate: developerApiAccessTable.movieUrlTemplate,
+    updatedAt: developerApiAccessTable.updatedAt,
+    keyCount: sql<number>`(select count(*) from developer_api_keys where user_id = ${usersTable.id})`,
+    activeKeyCount: sql<number>`(select count(*) from developer_api_keys where user_id = ${usersTable.id} and revoked_at is null)`,
+    requestCount: sql<number>`(select count(*) from developer_api_usage where user_id = ${usersTable.id})`,
+  }).from(developerApiAccessTable)
+    .innerJoin(usersTable, eq(developerApiAccessTable.userId, usersTable.id))
+    .orderBy(desc(developerApiAccessTable.updatedAt));
+  return res.json(rows.map((row) => ({
+    ...row,
+    expiresAt: row.expiresAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    keyCount: Number(row.keyCount),
+    activeKeyCount: Number(row.activeKeyCount),
+    requestCount: Number(row.requestCount),
+    active: row.expiresAt > new Date() && !row.isPaused,
+  })));
+});
+
+router.post("/admin/developers", requireAdmin, async (req, res) => {
+  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  const days = Number(req.body?.days ?? 30);
+  if (!email || !Number.isSafeInteger(days) || days < 1 || days > 365) {
+    return res.status(400).json({ error: "Enter an existing Vitu user email and access duration from 1 to 365 days." });
+  }
+  const [user] = await db.select().from(usersTable).where(eq(sql`lower(${usersTable.email})`, email)).limit(1);
+  if (!user) return res.status(404).json({ error: "No Vitu account found for that email. The user must sign up first." });
+  const [existing] = await db.select({ userId: developerApiAccessTable.userId })
+    .from(developerApiAccessTable).where(eq(developerApiAccessTable.userId, user.id)).limit(1);
+  if (existing) return res.status(409).json({ error: "This user already has developer API access. Edit their account below." });
+  const expiresAt = new Date(Date.now() + days * 86_400_000);
+  await db.insert(developerApiAccessTable).values({ userId: user.id, expiresAt, isTrial: true });
+  return res.status(201).json({ success: true, email: user.email, expiresAt: expiresAt.toISOString() });
+});
+
+router.patch("/admin/developers/:userId", requireAdmin, async (req, res) => {
+  const userId = Number(req.params.userId);
+  if (!Number.isSafeInteger(userId) || userId <= 0) return res.status(400).json({ error: "Invalid developer account." });
+  const patch: Partial<typeof developerApiAccessTable.$inferInsert> = { updatedAt: new Date() };
+  if (req.body?.isPaused !== undefined) {
+    if (typeof req.body.isPaused !== "boolean") return res.status(400).json({ error: "Pause state must be true or false." });
+    patch.isPaused = req.body.isPaused;
+  }
+  if (req.body?.expiresAt !== undefined) {
+    const expiry = new Date(req.body.expiresAt);
+    if (!Number.isFinite(expiry.getTime())) return res.status(400).json({ error: "Enter a valid access expiration date." });
+    patch.expiresAt = expiry;
+  }
+  if (req.body?.movieUrlTemplate !== undefined) {
+    const template = typeof req.body.movieUrlTemplate === "string" ? req.body.movieUrlTemplate.trim() : "";
+    if (template) {
+      if (template.length > 500 || !template.includes("{id}")) {
+        return res.status(400).json({ error: "Movie URL must contain the {id} placeholder." });
+      }
+      try {
+        const parsed = new URL(template.replaceAll("{id}", "123"));
+        if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error();
+      } catch {
+        return res.status(400).json({ error: "Enter a valid public http or https movie URL." });
+      }
+    }
+    patch.movieUrlTemplate = template || null;
+  }
+  const [updated] = await db.update(developerApiAccessTable).set(patch)
+    .where(eq(developerApiAccessTable.userId, userId))
+    .returning({ userId: developerApiAccessTable.userId });
+  return updated ? res.json({ success: true }) : res.status(404).json({ error: "Developer API account not found." });
+});
+
+router.delete("/admin/developers/:userId", requireAdmin, async (req, res) => {
+  const userId = Number(req.params.userId);
+  if (!Number.isSafeInteger(userId) || userId <= 0) return res.status(400).json({ error: "Invalid developer account." });
+  const [account] = await db.select({ userId: developerApiAccessTable.userId })
+    .from(developerApiAccessTable).where(eq(developerApiAccessTable.userId, userId)).limit(1);
+  if (!account) return res.status(404).json({ error: "Developer API account not found." });
+  await db.update(developerApiKeysTable).set({ revokedAt: new Date() })
+    .where(and(eq(developerApiKeysTable.userId, userId), isNull(developerApiKeysTable.revokedAt)));
+  await db.delete(developerApiAccessTable).where(eq(developerApiAccessTable.userId, userId));
+  return res.json({ success: true, keysRevoked: true, usageHistoryPreserved: true });
 });
 
 router.post("/admin/trials", requireAdmin, async (req, res) => {

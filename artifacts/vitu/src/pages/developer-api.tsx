@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link } from "wouter";
 import { useAuth, useUser } from "@clerk/react";
 import { Button } from "@/components/ui/button";
@@ -57,7 +57,8 @@ export default function DeveloperApiPage() {
       <h2 className="text-xl font-semibold">API access</h2>
       <p className="mt-2 text-muted-foreground">UGX 70,000 per month. Each request is authenticated with your own revocable API key.</p>
       <p className="mt-3">{data?.access ? `${data.access.isTrial ? "Trial access" : "Paid access"} until ${new Date(data.access.expiresAt).toLocaleDateString()}` : "No access yet"} · {data?.requests ?? 0} requests recorded</p>
-      {data?.access?.active ? <span className="mt-4 inline-block rounded-full bg-green-500/10 px-3 py-1 text-sm text-green-600">Access active</span> :
+      {data?.access?.isPaused ? <span className="mt-4 inline-block rounded-full bg-amber-500/10 px-3 py-1 text-sm text-amber-600">API access paused by an administrator</span> :
+       data?.access?.active ? <span className="mt-4 inline-block rounded-full bg-green-500/10 px-3 py-1 text-sm text-green-600">Access active</span> :
         <Button className="mt-4" disabled={busy} onClick={async () => {
           setBusy(true); setError("");
           try {
@@ -105,18 +106,140 @@ export default function DeveloperApiPage() {
 
 export function AdminDeveloperApiPage() {
   const [rows, setRows] = useState<any[]>([]);
+  const [developers, setDevelopers] = useState<any[]>([]);
   const [email, setEmail] = useState("");
-  const [days, setDays] = useState("7");
+  const [days, setDays] = useState("30");
   const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editExpiry, setEditExpiry] = useState("");
+  const [editTemplate, setEditTemplate] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   useEffect(() => {
     const token = localStorage.getItem("vitu_admin_token");
-    fetch(`${basePath}/api/developer/admin/usage`, { headers: token ? { "x-admin-token": token } : {} })
-      .then((r) => r.ok ? r.json() : []).then(setRows).catch(() => setRows([]));
+    const headers: HeadersInit = token ? { "x-admin-token": token } : {};
+    Promise.all([
+      fetch(`${basePath}/api/developer/admin/usage`, { headers }),
+      fetch(`${basePath}/api/developer/admin/developers`, { headers }),
+    ]).then(async ([activityResponse, developerResponse]) => {
+      if (!activityResponse.ok || !developerResponse.ok) throw new Error("Admin session expired. Sign in again.");
+      setRows(await activityResponse.json());
+      setDevelopers(await developerResponse.json());
+    }).catch((e) => setError(e instanceof Error ? e.message : "Could not load developer API data."));
   }, [refreshKey]);
+  const adminRequest = async (path: string, init: RequestInit = {}) => {
+    const token = localStorage.getItem("vitu_admin_token");
+    const response = await fetch(`${basePath}/api/developer${path}`, {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { "x-admin-token": token } : {}),
+        ...init.headers,
+      },
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error ?? "The request could not be completed.");
+    return result;
+  };
+  const refresh = () => setRefreshKey((v) => v + 1);
+  const createDeveloper = async () => {
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const result = await adminRequest("/admin/developers", {
+        method: "POST",
+        body: JSON.stringify({ email, days: Number(days) }),
+      });
+      setEmail("");
+      setMessage(`Developer API access created for ${result.email} through ${new Date(result.expiresAt).toLocaleDateString()}.`);
+      refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not create developer access."); }
+    finally { setBusy(false); }
+  };
+  const startEdit = (developer: any) => {
+    setEditingId(developer.userId);
+    setEditExpiry(new Date(developer.expiresAt).toISOString().slice(0, 10));
+    setEditTemplate(developer.movieUrlTemplate ?? "");
+  };
+  const saveEdit = async (userId: number) => {
+    setBusy(true); setError("");
+    try {
+      await adminRequest(`/admin/developers/${userId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ expiresAt: new Date(`${editExpiry}T23:59:59`).toISOString(), movieUrlTemplate: editTemplate }),
+      });
+      setEditingId(null);
+      setMessage("Developer account updated.");
+      refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not update developer account."); }
+    finally { setBusy(false); }
+  };
+  const togglePause = async (developer: any) => {
+    setBusy(true); setError("");
+    try {
+      await adminRequest(`/admin/developers/${developer.userId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ isPaused: !developer.isPaused }),
+      });
+      setMessage(developer.isPaused ? "API access resumed." : "API access paused.");
+      refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not change API status."); }
+    finally { setBusy(false); }
+  };
+  const deleteDeveloper = async (developer: any) => {
+    if (!confirm(`Remove API access for ${developer.email}? Their API keys will be revoked, and their usage history will be retained.`)) return;
+    setBusy(true); setError("");
+    try {
+      await adminRequest(`/admin/developers/${developer.userId}`, { method: "DELETE" });
+      setMessage(`API access removed for ${developer.email}; API keys revoked and usage history retained.`);
+      refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not remove developer access."); }
+    finally { setBusy(false); }
+  };
   return <AdminLayout><div className="mx-auto max-w-6xl space-y-6">
-    <header><h1 className="text-3xl font-bold">Developer API</h1><p className="text-muted-foreground">Review API activity and grant developer trials.</p></header>
-    <section className="rounded-xl border border-border bg-card p-5"><h2 className="text-lg font-semibold">Grant free trial</h2><div className="mt-3 flex flex-wrap gap-2"><Input className="max-w-sm" placeholder="Developer account email" value={email} onChange={(e) => setEmail(e.target.value)} /><Input className="w-28" type="number" min="1" max="90" value={days} onChange={(e) => setDays(e.target.value)} /><Button onClick={async () => { const token = localStorage.getItem("vitu_admin_token"); const r = await fetch(`${basePath}/api/developer/admin/trials`, { method: "POST", headers: { "Content-Type": "application/json", ...(token ? { "x-admin-token": token } : {}) }, body: JSON.stringify({ email, days: Number(days) }) }); const d = await r.json(); setMessage(r.ok ? `Trial active through ${new Date(d.expiresAt).toLocaleDateString()}` : d.error); }}>Grant trial</Button></div>{message && <p className="mt-2 text-sm">{message}</p>}</section>
-    <section className="overflow-x-auto rounded-xl border border-border bg-card p-5"><div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-semibold">Latest API activity</h2><Button variant="outline" onClick={() => setRefreshKey((v) => v + 1)}>Refresh</Button></div><table className="w-full text-left text-sm"><thead><tr className="border-b border-border text-muted-foreground"><th className="p-2">Developer</th><th className="p-2">Endpoint</th><th className="p-2">Status</th><th className="p-2">Origin</th><th className="p-2">Time</th></tr></thead><tbody>{rows.map((r) => <tr key={r.id} className="border-b border-border/50"><td className="p-2">{r.email ?? "Unknown"}</td><td className="p-2 font-mono">{r.endpoint}</td><td className="p-2">{r.statusCode}</td><td className="p-2">{r.origin ?? "—"}</td><td className="p-2">{new Date(r.createdAt).toLocaleString()}</td></tr>)}</tbody></table></section>
+    <header><h1 className="text-3xl font-bold">Developer API</h1><p className="text-muted-foreground">Create and manage developer access, pause or resume API keys, and review request activity.</p></header>
+    {error && <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+    {message && <p role="status" className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">{message}</p>}
+    <section className="rounded-xl border border-border bg-card p-5">
+      <h2 className="text-lg font-semibold">Create developer API account</h2>
+      <p className="mt-1 text-sm text-muted-foreground">The developer must already have a Vitu login. This grants API access only and does not create login credentials.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Input className="min-w-56 max-w-sm" type="email" placeholder="Existing Vitu user email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Input className="w-32" type="number" min="1" max="365" value={days} onChange={(e) => setDays(e.target.value)} aria-label="Access duration in days" />
+        <Button disabled={busy || !email.trim() || Number(days) < 1 || Number(days) > 365} onClick={() => void createDeveloper()}>{busy ? "Working…" : "Create API access"}</Button>
+      </div>
+    </section>
+    <section className="overflow-x-auto rounded-xl border border-border bg-card p-5">
+      <div className="mb-3 flex items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Developer accounts</h2><p className="text-sm text-muted-foreground">Pausing blocks all keys. Removing access revokes keys but keeps activity history.</p></div><Button variant="outline" disabled={busy} onClick={refresh}>Refresh</Button></div>
+      <table className="w-full min-w-[760px] text-left text-sm">
+        <thead><tr className="border-b border-border text-muted-foreground"><th className="p-2">Developer</th><th className="p-2">Access</th><th className="p-2">Expires</th><th className="p-2">Keys / requests</th><th className="p-2">Actions</th></tr></thead>
+        <tbody>{developers.map((developer) => <Fragment key={developer.userId}>
+          <tr className="border-b border-border/50 align-top">
+            <td className="p-2"><strong>{developer.name || developer.email}</strong><p className="text-xs text-muted-foreground">{developer.email}</p>{developer.isTrial && <span className="text-xs text-muted-foreground">Trial</span>}</td>
+            <td className="p-2">{developer.isPaused ? "Paused" : developer.active ? "Active" : "Expired"}</td>
+            <td className="p-2">{new Date(developer.expiresAt).toLocaleDateString()}</td>
+            <td className="p-2">{developer.activeKeyCount}/{developer.keyCount} keys · {developer.requestCount} requests</td>
+            <td className="p-2"><div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => void togglePause(developer)}>{developer.isPaused ? "Resume" : "Pause"}</Button>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => startEdit(developer)}>Edit</Button>
+              <Button size="sm" variant="destructive" disabled={busy} onClick={() => void deleteDeveloper(developer)}>Remove</Button>
+            </div></td>
+          </tr>
+          {editingId === developer.userId && <tr><td colSpan={5} className="p-3">
+            <div className="grid gap-2 sm:grid-cols-[180px_1fr_auto_auto]">
+              <label className="text-xs text-muted-foreground">Access expiry<Input type="date" value={editExpiry} onChange={(e) => setEditExpiry(e.target.value)} /></label>
+              <label className="text-xs text-muted-foreground">Movie link template<Input value={editTemplate} onChange={(e) => setEditTemplate(e.target.value)} placeholder="https://yourapp.com/movie/{id}" /></label>
+              <Button className="self-end" size="sm" disabled={busy || !editExpiry || (!!editTemplate && !editTemplate.includes("{id}"))} onClick={() => void saveEdit(developer.userId)}>Save</Button>
+              <Button className="self-end" size="sm" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
+            </div>
+          </td></tr>}
+        </Fragment>)}</tbody>
+      </table>
+      {developers.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">No developer API accounts yet.</p>}
+    </section>
+    <section className="overflow-x-auto rounded-xl border border-border bg-card p-5">
+      <div className="mb-3 flex items-center justify-between"><div><h2 className="text-lg font-semibold">Latest API activity</h2><p className="text-sm text-muted-foreground">Latest 500 request records.</p></div><Button variant="outline" disabled={busy} onClick={refresh}>Refresh</Button></div>
+      <table className="w-full min-w-[650px] text-left text-sm"><thead><tr className="border-b border-border text-muted-foreground"><th className="p-2">Developer</th><th className="p-2">Endpoint</th><th className="p-2">Status</th><th className="p-2">Origin</th><th className="p-2">Time</th></tr></thead><tbody>{rows.map((r) => <tr key={r.id} className="border-b border-border/50"><td className="p-2">{r.email ?? "Unknown"}</td><td className="p-2 font-mono">{r.endpoint}</td><td className="p-2">{r.statusCode}</td><td className="p-2">{r.origin ?? "—"}</td><td className="p-2">{new Date(r.createdAt).toLocaleString()}</td></tr>)}</tbody></table>
+    </section>
   </div></AdminLayout>;
 }
