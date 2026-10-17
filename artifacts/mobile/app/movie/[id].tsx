@@ -461,12 +461,18 @@ function PlayerView({
   }, [onClose]);
   const isHlsSource = /\.m3u8(?:$|[?#])/i.test(url);
   const isBrowserHls = Platform.OS === "web" && isHlsSource;
-  const sourceUrl = isBrowserHls ? null : resolvePlaybackUrl(url);
+  // Signed URLs can make iOS's automatic stream-type detection unreliable.
+  const source = isBrowserHls
+    ? null
+    : {
+        uri: resolvePlaybackUrl(url),
+        contentType: isHlsSource ? "hls" as const : "progressive" as const,
+      };
   const videoViewRef = useRef<React.ComponentRef<typeof VideoView> | null>(null);
   const [isReady, setIsReady] = useState(false);
   const [playbackError, setPlaybackError] = useState(false);
 
-  const player = useVideoPlayer(sourceUrl, (p) => {
+  const player = useVideoPlayer(source, (p) => {
     p.bufferOptions = {
       minBufferForPlayback: 2,
       preferredForwardBufferDuration: 10,
