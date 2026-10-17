@@ -461,13 +461,16 @@ function PlayerView({
   }, [onClose]);
   const isHlsSource = /\.m3u8(?:$|[?#])/i.test(url);
   const isBrowserHls = Platform.OS === "web" && isHlsSource;
-  // Signed URLs can make iOS's automatic stream-type detection unreliable.
+  // Keep Android's existing URL source unchanged; give iOS an explicit type
+  // because signed URLs can make its automatic stream detection unreliable.
   const source = isBrowserHls
     ? null
-    : {
-        uri: resolvePlaybackUrl(url),
-        contentType: isHlsSource ? "hls" as const : "progressive" as const,
-      };
+    : Platform.OS === "ios"
+      ? {
+          uri: resolvePlaybackUrl(url),
+          contentType: isHlsSource ? "hls" as const : "progressive" as const,
+        }
+      : resolvePlaybackUrl(url);
   const videoViewRef = useRef<React.ComponentRef<typeof VideoView> | null>(null);
   const [isReady, setIsReady] = useState(false);
   const [playbackError, setPlaybackError] = useState(false);
