@@ -3,9 +3,9 @@ import { VjLayout } from "@/components/vj-layout";
 import { vjJson } from "@/lib/vj-fetch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Eye, Pencil, Trash2 } from "lucide-react";
+import { Eye, Minus, Pencil, Plus, PlusCircle, Trash2 } from "lucide-react";
 import { Link } from "wouter";
-import type { VjMovie } from "@workspace/api-client-react";
+import type { Episode, Season, VjMovie } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { MovieShareButton } from "@/components/movie-share-button";
+import { MediaUploader } from "@/components/video-uploader";
 
 type Row = VjMovie;
 
@@ -23,6 +24,8 @@ export default function VjMovies() {
   const [refresh, setRefresh] = useState(0);
   const [publishingMovieId, setPublishingMovieId] = useState<number | null>(null);
   const [editingMovie, setEditingMovie] = useState<Row | null>(null);
+  const [editSeasons, setEditSeasons] = useState<Season[]>([]);
+  const [uploadingEpisodeKeys, setUploadingEpisodeKeys] = useState<Record<string, boolean>>({});
   const [editForm, setEditForm] = useState({
     title: "", description: "", imageUrl: "", videoUrl: "", genre: "", year: new Date().getFullYear(),
     rating: "", duration: "", actors: "", isFree: false, isFeatured: false, isClearCopy: false,
@@ -30,6 +33,7 @@ export default function VjMovies() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [deletingMovieId, setDeletingMovieId] = useState<number | null>(null);
   const { toast } = useToast();
+  const hasEpisodeUpload = Object.values(uploadingEpisodeKeys).some(Boolean);
 
   const publishMovie = async (movieId: number) => {
     setPublishingMovieId(movieId);
@@ -50,6 +54,11 @@ export default function VjMovies() {
 
   const openEdit = (movie: Row) => {
     setEditingMovie(movie);
+    setEditSeasons((movie.seasons ?? []).map((season) => ({
+      season: season.season,
+      episodes: season.episodes.map(({ ep, title, url }) => ({ ep, title, url })),
+    })));
+    setUploadingEpisodeKeys({});
     setEditForm({
       title: movie.title,
       description: movie.description,
@@ -66,18 +75,75 @@ export default function VjMovies() {
     });
   };
 
+  const addSeason = () => setEditSeasons((seasons) => [
+    ...seasons,
+    { season: seasons.length + 1, episodes: [{ ep: 1, title: "", url: "" }] },
+  ]);
+
+  const removeSeason = (seasonNumber: number) => setEditSeasons((seasons) =>
+    seasons.filter((season) => season.season !== seasonNumber)
+      .map((season, index) => ({ ...season, season: index + 1 })),
+  );
+
+  const addEpisode = (seasonNumber: number) => setEditSeasons((seasons) => seasons.map((season) =>
+    season.season === seasonNumber
+      ? { ...season, episodes: [...season.episodes, { ep: season.episodes.length + 1, title: "", url: "" }] }
+      : season,
+  ));
+
+  const removeEpisode = (seasonNumber: number, episodeNumber: number) => setEditSeasons((seasons) => seasons.map((season) =>
+    season.season === seasonNumber
+      ? {
+          ...season,
+          episodes: season.episodes
+            .filter((episode) => episode.ep !== episodeNumber)
+            .map((episode, index) => ({ ...episode, ep: index + 1 })),
+        }
+      : season,
+  ));
+
+  const updateEpisode = (seasonNumber: number, episodeNumber: number, field: keyof Episode, value: string) =>
+    setEditSeasons((seasons) => seasons.map((season) => season.season === seasonNumber
+      ? {
+          ...season,
+          episodes: season.episodes.map((episode) =>
+            episode.ep === episodeNumber ? { ...episode, [field]: value } : episode,
+          ),
+        }
+      : season,
+    ));
+
   const saveEdit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!editingMovie) return;
+    if (editingMovie.isSeries && (
+      editSeasons.length === 0
+      || editSeasons.some((season) => season.episodes.length === 0
+        || season.episodes.some((episode) => !episode.title.trim() || !episode.url.trim()))
+    )) {
+      toast({ title: "Complete every episode title and video URL", variant: "destructive" });
+      return;
+    }
+    if (hasEpisodeUpload) {
+      toast({ title: "Wait for episode uploads to finish", variant: "destructive" });
+      return;
+    }
     setSavingEdit(true);
     try {
+      const seasons = editingMovie.isSeries
+        ? editSeasons.map((season) => ({
+            season: season.season,
+            episodes: season.episodes.map(({ ep, title, url }) => ({ ep, title: title.trim(), url: url.trim() })),
+          }))
+        : null;
       await vjJson(`/api/sub-admins/me/movies/${editingMovie.id}`, {
         method: "PUT",
         body: JSON.stringify({
           ...editForm,
+          videoUrl: editingMovie.isSeries ? seasons?.[0]?.episodes[0]?.url ?? editForm.videoUrl : editForm.videoUrl,
           actors: editForm.actors || null,
           isSeries: editingMovie.isSeries,
-          seasons: editingMovie.isSeries ? editingMovie.seasons : null,
+          seasons,
         }),
       });
       setEditingMovie(null);
@@ -128,8 +194,8 @@ export default function VjMovies() {
   return (
     <VjLayout>
       <div className="space-y-5">
-        <Dialog open={!!editingMovie} onOpenChange={(open) => { if (!open && !savingEdit) setEditingMovie(null); }}>
-          <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+        <Dialog open={!!editingMovie} onOpenChange={(open) => { if (!open && !savingEdit && !hasEpisodeUpload) setEditingMovie(null); }}>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader><DialogTitle>Edit movie</DialogTitle></DialogHeader>
             <form onSubmit={saveEdit} className="space-y-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -143,16 +209,95 @@ export default function VjMovies() {
               </div>
               <div className="space-y-1"><Label>Description</Label><Textarea required rows={4} value={editForm.description} onChange={(event) => setEditForm((form) => ({ ...form, description: event.target.value }))} /></div>
               <div className="space-y-1"><Label>Actors / Cast</Label><Input value={editForm.actors} onChange={(event) => setEditForm((form) => ({ ...form, actors: event.target.value }))} /></div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1"><Label>Poster URL</Label><Input required type="url" value={editForm.imageUrl} onChange={(event) => setEditForm((form) => ({ ...form, imageUrl: event.target.value }))} /></div>
+              <div className="space-y-1"><Label>Poster URL</Label><Input required type="url" value={editForm.imageUrl} onChange={(event) => setEditForm((form) => ({ ...form, imageUrl: event.target.value }))} /></div>
+              {editingMovie?.isSeries ? (
+                <section className="space-y-3 rounded-lg border border-border/60 p-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-semibold">Seasons &amp; episodes</h3>
+                      <p className="text-xs text-muted-foreground">Add episodes with a title and video URL, or upload each video to Wasabi.</p>
+                    </div>
+                    <Button type="button" variant="outline" size="sm" onClick={addSeason} className="shrink-0 gap-1">
+                      <PlusCircle size={14} /> Add season
+                    </Button>
+                  </div>
+                  {editSeasons.map((season) => (
+                    <div key={season.season} className="space-y-3 rounded-md border border-border/50 p-3">
+                      <div className="flex items-center justify-between">
+                        <h4 className="font-medium">Season {season.season}</h4>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="gap-1 text-destructive"
+                          disabled={editSeasons.length <= 1 || hasEpisodeUpload}
+                          onClick={() => removeSeason(season.season)}
+                        >
+                          <Minus size={14} /> Remove season
+                        </Button>
+                      </div>
+                      {season.episodes.map((episode) => {
+                        const uploadKey = `${season.season}:${episode.ep}`;
+                        return (
+                          <div key={episode.ep} className="grid grid-cols-1 gap-2 rounded-md bg-muted/20 p-2 sm:grid-cols-[1fr_auto]">
+                            <div className="space-y-2">
+                              <Label htmlFor={`vj-edit-s${season.season}-e${episode.ep}-title`}>Episode {episode.ep} title</Label>
+                              <Input
+                                id={`vj-edit-s${season.season}-e${episode.ep}-title`}
+                                required
+                                value={episode.title}
+                                onChange={(event) => updateEpisode(season.season, episode.ep, "title", event.target.value)}
+                                placeholder="Episode title"
+                              />
+                              <Label htmlFor={`vj-edit-s${season.season}-e${episode.ep}-url`}>Episode video URL</Label>
+                              <Input
+                                id={`vj-edit-s${season.season}-e${episode.ep}-url`}
+                                required
+                                type="url"
+                                value={episode.url}
+                                onChange={(event) => updateEpisode(season.season, episode.ep, "url", event.target.value)}
+                                placeholder="https://..."
+                              />
+                              <MediaUploader
+                                kind="video"
+                                authMode="vj"
+                                label="Upload episode video"
+                                onUploaded={(url) => updateEpisode(season.season, episode.ep, "url", url)}
+                                onUploadStateChange={(uploading) => setUploadingEpisodeKeys((current) => ({
+                                  ...current,
+                                  [uploadKey]: uploading,
+                                }))}
+                              />
+                            </div>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Remove episode ${episode.ep} from season ${season.season}`}
+                              className="text-destructive"
+                              disabled={season.episodes.length <= 1 || hasEpisodeUpload}
+                              onClick={() => removeEpisode(season.season, episode.ep)}
+                            >
+                              <Minus size={16} />
+                            </Button>
+                          </div>
+                        );
+                      })}
+                      <Button type="button" variant="ghost" size="sm" onClick={() => addEpisode(season.season)} className="gap-1">
+                        <Plus size={14} /> Add episode
+                      </Button>
+                    </div>
+                  ))}
+                </section>
+              ) : (
                 <div className="space-y-1"><Label>Video URL</Label><Input required type="url" value={editForm.videoUrl} onChange={(event) => setEditForm((form) => ({ ...form, videoUrl: event.target.value }))} /></div>
-              </div>
+              )}
               <div className="flex flex-wrap gap-5 text-sm">
                 <label className="flex items-center gap-2"><input type="checkbox" checked={editForm.isFree} onChange={(event) => setEditForm((form) => ({ ...form, isFree: event.target.checked }))} /> Free movie</label>
                 <label className="flex items-center gap-2"><input type="checkbox" checked={editForm.isFeatured} onChange={(event) => setEditForm((form) => ({ ...form, isFeatured: event.target.checked }))} /> Featured</label>
                 <label className="flex items-center gap-2"><input type="checkbox" checked={editForm.isClearCopy} onChange={(event) => setEditForm((form) => ({ ...form, isClearCopy: event.target.checked }))} /> Clear copy</label>
               </div>
-              <div className="flex justify-end"><Button type="submit" disabled={savingEdit}>{savingEdit ? "Saving…" : "Save changes"}</Button></div>
+              <div className="flex justify-end"><Button type="submit" disabled={savingEdit || hasEpisodeUpload}>{savingEdit ? "Saving…" : hasEpisodeUpload ? "Uploading episode…" : "Save changes"}</Button></div>
             </form>
           </DialogContent>
         </Dialog>
