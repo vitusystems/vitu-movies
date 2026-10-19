@@ -79,14 +79,6 @@ router.get("/me", async (req, res) => {
 router.post("/keys", async (req, res) => {
   const user = await currentUser(req);
   if (!user) return res.status(401).json({ error: "Sign in required" });
-  const [access] = await db.select().from(developerApiAccessTable)
-    .where(and(
-      eq(developerApiAccessTable.userId, user.id),
-      gt(developerApiAccessTable.expiresAt, new Date()),
-      eq(developerApiAccessTable.isPaused, false),
-    ))
-    .limit(1);
-  if (!access) return res.status(403).json({ error: "Active API access is required" });
   const name = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 80) : "";
   if (!name) return res.status(400).json({ error: "Enter a name for this key" });
   const secret = `vitu_live_${randomBytes(32).toString("base64url")}`;

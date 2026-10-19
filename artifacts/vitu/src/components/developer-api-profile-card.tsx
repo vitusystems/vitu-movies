@@ -100,6 +100,7 @@ export function DeveloperApiProfileCard() {
                 ? `${account.access.isTrial ? "Trial access" : "Access active"} · expires ${new Date(account.access.expiresAt).toLocaleDateString()}`
                 : account.access?.isPaused ? "API access is paused." : `API access costs UGX ${account.priceUgx.toLocaleString()} per month.`}
             </p>
+            <p className="text-xs text-muted-foreground">You can create a key now; API requests require active access.</p>
             {newSecret && (
               <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3">
                 <p className="text-sm font-medium">Copy this key now. It won’t be shown again.</p>
@@ -111,7 +112,7 @@ export function DeveloperApiProfileCard() {
             )}
             <div className="flex flex-col gap-2 sm:flex-row">
               <Input value={keyName} onChange={(e) => setKeyName(e.target.value)} placeholder="Key name, e.g. My website" />
-              <Button type="button" disabled={busy || !account.access?.active || !keyName.trim()} onClick={() => void createKey()}>
+              <Button type="button" data-testid="button-create-developer-api-key" disabled={busy || !keyName.trim()} onClick={() => void createKey()}>
                 {busy ? <Loader2 size={16} className="mr-2 animate-spin" /> : <Plus size={16} className="mr-2" />}
                 Create API key
               </Button>
