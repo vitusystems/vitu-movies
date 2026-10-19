@@ -15,7 +15,7 @@ const hashKey = (key: string) => createHash("sha256").update(key).digest("hex");
 const API_PRICE_UGX = 70_000;
 const VIDEO_URL_TTL_SECONDS = 60 * 60;
 
-async function developerMovieResponse(movie: typeof moviesTable.$inferSelect, movieUrlTemplate: string | null) {
+async function developerMovieResponse(movie: typeof moviesTable.$inferSelect) {
   const videoUrlExpiresAt = new Date(Date.now() + VIDEO_URL_TTL_SECONDS * 1000).toISOString();
   const parsedSeasons = seasonsSchema.safeParse(movie.seasons);
   const seasons = parsedSeasons.success
@@ -36,9 +36,6 @@ async function developerMovieResponse(movie: typeof moviesTable.$inferSelect, mo
     videoFileUrl,
     videoUrlExpiresAt,
     seasons,
-    shareUrl: movieUrlTemplate
-      ? movieUrlTemplate.replaceAll("{id}", encodeURIComponent(String(movie.id)))
-      : null,
   };
 }
 
@@ -70,7 +67,6 @@ router.get("/me", async (req, res) => {
       expiresAt: access.expiresAt.toISOString(),
       active: access.expiresAt > new Date() && !access.isPaused,
       isTrial: access.isTrial,
-      movieUrlTemplate: access.movieUrlTemplate,
       isPaused: access.isPaused,
     } : null,
     phone: user.phone,
@@ -78,33 +74,6 @@ router.get("/me", async (req, res) => {
     requests: Number(usage?.total ?? 0),
     priceUgx: API_PRICE_UGX,
   });
-});
-
-router.put("/settings", async (req, res) => {
-  const user = await currentUser(req);
-  if (!user) return res.status(401).json({ error: "Sign in required" });
-  const template = typeof req.body?.movieUrlTemplate === "string"
-    ? req.body.movieUrlTemplate.trim()
-    : "";
-  if (template) {
-    if (template.length > 500 || !template.includes("{id}")) {
-      return res.status(400).json({ error: "Use a movie URL containing the {id} placeholder." });
-    }
-    try {
-      const parsed = new URL(template.replaceAll("{id}", "123"));
-      if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) {
-        return res.status(400).json({ error: "Enter a valid public http or https movie URL." });
-      }
-    } catch {
-      return res.status(400).json({ error: "Enter a valid movie URL containing {id}." });
-    }
-  }
-  const [updated] = await db.update(developerApiAccessTable)
-    .set({ movieUrlTemplate: template || null, updatedAt: new Date() })
-    .where(eq(developerApiAccessTable.userId, user.id))
-    .returning({ movieUrlTemplate: developerApiAccessTable.movieUrlTemplate });
-  if (!updated) return res.status(403).json({ error: "Activate API access before configuring movie links." });
-  return res.json(updated);
 });
 
 router.post("/keys", async (req, res) => {
@@ -195,8 +164,6 @@ async function authenticateApiKey(req: Request, res: Response, next: NextFunctio
 
 router.get("/v1/movies", authenticateApiKey, async (req, res) => {
   const ownerId = (req as Request & { developerApiUserId?: number }).developerApiUserId ?? null;
-  const [access] = ownerId ? await db.select({ movieUrlTemplate: developerApiAccessTable.movieUrlTemplate })
-    .from(developerApiAccessTable).where(eq(developerApiAccessTable.userId, ownerId)).limit(1) : [];
   const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
   const offset = Math.max(0, Math.min(100_000, Number(req.query.offset) || 0));
@@ -220,7 +187,7 @@ router.get("/v1/movies", authenticateApiKey, async (req, res) => {
     req, 200,
   );
   return res.json({
-    movies: await Promise.all(movies.map((movie) => developerMovieResponse(movie, access?.movieUrlTemplate ?? null))),
+    movies: await Promise.all(movies.map((movie) => developerMovieResponse(movie))),
     total: Number(total[0]?.count ?? 0), limit, offset,
   });
 });
@@ -264,7 +231,6 @@ router.get("/v1/movies/stream", authenticateApiKey, async (req, res): Promise<vo
       const [access] = await db.select({
         expiresAt: developerApiAccessTable.expiresAt,
         isPaused: developerApiAccessTable.isPaused,
-        movieUrlTemplate: developerApiAccessTable.movieUrlTemplate,
       }).from(developerApiAccessTable)
         .where(eq(developerApiAccessTable.userId, userId)).limit(1);
       const [activeKey] = await db.select({ id: developerApiKeysTable.id })
@@ -293,7 +259,7 @@ router.get("/v1/movies/stream", authenticateApiKey, async (req, res): Promise<vo
       )).orderBy(asc(moviesTable.id)).limit(50);
       for (const movie of movies) {
         if (closed) return;
-        const payload = await developerMovieResponse(movie, access.movieUrlTemplate);
+        const payload = await developerMovieResponse(movie);
         res.write(`id: ${movie.id}\nevent: movie\ndata: ${JSON.stringify(payload)}\n\n`);
         cursor = movie.id;
       }
@@ -329,10 +295,8 @@ router.get("/v1/movies/:id", authenticateApiKey, async (req, res) => {
     )).limit(1) : [];
   const [movie] = license ? await db.select().from(moviesTable)
     .where(and(eq(moviesTable.id, id), eq(moviesTable.isPublished, true))).limit(1) : [];
-  const [access] = userId ? await db.select({ movieUrlTemplate: developerApiAccessTable.movieUrlTemplate })
-    .from(developerApiAccessTable).where(eq(developerApiAccessTable.userId, userId)).limit(1) : [];
   await logRequest(userId, keyId, req, movie ? 200 : 404);
-  return movie ? res.json(await developerMovieResponse(movie, access?.movieUrlTemplate ?? null))
+  return movie ? res.json(await developerMovieResponse(movie))
     : res.status(404).json({ error: "Movie not found or not licensed to this developer" });
 });
 
@@ -360,7 +324,6 @@ router.get("/admin/developers", requireAdmin, async (_req, res) => {
     expiresAt: developerApiAccessTable.expiresAt,
     isTrial: developerApiAccessTable.isTrial,
     isPaused: developerApiAccessTable.isPaused,
-    movieUrlTemplate: developerApiAccessTable.movieUrlTemplate,
     updatedAt: developerApiAccessTable.updatedAt,
     keyCount: sql<number>`(select count(*) from developer_api_keys where user_id = ${usersTable.id})`,
     activeKeyCount: sql<number>`(select count(*) from developer_api_keys where user_id = ${usersTable.id} and revoked_at is null)`,
@@ -455,21 +418,6 @@ router.patch("/admin/developers/:userId", requireAdmin, async (req, res) => {
     const expiry = new Date(req.body.expiresAt);
     if (!Number.isFinite(expiry.getTime())) return res.status(400).json({ error: "Enter a valid access expiration date." });
     patch.expiresAt = expiry;
-  }
-  if (req.body?.movieUrlTemplate !== undefined) {
-    const template = typeof req.body.movieUrlTemplate === "string" ? req.body.movieUrlTemplate.trim() : "";
-    if (template) {
-      if (template.length > 500 || !template.includes("{id}")) {
-        return res.status(400).json({ error: "Movie URL must contain the {id} placeholder." });
-      }
-      try {
-        const parsed = new URL(template.replaceAll("{id}", "123"));
-        if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error();
-      } catch {
-        return res.status(400).json({ error: "Enter a valid public http or https movie URL." });
-      }
-    }
-    patch.movieUrlTemplate = template || null;
   }
   const [updated] = await db.update(developerApiAccessTable).set(patch)
     .where(eq(developerApiAccessTable.userId, userId))

@@ -13,7 +13,6 @@ export default function DeveloperApiPage() {
   const [data, setData] = useState<any>(null);
   const [name, setName] = useState("");
   const [secret, setSecret] = useState("");
-  const [movieUrlTemplate, setMovieUrlTemplate] = useState("");
   const [paymentPhone, setPaymentPhone] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -23,7 +22,6 @@ export default function DeveloperApiPage() {
     if (response.ok) {
       const next = await response.json();
       setData(next);
-      setMovieUrlTemplate(next.access?.movieUrlTemplate ?? "");
       setPaymentPhone(next.phone ?? "");
     }
   }, [getToken]);
@@ -50,7 +48,6 @@ export default function DeveloperApiPage() {
       <pre className="mt-4 overflow-x-auto rounded-lg bg-muted p-4 text-sm">{`GET ${window.location.origin}${basePath}/api/developer/v1/movies\nx-api-key: vitu_live_YOUR_KEY`}</pre>
       <p className="mt-3 text-sm">The listing includes only published movies licensed to your developer account. Each response includes a signed <code>videoFileUrl</code> that opens the actual video file; <code>videoUrl</code> remains available for compatibility. Series episodes include the same file link on each episode. Links expire after one hour; check <code>videoUrlExpiresAt</code>. Use <code>limit</code>, <code>offset</code>, and <code>q</code> to browse or search. Movie detail: <code>GET /api/developer/v1/movies/:id</code>.</p>
       <p className="mt-2 text-sm">To receive newly published movies without repeatedly listing the catalog, keep an authenticated connection open to <code>GET /api/developer/v1/movies/stream</code>. It sends <code>movie</code> events with the same movie data and video file links. When connecting after an initial catalog fetch, pass the highest movie ID as <code>?after=ID</code>; send the last event ID as <code>Last-Event-ID</code> when reconnecting. Only movies licensed to your account are forwarded.</p>
-      <p className="mt-2 text-sm">Configure a movie URL template in your developer account, such as <code>https://yourapp.com/movie/{"{id}"}</code>. Each movie response then includes a <code>shareUrl</code> that opens on your own app or website.</p>
     </section>
     <div className="flex gap-3"><Button asChild><Link href="/sign-up">Create account</Link></Button><Button asChild variant="outline"><Link href="/sign-in">Sign in</Link></Button></div>
   </main>;
@@ -93,27 +90,9 @@ export default function DeveloperApiPage() {
       <div className="mt-4 divide-y divide-border">{(data?.keys ?? []).map((key: any) => <div key={key.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><strong>{key.name}</strong><p className="font-mono text-sm text-muted-foreground">{key.prefix}… · {key.revokedAt ? "Revoked" : "Active"}</p></div>{!key.revokedAt && <div className="flex gap-2"><Button variant="outline" size="sm" onClick={async () => { const next = prompt("New key name", key.name); if (next?.trim()) { await request(`/keys/${key.id}`, { method: "PATCH", body: JSON.stringify({ name: next }) }); await refresh(); } }}>Rename</Button><Button variant="destructive" size="sm" onClick={async () => { if (confirm("Revoke this key? Apps using it will stop working.")) { await request(`/keys/${key.id}`, { method: "DELETE" }); await refresh(); } }}>Revoke</Button></div>}</div>)}</div>
     </section>
     <section className="rounded-xl border border-border bg-card p-6">
-      <h2 className="text-xl font-semibold">Your movie links</h2>
-      <p className="mt-2 text-sm text-muted-foreground">Set where shared movies open in your app or website. Use <code>{"{id}"}</code> where the movie ID belongs. This link is returned as <code>shareUrl</code> for every movie.</p>
-      <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-        <Input value={movieUrlTemplate} onChange={(e) => setMovieUrlTemplate(e.target.value)} placeholder="https://yourapp.com/movie/{id}" />
-        <Button disabled={busy || !data?.access || !movieUrlTemplate.includes("{id}")} onClick={async () => {
-          setBusy(true); setError("");
-          try {
-            const response = await request("/settings", { method: "PUT", body: JSON.stringify({ movieUrlTemplate }) });
-            const result = await response.json();
-            if (!response.ok) throw new Error(result.error);
-            await refresh();
-          } catch (e) { setError(e instanceof Error ? e.message : "Could not save movie link settings."); }
-          finally { setBusy(false); }
-        }}>Save movie link</Button>
-      </div>
-      {data?.access?.movieUrlTemplate && <p className="mt-2 text-xs text-muted-foreground">Current: {data.access.movieUrlTemplate}</p>}
-    </section>
-    <section className="rounded-xl border border-border bg-card p-6">
       <h2 className="text-xl font-semibold">Quick start</h2><p className="mt-2 text-muted-foreground">Only published movies are returned. Keep your API key on a trusted server; never expose it in public browser code.</p>
       <pre className="mt-4 overflow-x-auto rounded-lg bg-muted p-4 text-sm">{`curl \"${window.location.origin}${basePath}/api/developer/v1/movies\" \\\\\\n  -H \"x-api-key: vitu_live_YOUR_KEY\"`}</pre>
-      <p className="mt-3 text-sm">The list contains published movies licensed to your account and supports <code>limit</code>, <code>offset</code>, and title search with <code>q</code>. Responses include signed <code>videoFileUrl</code> links to the actual video files (with <code>videoUrl</code> kept for compatibility); links expire after one hour. Series include signed episode file URLs. Use <code>GET /api/developer/v1/movies/stream</code> with your API key to receive newly published licensed movies as <code>movie</code> events. Pass the highest movie ID as <code>?after=ID</code> after an initial catalog fetch, then reconnect with the last <code>Last-Event-ID</code> to resume. Never expose your API key in public browser code. Your configured <code>shareUrl</code> opens on your app or website.</p>
+      <p className="mt-3 text-sm">The list contains published movies licensed to your account and supports <code>limit</code>, <code>offset</code>, and title search with <code>q</code>. Responses include signed <code>videoFileUrl</code> links to the actual video files (with <code>videoUrl</code> kept for compatibility); links expire after one hour. Series include signed episode file URLs. Use <code>GET /api/developer/v1/movies/stream</code> with your API key to receive newly published licensed movies as <code>movie</code> events. Pass the highest movie ID as <code>?after=ID</code> after an initial catalog fetch, then reconnect with the last <code>Last-Event-ID</code> to resume. Never expose your API key in public browser code. Build your own app or website links using the movie IDs returned by the API.</p>
     </section>
   </main>;
 }
@@ -132,7 +111,6 @@ export function AdminDeveloperApiPage() {
   const [busy, setBusy] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editExpiry, setEditExpiry] = useState("");
-  const [editTemplate, setEditTemplate] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   useEffect(() => {
     const token = localStorage.getItem("vitu_admin_token");
@@ -191,14 +169,13 @@ export function AdminDeveloperApiPage() {
   const startEdit = (developer: any) => {
     setEditingId(developer.userId);
     setEditExpiry(new Date(developer.expiresAt).toISOString().slice(0, 10));
-    setEditTemplate(developer.movieUrlTemplate ?? "");
   };
   const saveEdit = async (userId: number) => {
     setBusy(true); setError("");
     try {
       await adminRequest(`/admin/developers/${userId}`, {
         method: "PATCH",
-        body: JSON.stringify({ expiresAt: new Date(`${editExpiry}T23:59:59`).toISOString(), movieUrlTemplate: editTemplate }),
+        body: JSON.stringify({ expiresAt: new Date(`${editExpiry}T23:59:59`).toISOString() }),
       });
       setEditingId(null);
       setMessage("Developer account updated.");
@@ -295,10 +272,9 @@ export function AdminDeveloperApiPage() {
              </fieldset>
            </td></tr>}
            {editingId === developer.userId && <tr><td colSpan={6} className="p-3">
-            <div className="grid gap-2 sm:grid-cols-[180px_1fr_auto_auto]">
+             <div className="flex flex-wrap items-end gap-2">
               <label className="text-xs text-muted-foreground">Access expiry<Input type="date" value={editExpiry} onChange={(e) => setEditExpiry(e.target.value)} /></label>
-              <label className="text-xs text-muted-foreground">Movie link template<Input value={editTemplate} onChange={(e) => setEditTemplate(e.target.value)} placeholder="https://yourapp.com/movie/{id}" /></label>
-              <Button className="self-end" size="sm" disabled={busy || !editExpiry || (!!editTemplate && !editTemplate.includes("{id}"))} onClick={() => void saveEdit(developer.userId)}>Save</Button>
+               <Button className="self-end" size="sm" disabled={busy || !editExpiry} onClick={() => void saveEdit(developer.userId)}>Save</Button>
               <Button className="self-end" size="sm" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
             </div>
           </td></tr>}
