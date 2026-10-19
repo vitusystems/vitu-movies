@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { getAuth } from "@clerk/express";
-import { and, desc, eq, gt, ilike, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, inArray, isNull, max, sql } from "drizzle-orm";
 import { db } from "@workspace/db";
 import {
   developerApiAccessTable, developerApiKeysTable, developerApiUsageTable,
@@ -21,17 +21,19 @@ async function developerMovieResponse(movie: typeof moviesTable.$inferSelect, mo
   const seasons = parsedSeasons.success
     ? await Promise.all(parsedSeasons.data.map(async (season) => ({
         ...season,
-        episodes: await Promise.all(season.episodes.map(async (episode) => ({
-          ...episode,
-          url: await presignPlaybackUrl(episode.url, VIDEO_URL_TTL_SECONDS),
-        }))),
+        episodes: await Promise.all(season.episodes.map(async (episode) => {
+          const videoFileUrl = await presignPlaybackUrl(episode.url, VIDEO_URL_TTL_SECONDS);
+          return { ...episode, url: videoFileUrl, videoFileUrl };
+        })),
       })))
     : null;
+  const videoFileUrl = await presignPlaybackUrl(movie.videoUrl, VIDEO_URL_TTL_SECONDS);
   return {
     id: movie.id, title: movie.title, description: movie.description,
     poster: movie.imageUrl, genre: movie.genre, year: movie.year,
     rating: movie.rating, duration: movie.duration, isFree: movie.isFree,
-    videoUrl: await presignPlaybackUrl(movie.videoUrl, VIDEO_URL_TTL_SECONDS),
+    videoUrl: videoFileUrl,
+    videoFileUrl,
     videoUrlExpiresAt,
     seasons,
     shareUrl: movieUrlTemplate
@@ -219,6 +221,95 @@ router.get("/v1/movies", authenticateApiKey, async (req, res) => {
   return res.json({
     movies: await Promise.all(movies.map((movie) => developerMovieResponse(movie, access?.movieUrlTemplate ?? null))),
     total: Number(total[0]?.count ?? 0), limit, offset,
+  });
+});
+
+router.get("/v1/movies/stream", authenticateApiKey, async (req, res): Promise<void> => {
+  const userId = (req as Request & { developerApiUserId?: number }).developerApiUserId ?? null;
+  const keyId = (req as Request & { developerApiKeyId?: number }).developerApiKeyId ?? null;
+  if (!userId || !keyId) {
+    res.status(401).json({ error: "A valid Vitu API key is required" });
+    return;
+  }
+
+  const rawCursor = req.get("last-event-id")
+    ?? (typeof req.query.after === "string" ? req.query.after : undefined);
+  const parsedCursor = rawCursor ? Number(rawCursor) : NaN;
+  const hasResumeCursor = Number.isSafeInteger(parsedCursor) && parsedCursor >= 0;
+  const [maxMovie] = hasResumeCursor
+    ? [{ maxId: parsedCursor }]
+    : await db.select({ maxId: max(moviesTable.id) }).from(moviesTable);
+  let cursor = Number(maxMovie?.maxId ?? 0);
+
+  await logRequest(userId, keyId, req, 200);
+  res.status(200).set({
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "no-cache, no-transform",
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no",
+  });
+  res.flushHeaders();
+  res.write("retry: 5000\n: connected\n\n");
+
+  let closed = false;
+  let polling = false;
+  const sendHeartbeat = setInterval(() => {
+    if (!closed) res.write(": keep-alive\n\n");
+  }, 20_000);
+  const pollForMovies = async () => {
+    if (closed || polling) return;
+    polling = true;
+    try {
+      const [access] = await db.select({
+        expiresAt: developerApiAccessTable.expiresAt,
+        isPaused: developerApiAccessTable.isPaused,
+        movieUrlTemplate: developerApiAccessTable.movieUrlTemplate,
+      }).from(developerApiAccessTable)
+        .where(eq(developerApiAccessTable.userId, userId)).limit(1);
+      const [activeKey] = await db.select({ id: developerApiKeysTable.id })
+        .from(developerApiKeysTable)
+        .where(and(
+          eq(developerApiKeysTable.id, keyId),
+          eq(developerApiKeysTable.userId, userId),
+          isNull(developerApiKeysTable.revokedAt),
+        )).limit(1);
+      if (!access || access.isPaused || access.expiresAt <= new Date() || !activeKey) {
+        res.write("event: access-ended\ndata: {}\n\n");
+        res.end();
+        closed = true;
+        return;
+      }
+
+      const licenses = await db.select({ movieId: developerApiMovieLicensesTable.movieId })
+        .from(developerApiMovieLicensesTable)
+        .where(eq(developerApiMovieLicensesTable.developerUserId, userId));
+      const licensedIds = licenses.map((license) => license.movieId);
+      if (!licensedIds.length) return;
+      const movies = await db.select().from(moviesTable).where(and(
+        eq(moviesTable.isPublished, true),
+        gt(moviesTable.id, cursor),
+        inArray(moviesTable.id, licensedIds),
+      )).orderBy(asc(moviesTable.id)).limit(50);
+      for (const movie of movies) {
+        if (closed) return;
+        const payload = await developerMovieResponse(movie, access.movieUrlTemplate);
+        res.write(`id: ${movie.id}\nevent: movie\ndata: ${JSON.stringify(payload)}\n\n`);
+        cursor = movie.id;
+      }
+    } catch (error) {
+      req.log?.error?.({ err: error, userId }, "Developer movie event stream failed");
+      if (!closed) res.end();
+      closed = true;
+    } finally {
+      polling = false;
+    }
+  };
+  const pollInterval = setInterval(() => void pollForMovies(), 15_000);
+  void pollForMovies();
+  res.on("close", () => {
+    closed = true;
+    clearInterval(sendHeartbeat);
+    clearInterval(pollInterval);
   });
 });
 
