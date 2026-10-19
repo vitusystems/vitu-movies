@@ -506,9 +506,11 @@ router.post("/marzpay/developer-api-checkout", async (req, res) => {
   const apiSecret = process.env.MARZPAY_API_SECRET;
   if (!apiKey || !apiSecret) return res.status(503).json({ error: "Payments are temporarily unavailable" });
   const [user] = await db.select().from(usersTable).where(eq(usersTable.clerkUserId, auth.userId)).limit(1);
-  if (!user?.email || !normalizeUgandaPhone(user.phone)) {
-    return res.status(400).json({ error: "Add an email and valid Uganda mobile-money number to your Vitu profile first" });
+  const phone = normalizeUgandaPhone(typeof req.body?.phone === "string" ? req.body.phone : null);
+  if (!user?.email || !phone) {
+    return res.status(400).json({ error: "Add your email and enter a valid Uganda mobile-money number for this payment" });
   }
+  await db.update(usersTable).set({ phone }).where(eq(usersTable.id, user.id));
   const transactionRef = randomUUID();
   const [payment] = await db.insert(paymentRequestsTable).values({
     clerkUserId: auth.userId, userEmail: user.email, userName: user.name || "Vitu Developer",
@@ -516,7 +518,7 @@ router.post("/marzpay/developer-api-checkout", async (req, res) => {
     priceUgx: 70_000, transactionRef, paymentMethod: "MarzPay mobile money", status: "pending",
   }).returning();
   const form = new FormData();
-  form.set("phone_number", normalizeUgandaPhone(user.phone)!);
+  form.set("phone_number", phone);
   form.set("amount", "70000"); form.set("country", "UG"); form.set("reference", transactionRef);
   form.set("description", "Vitu Movies Developer API - Monthly access");
   form.set("callback_url", `${requestOrigin(req)}/api/payments/marzpay/webhook`);

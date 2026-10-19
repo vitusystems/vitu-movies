@@ -73,6 +73,7 @@ router.get("/me", async (req, res) => {
       movieUrlTemplate: access.movieUrlTemplate,
       isPaused: access.isPaused,
     } : null,
+    phone: user.phone,
     keys,
     requests: Number(usage?.total ?? 0),
     priceUgx: API_PRICE_UGX,

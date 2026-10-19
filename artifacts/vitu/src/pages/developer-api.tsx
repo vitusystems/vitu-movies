@@ -14,6 +14,7 @@ export default function DeveloperApiPage() {
   const [name, setName] = useState("");
   const [secret, setSecret] = useState("");
   const [movieUrlTemplate, setMovieUrlTemplate] = useState("");
+  const [paymentPhone, setPaymentPhone] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const refresh = useCallback(async () => {
@@ -23,6 +24,7 @@ export default function DeveloperApiPage() {
       const next = await response.json();
       setData(next);
       setMovieUrlTemplate(next.access?.movieUrlTemplate ?? "");
+      setPaymentPhone(next.phone ?? "");
     }
   }, [getToken]);
   useEffect(() => { if (isSignedIn) void refresh(); }, [isSignedIn, refresh]);
@@ -60,17 +62,28 @@ export default function DeveloperApiPage() {
       <p className="mt-3">{data?.access ? `${data.access.isTrial ? "Trial access" : "Paid access"} until ${new Date(data.access.expiresAt).toLocaleDateString()}` : "No access yet"} · {data?.requests ?? 0} requests recorded</p>
       {data?.access?.isPaused ? <span className="mt-4 inline-block rounded-full bg-amber-500/10 px-3 py-1 text-sm text-amber-600">API access paused by an administrator</span> :
        data?.access?.active ? <span className="mt-4 inline-block rounded-full bg-green-500/10 px-3 py-1 text-sm text-green-600">Access active</span> :
-        <Button className="mt-4" disabled={busy} onClick={async () => {
+        <div className="mt-4 space-y-3">
+        <label className="block space-y-1.5 text-sm font-medium">
+          Mobile-money phone number for the UGX 70,000 payment
+          <Input type="tel" inputMode="tel" autoComplete="tel" value={paymentPhone} onChange={(e) => setPaymentPhone(e.target.value)} placeholder="+256 7XX XXX XXX" />
+          <span className="block text-xs font-normal text-muted-foreground">We’ll send the payment prompt to this Uganda mobile-money number and save it to your profile.</span>
+        </label>
+        <Button disabled={busy || !paymentPhone.trim()} onClick={async () => {
           setBusy(true); setError("");
           try {
             const token = await getToken();
-            const response = await fetch(`${basePath}/api/payments/marzpay/developer-api-checkout`, { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {} });
+            const response = await fetch(`${basePath}/api/payments/marzpay/developer-api-checkout`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+              body: JSON.stringify({ phone: paymentPhone }),
+            });
             const result = await response.json();
             if (!response.ok) throw new Error(result.error);
             setError(result.message ?? "Approve the mobile-money prompt on your phone.");
           } catch (e) { setError(e instanceof Error ? e.message : "Payment could not start."); }
           finally { setBusy(false); }
-        }}>{busy ? "Starting payment…" : "Pay UGX 70,000 / month"}</Button>}
+        }}>{busy ? "Starting payment…" : "Pay UGX 70,000 / month"}</Button>
+        </div>}
       {error && <p className="mt-3 text-sm text-amber-600">{error}</p>}
     </section>
     <section className="rounded-xl border border-border bg-card p-6">
