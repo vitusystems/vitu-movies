@@ -17,9 +17,10 @@ const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 type UnifiedSignInFormProps = {
   onMoreOptions: () => void;
+  redirectUrl?: string;
 };
 
-export default function UnifiedSignInForm({ onMoreOptions }: UnifiedSignInFormProps) {
+export default function UnifiedSignInForm({ onMoreOptions, redirectUrl = "/" }: UnifiedSignInFormProps) {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -84,7 +85,7 @@ export default function UnifiedSignInForm({ onMoreOptions }: UnifiedSignInFormPr
 
       if (signIn.status === "complete") {
         await signIn.finalize();
-        setLocation("/");
+        setLocation(redirectUrl);
         return;
       }
 

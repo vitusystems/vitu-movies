@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useAuth, useUser } from "@clerk/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,7 @@ const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 export default function DeveloperApiPage() {
   const { getToken } = useAuth();
   const { isSignedIn } = useUser();
+  const [, setLocation] = useLocation();
   const [data, setData] = useState<any>(null);
   const [name, setName] = useState("");
   const [secret, setSecret] = useState("");
@@ -43,8 +44,17 @@ export default function DeveloperApiPage() {
   const startTrial = async () => {
     setBusy(true); setError("");
     try {
-      const response = await request("/trial", { method: "POST" });
+      const token = await getToken();
+      if (!token) {
+        setLocation(`/sign-in?returnTo=${encodeURIComponent("/developer/api")}`);
+        return;
+      }
+      const response = await request("/trial", { method: "POST", headers: { Authorization: `Bearer ${token}` } });
       const result = await response.json();
+      if (response.status === 401) {
+        setLocation(`/sign-in?returnTo=${encodeURIComponent("/developer/api")}`);
+        return;
+      }
       if (!response.ok) throw new Error(result.error);
       await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "Could not start the free trial."); }

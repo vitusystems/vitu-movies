@@ -125,9 +125,13 @@ function SignInPage() {
   const [location] = useLocation();
   const [showClerkSignIn, setShowClerkSignIn] = useState(false);
   const isClerkSubroute = location !== "/sign-in" && location.startsWith("/sign-in/");
+  const requestedReturnTo = new URLSearchParams(window.location.search).get("returnTo");
+  const redirectUrl = requestedReturnTo?.startsWith("/") && !requestedReturnTo.startsWith("//")
+    ? requestedReturnTo
+    : "/";
 
   if (!showClerkSignIn && !isClerkSubroute) {
-    return <UnifiedSignInForm onMoreOptions={() => setShowClerkSignIn(true)} />;
+    return <UnifiedSignInForm redirectUrl={redirectUrl} onMoreOptions={() => setShowClerkSignIn(true)} />;
   }
 
   return (
@@ -141,7 +145,13 @@ function SignInPage() {
           Back to email and password sign-in
         </button>
       )}
-      <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} />
+      <SignIn
+        routing="path"
+        path={`${basePath}/sign-in`}
+        signUpUrl={`${basePath}/sign-up?returnTo=${encodeURIComponent(redirectUrl)}`}
+        forceRedirectUrl={redirectUrl}
+        fallbackRedirectUrl={redirectUrl}
+      />
     </div>
   );
 }
