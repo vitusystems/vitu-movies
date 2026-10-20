@@ -13,5 +13,5 @@
 - [Direct Wasabi movie playback](streaming-publication-readiness.md) — publish original uploads with fresh signed playback URLs; do not generate HLS chunks or MP4 copies.
 - [Route merge safety](merge-route-safety.md) — automatic merges can move code between similar handlers without markers; verify merged routes and permissions.
 - [PWA push subscription recovery](pwa-push-sync.md) — app permission and browser subscription can survive while the server record goes stale; resync it on installed-app startup.
-- [Developer movie licensing](developer-movie-licensing.md) — Developer API media must be individually licensed per account; video URLs are signed and time-limited.
+- [Developer API catalog access](developer-movie-licensing.md) — Active API accounts can browse all published movies; video URLs remain signed and time-limited.
 - [Developer API trial and billing](developer-api-trial-and-billing.md) — API access starts with a one-time 14-day trial; paid renewals use the profile mobile-money number.

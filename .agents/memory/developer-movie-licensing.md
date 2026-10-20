@@ -3,8 +3,8 @@ name: Developer movie licensing
 description: Per-developer permissions and media delivery for the Vitu developer API.
 ---
 
-Vitu developer accounts receive access only to published catalog movies explicitly licensed to that developer. The API returns movie metadata plus signed video-file URLs; video URLs are temporary and should not be treated as permanent ownership or public catalog links.
+Vitu developer accounts with active API access can browse all published catalog movies without per-account movie licensing. The API returns movie metadata plus signed video-file URLs; video URLs are temporary and should not be treated as permanent ownership or public catalog links.
 
-**Why:** The user specified that developers should receive Vitu catalog movies licensed to them and that the API must provide actual video files, not only metadata.
+**Why:** The user clarified that the developer API catalog should include all available published movies, not only manually licensed titles.
 
-**How to apply:** Keep movie permissions per developer account, enforce them on both list and detail endpoints, and never expose unlicensed movie video URLs. Keep signed media URLs time-limited.
+**How to apply:** Enforce publication status and active developer access, but do not filter API list, detail, or stream responses by per-developer movie-license assignments. Keep signed media URLs time-limited.

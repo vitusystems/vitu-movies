@@ -168,23 +168,15 @@ async function authenticateApiKey(req: Request, res: Response, next: NextFunctio
 }
 
 router.get("/v1/movies", authenticateApiKey, async (req, res) => {
-  const ownerId = (req as Request & { developerApiUserId?: number }).developerApiUserId ?? null;
   const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
   const offset = Math.max(0, Math.min(100_000, Number(req.query.offset) || 0));
   const conditions = [eq(moviesTable.isPublished, true)];
   if (query) conditions.push(ilike(moviesTable.title, `%${query}%`));
-  const licensedRows = ownerId ? await db.select({ movieId: developerApiMovieLicensesTable.movieId })
-    .from(developerApiMovieLicensesTable)
-    .where(eq(developerApiMovieLicensesTable.developerUserId, ownerId)) : [];
-  const licensedMovieIds = licensedRows.map((row) => row.movieId);
-  const licensedConditions = licensedMovieIds.length
-    ? [...conditions, inArray(moviesTable.id, licensedMovieIds)]
-    : [...conditions, sql`false`];
   const [movies, total] = await Promise.all([
-    db.select().from(moviesTable).where(and(...licensedConditions))
+    db.select().from(moviesTable).where(and(...conditions))
       .orderBy(desc(moviesTable.createdAt)).limit(limit).offset(offset),
-    db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(and(...licensedConditions)),
+    db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(and(...conditions)),
   ]);
   await logRequest(
     (req as Request & { developerApiUserId?: number }).developerApiUserId ?? null,
@@ -252,15 +244,9 @@ router.get("/v1/movies/stream", authenticateApiKey, async (req, res): Promise<vo
         return;
       }
 
-      const licenses = await db.select({ movieId: developerApiMovieLicensesTable.movieId })
-        .from(developerApiMovieLicensesTable)
-        .where(eq(developerApiMovieLicensesTable.developerUserId, userId));
-      const licensedIds = licenses.map((license) => license.movieId);
-      if (!licensedIds.length) return;
       const movies = await db.select().from(moviesTable).where(and(
         eq(moviesTable.isPublished, true),
         gt(moviesTable.id, cursor),
-        inArray(moviesTable.id, licensedIds),
       )).orderBy(asc(moviesTable.id)).limit(50);
       for (const movie of movies) {
         if (closed) return;
@@ -293,16 +279,11 @@ router.get("/v1/movies/:id", authenticateApiKey, async (req, res) => {
     await logRequest(userId, keyId, req, 400);
     return res.status(400).json({ error: "Invalid movie id" });
   }
-  const [license] = userId ? await db.select({ movieId: developerApiMovieLicensesTable.movieId })
-    .from(developerApiMovieLicensesTable).where(and(
-      eq(developerApiMovieLicensesTable.developerUserId, userId),
-      eq(developerApiMovieLicensesTable.movieId, id),
-    )).limit(1) : [];
-  const [movie] = license ? await db.select().from(moviesTable)
-    .where(and(eq(moviesTable.id, id), eq(moviesTable.isPublished, true))).limit(1) : [];
+  const [movie] = await db.select().from(moviesTable)
+    .where(and(eq(moviesTable.id, id), eq(moviesTable.isPublished, true))).limit(1);
   await logRequest(userId, keyId, req, movie ? 200 : 404);
   return movie ? res.json(await developerMovieResponse(movie))
-    : res.status(404).json({ error: "Movie not found or not licensed to this developer" });
+    : res.status(404).json({ error: "Published movie not found" });
 });
 
 router.get("/admin/usage", requireAdmin, async (req, res) => {
