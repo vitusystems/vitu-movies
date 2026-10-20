@@ -76,6 +76,19 @@ router.get("/me", async (req, res) => {
   });
 });
 
+router.post("/trial", async (req, res) => {
+  const user = await currentUser(req);
+  if (!user) return res.status(401).json({ error: "Sign in required" });
+
+  const expiresAt = new Date(Date.now() + 14 * 86_400_000);
+  const [trial] = await db.insert(developerApiAccessTable)
+    .values({ userId: user.id, expiresAt, isTrial: true })
+    .onConflictDoNothing({ target: developerApiAccessTable.userId })
+    .returning({ userId: developerApiAccessTable.userId, expiresAt: developerApiAccessTable.expiresAt });
+  if (!trial) return res.status(409).json({ error: "A developer API trial or access has already been used on this account." });
+  return res.status(201).json({ success: true, isTrial: true, expiresAt: trial.expiresAt.toISOString() });
+});
+
 router.post("/keys", async (req, res) => {
   const user = await currentUser(req);
   if (!user) return res.status(401).json({ error: "Sign in required" });

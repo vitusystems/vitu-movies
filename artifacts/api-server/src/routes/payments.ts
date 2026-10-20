@@ -506,11 +506,10 @@ router.post("/marzpay/developer-api-checkout", async (req, res) => {
   const apiSecret = process.env.MARZPAY_API_SECRET;
   if (!apiKey || !apiSecret) return res.status(503).json({ error: "Payments are temporarily unavailable" });
   const [user] = await db.select().from(usersTable).where(eq(usersTable.clerkUserId, auth.userId)).limit(1);
-  const phone = normalizeUgandaPhone(typeof req.body?.phone === "string" ? req.body.phone : null);
+  const phone = normalizeUgandaPhone(user?.phone ?? null);
   if (!user?.email || !phone) {
-    return res.status(400).json({ error: "Add your email and enter a valid Uganda mobile-money number for this payment" });
+    return res.status(400).json({ error: "Add your email and a valid Uganda mobile-money number to your profile before paying" });
   }
-  await db.update(usersTable).set({ phone }).where(eq(usersTable.id, user.id));
   const transactionRef = randomUUID();
   const [payment] = await db.insert(paymentRequestsTable).values({
     clerkUserId: auth.userId, userEmail: user.email, userName: user.name || "Vitu Developer",
@@ -522,17 +521,32 @@ router.post("/marzpay/developer-api-checkout", async (req, res) => {
   form.set("amount", "70000"); form.set("country", "UG"); form.set("reference", transactionRef);
   form.set("description", "Vitu Movies Developer API - Monthly access");
   form.set("callback_url", `${requestOrigin(req)}/api/payments/marzpay/webhook`);
-  form.set("metadata", JSON.stringify([{ vituPaymentRequestId: String(payment.id), productType: "developer_api" }]));
+  form.set("metadata", JSON.stringify([
+    { vituPaymentRequestId: String(payment.id) },
+    { vituUserId: String(user.id), isPII: true },
+    { productType: "developer_api" },
+  ]));
   try {
     const response = await fetch("https://wallet.wearemarz.com/api/v1/collect-money", {
       method: "POST",
-      headers: { Authorization: `Basic ${Buffer.from(`${apiKey}:${apiSecret}`).toString("base64")}`, Accept: "application/json" },
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${apiKey}:${apiSecret}`).toString("base64")}`,
+        Accept: "application/json",
+      },
       body: form,
     });
     const result = await response.json().catch(() => null) as MarzPayCollectionResponse | null;
-    if (!response.ok || (!result?.success && result?.status !== "success") || isSandboxMarzPayMode(result?.data?.collection?.mode)) {
-      await db.update(paymentRequestsTable).set({ status: "failed", statusReason: "MarzPay did not start the payment.", updatedAt: new Date() }).where(eq(paymentRequestsTable.id, payment.id));
-      return res.status(502).json({ error: "MarzPay could not start the payment. Please try again." });
+    if (!response.ok || (!result?.success && result?.status !== "success")) {
+      const reason = cleanReason(result?.message, "MarzPay could not start the payment. Please try again.");
+      await db.update(paymentRequestsTable).set({ status: "failed", statusReason: reason, updatedAt: new Date() }).where(eq(paymentRequestsTable.id, payment.id));
+      logger.error({ statusCode: response.status, paymentId: payment.id, message: result?.message }, "MarzPay developer API collection request failed");
+      return res.status(502).json({ error: reason });
+    }
+    if (isSandboxMarzPayMode(result.data?.collection?.mode)) {
+      const reason = "MarzPay accepted this request in sandbox mode, so no live mobile-money prompt was sent. Please try again after live collections are enabled.";
+      await db.update(paymentRequestsTable).set({ status: "failed", statusReason: reason, updatedAt: new Date() }).where(eq(paymentRequestsTable.id, payment.id));
+      logger.error({ paymentId: payment.id, collectionMode: result.data?.collection?.mode }, "MarzPay developer API request was accepted in sandbox mode");
+      return res.status(503).json({ error: reason });
     }
     const expiresAt = new Date(Date.now() + PAYMENT_CONFIRMATION_TIMEOUT_MS);
     await db.update(paymentRequestsTable).set({ expiresAt, statusReason: PAYMENT_WAITING_REASON, updatedAt: new Date() }).where(eq(paymentRequestsTable.id, payment.id));

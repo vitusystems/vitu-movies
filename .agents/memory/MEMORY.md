@@ -14,3 +14,4 @@
 - [Route merge safety](merge-route-safety.md) — automatic merges can move code between similar handlers without markers; verify merged routes and permissions.
 - [PWA push subscription recovery](pwa-push-sync.md) — app permission and browser subscription can survive while the server record goes stale; resync it on installed-app startup.
 - [Developer movie licensing](developer-movie-licensing.md) — Developer API media must be individually licensed per account; video URLs are signed and time-limited.
+- [Developer API trial and billing](developer-api-trial-and-billing.md) — API access starts with a one-time 14-day trial; paid renewals use the profile mobile-money number.

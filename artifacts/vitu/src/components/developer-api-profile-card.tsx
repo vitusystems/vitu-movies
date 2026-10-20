@@ -72,6 +72,19 @@ export function DeveloperApiProfileCard() {
     }
   };
 
+  const startTrial = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await request("/trial", { method: "POST" });
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not start the free trial.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const revokeKey = async (key: DeveloperKey) => {
     if (!window.confirm(`Revoke "${key.name}"? Apps using this key will stop working.`)) return;
     setBusy(true);
@@ -97,10 +110,17 @@ export function DeveloperApiProfileCard() {
           <>
             <p className="text-sm">
               {account.access?.active
-                ? `${account.access.isTrial ? "Trial access" : "Access active"} · expires ${new Date(account.access.expiresAt).toLocaleDateString()}`
+                ? `${account.access.isTrial ? "14-day free trial" : "Access active"} · expires ${new Date(account.access.expiresAt).toLocaleDateString()}`
                 : account.access?.isPaused ? "API access is paused." : `API access costs UGX ${account.priceUgx.toLocaleString()} per month.`}
             </p>
-            <p className="text-xs text-muted-foreground">You can create a key now; API requests require active access.</p>
+            {!account.access && <div className="space-y-2">
+              <p className="text-sm text-muted-foreground">Get 14 days of free API access. Paid access is UGX {account.priceUgx.toLocaleString()} per month after the trial.</p>
+              <Button type="button" size="sm" disabled={busy} onClick={() => void startTrial()}>
+                {busy ? <Loader2 size={16} className="mr-2 animate-spin" /> : <Plus size={16} className="mr-2" />}
+                Start 14-day free trial
+              </Button>
+            </div>}
+            {account.access?.isTrial && account.access.active && <p className="text-xs text-muted-foreground">After the trial ends, renew using the mobile-money number saved on your profile.</p>}
             {newSecret && (
               <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3">
                 <p className="text-sm font-medium">Copy this key now. It won’t be shown again.</p>

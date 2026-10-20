@@ -13,7 +13,6 @@ export default function DeveloperApiPage() {
   const [data, setData] = useState<any>(null);
   const [name, setName] = useState("");
   const [secret, setSecret] = useState("");
-  const [paymentPhone, setPaymentPhone] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const refresh = useCallback(async () => {
@@ -22,7 +21,6 @@ export default function DeveloperApiPage() {
     if (response.ok) {
       const next = await response.json();
       setData(next);
-      setPaymentPhone(next.phone ?? "");
     }
   }, [getToken]);
   useEffect(() => { if (isSignedIn) void refresh(); }, [isSignedIn, refresh]);
@@ -42,6 +40,16 @@ export default function DeveloperApiPage() {
     } catch (e) { setError(e instanceof Error ? e.message : "Could not create API key."); }
     finally { setBusy(false); }
   };
+  const startTrial = async () => {
+    setBusy(true); setError("");
+    try {
+      const response = await request("/trial", { method: "POST" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not start the free trial."); }
+    finally { setBusy(false); }
+  };
   if (!isSignedIn) return <main className="container mx-auto max-w-4xl space-y-6 p-8">
     <header><p className="text-sm font-semibold uppercase tracking-widest text-primary">Vitu Movies</p><h1 className="mt-2 text-3xl font-bold">Developer API</h1><p className="mt-3 text-muted-foreground">Fetch movies licensed to your developer account for your website or app, including metadata and video files. API access costs UGX 70,000 per month; admins can grant time-limited trials.</p></header>
     <section className="rounded-xl border border-border bg-card p-6"><h2 className="text-xl font-semibold">Quick start</h2><p className="mt-2 text-muted-foreground">Create a revocable API key from your profile. Activate access before making API requests. Keep the key on your server and send it in the <code>x-api-key</code> header.</p>
@@ -56,30 +64,31 @@ export default function DeveloperApiPage() {
     <section className="rounded-xl border border-border bg-card p-6">
       <h2 className="text-xl font-semibold">API access</h2>
       <p className="mt-2 text-muted-foreground">UGX 70,000 per month. Each request is authenticated with your own revocable API key.</p>
-      <p className="mt-3">{data?.access ? `${data.access.isTrial ? "Trial access" : "Paid access"} until ${new Date(data.access.expiresAt).toLocaleDateString()}` : "No access yet"} · {data?.requests ?? 0} requests recorded</p>
+      <p className="mt-3">{data?.access ? `${data.access.isTrial ? "14-day free trial" : "Paid access"} until ${new Date(data.access.expiresAt).toLocaleDateString()}` : "No access yet"} · {data?.requests ?? 0} requests recorded</p>
       {data?.access?.isPaused ? <span className="mt-4 inline-block rounded-full bg-amber-500/10 px-3 py-1 text-sm text-amber-600">API access paused by an administrator</span> :
-       data?.access?.active ? <span className="mt-4 inline-block rounded-full bg-green-500/10 px-3 py-1 text-sm text-green-600">Access active</span> :
+       data?.access?.active ? <span className="mt-4 inline-block rounded-full bg-green-500/10 px-3 py-1 text-sm text-green-600">{data.access.isTrial ? "Free trial active" : "Access active"}</span> :
+        !data?.access ? <div className="mt-4 space-y-3">
+          <p className="text-sm text-muted-foreground">Start with 14 days of free API access. After the trial, continue for UGX 70,000 per month.</p>
+          <Button disabled={busy} onClick={() => void startTrial()}>{busy ? "Starting free trial…" : "Start 14-day free trial"}</Button>
+        </div> :
         <div className="mt-4 space-y-3">
-        <label className="block space-y-1.5 text-sm font-medium">
-          Mobile-money phone number for the UGX 70,000 payment
-          <Input type="tel" inputMode="tel" autoComplete="tel" value={paymentPhone} onChange={(e) => setPaymentPhone(e.target.value)} placeholder="+256 7XX XXX XXX" />
-          <span className="block text-xs font-normal text-muted-foreground">We’ll send the payment prompt to this Uganda mobile-money number and save it to your profile.</span>
-        </label>
-        <Button disabled={busy || !paymentPhone.trim()} onClick={async () => {
-          setBusy(true); setError("");
-          try {
-            const token = await getToken();
-            const response = await fetch(`${basePath}/api/payments/marzpay/developer-api-checkout`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-              body: JSON.stringify({ phone: paymentPhone }),
-            });
-            const result = await response.json();
-            if (!response.ok) throw new Error(result.error);
-            setError(result.message ?? "Approve the mobile-money prompt on your phone.");
-          } catch (e) { setError(e instanceof Error ? e.message : "Payment could not start."); }
-          finally { setBusy(false); }
-        }}>{busy ? "Starting payment…" : "Pay UGX 70,000 / month"}</Button>
+          <p className="text-sm text-muted-foreground">Your free trial or paid access has ended. Renew for UGX 70,000 per month using the mobile-money number saved on your profile: <strong>{data.phone || "No phone number saved"}</strong>.</p>
+          {!data.phone && <Link href="/profile" className="text-sm text-primary underline">Add a phone number to your profile</Link>}
+          <Button disabled={busy || !data.phone} onClick={async () => {
+            setBusy(true); setError("");
+            try {
+              const token = await getToken();
+              const response = await fetch(`${basePath}/api/payments/marzpay/developer-api-checkout`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+                body: JSON.stringify({}),
+              });
+              const result = await response.json();
+              if (!response.ok) throw new Error(result.error);
+              setError(result.message ?? "Approve the mobile-money prompt on your profile number.");
+            } catch (e) { setError(e instanceof Error ? e.message : "Payment could not start."); }
+            finally { setBusy(false); }
+          }}>{busy ? "Starting payment…" : "Pay UGX 70,000 / month"}</Button>
         </div>}
       {error && <p className="mt-3 text-sm text-amber-600">{error}</p>}
     </section>
