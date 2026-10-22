@@ -4,7 +4,8 @@ import { useAuth, useUser } from "@clerk/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AdminLayout } from "@/components/admin-layout";
-import { BookOpen } from "lucide-react";
+import { BookOpen, Check, Copy } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -16,6 +17,7 @@ export default function DeveloperApiPage() {
   const [data, setData] = useState<any>(null);
   const [name, setName] = useState("");
   const [secret, setSecret] = useState("");
+  const [keyCopied, setKeyCopied] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const refresh = useCallback(async () => {
@@ -39,9 +41,20 @@ export default function DeveloperApiPage() {
       const response = await request("/keys", { method: "POST", body: JSON.stringify({ name }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
-      setSecret(result.secret); setName(""); await refresh();
+      setSecret(result.secret); setKeyCopied(false); setName(""); await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "Could not create API key."); }
     finally { setBusy(false); }
+  };
+  const copyKey = async () => {
+    if (!secret) return;
+    try {
+      await navigator.clipboard.writeText(secret);
+      setSecret("");
+      setKeyCopied(true);
+      setError("");
+    } catch {
+      setError("Could not copy the API key. Check your browser’s clipboard permissions and try again.");
+    }
   };
   const startTrial = async () => {
     if (!isLoaded || busy) return;
@@ -129,7 +142,47 @@ export default function DeveloperApiPage() {
     <section className="rounded-xl border border-border bg-card p-6">
       <h2 className="text-xl font-semibold">API keys</h2>
       <p className="mt-2 text-sm text-muted-foreground">Create keys at any time. API requests require active access.</p>
-      {secret && <div className="my-4 rounded-lg border border-amber-500/40 bg-amber-500/5 p-4"><strong>Copy this key now. It won’t be shown again.</strong><div className="mt-2 break-all font-mono text-sm">{secret}</div><Button className="mt-2" variant="outline" onClick={() => void navigator.clipboard.writeText(secret)}>Copy key</Button></div>}
+      <AnimatePresence mode="wait" initial={false}>
+        {secret ? (
+          <motion.div
+            key="api-key-secret"
+            data-testid="panel-api-key-secret"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8, height: 0, marginTop: 0, marginBottom: 0, paddingTop: 0, paddingBottom: 0 }}
+            transition={{ duration: 0.22, ease: "easeOut" }}
+            className="my-4 overflow-hidden rounded-lg border border-amber-500/40 bg-amber-500/5 p-4"
+          >
+            <strong>Copy this key now. It won’t be shown again.</strong>
+            <div className="mt-2 break-all font-mono text-sm">{secret}</div>
+            <Button className="mt-2" variant="outline" data-testid="button-copy-api-key" onClick={() => void copyKey()}>
+              <Copy size={16} className="mr-2" />Copy key
+            </Button>
+          </motion.div>
+        ) : keyCopied ? (
+          <motion.div
+            key="api-key-copied"
+            data-testid="status-api-key-copied"
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 8, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.25, ease: "easeOut" }}
+            className="my-4 flex items-center gap-3 rounded-lg border border-green-500/30 bg-green-500/5 p-4 text-sm text-green-700 dark:text-green-400"
+          >
+            <motion.span
+              initial={{ scale: 0, rotate: -35 }}
+              animate={{ scale: 1, rotate: 0 }}
+              transition={{ type: "spring", stiffness: 420, damping: 16, delay: 0.08 }}
+              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-green-500/15"
+            >
+              <Check size={18} aria-hidden="true" />
+            </motion.span>
+            <span><strong>API key copied.</strong> It’s now hidden for security.</span>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
       <div className="mt-4 flex flex-col gap-2 sm:flex-row"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Key name, e.g. My website" /><Button data-testid="button-create-developer-api-key" disabled={!name.trim() || busy} onClick={() => void createKey()}>Create API key</Button></div>
       <div className="mt-4 divide-y divide-border">{(data?.keys ?? []).map((key: any) => <div key={key.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><strong>{key.name}</strong><p className="font-mono text-sm text-muted-foreground">{key.prefix}… · {key.revokedAt ? "Revoked" : "Active"}</p></div>{!key.revokedAt && <div className="flex gap-2"><Button variant="outline" size="sm" onClick={async () => { const next = prompt("New key name", key.name); if (next?.trim()) { await request(`/keys/${key.id}`, { method: "PATCH", body: JSON.stringify({ name: next }) }); await refresh(); } }}>Rename</Button><Button variant="destructive" size="sm" onClick={async () => { if (confirm("Revoke this key? Apps using it will stop working.")) { await request(`/keys/${key.id}`, { method: "DELETE" }); await refresh(); } }}>Revoke</Button></div>}</div>)}</div>
     </section>
