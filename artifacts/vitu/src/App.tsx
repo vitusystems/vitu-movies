@@ -39,7 +39,6 @@ import VjMovies from "@/pages/vj/movies";
 import VjUpload from "@/pages/vj/upload";
 import VjWithdrawals from "@/pages/vj/withdrawals";
 import LegalPage from "@/pages/legal";
-import UnifiedSignInForm from "@/pages/unified-sign-in";
 import SignUpPage from "@/pages/sign-up";
 import HelpPage from "@/pages/help";
 import AdminHelpRequests from "@/pages/admin/help-requests";
@@ -124,29 +123,13 @@ const clerkAppearance = {
 };
 
 function SignInPage() {
-  const [location] = useLocation();
-  const [showClerkSignIn, setShowClerkSignIn] = useState(false);
-  const isClerkSubroute = location !== "/sign-in" && location.startsWith("/sign-in/");
   const requestedReturnTo = new URLSearchParams(window.location.search).get("returnTo");
   const redirectUrl = requestedReturnTo?.startsWith("/") && !requestedReturnTo.startsWith("//")
     ? requestedReturnTo
     : "/";
 
-  if (!showClerkSignIn && !isClerkSubroute) {
-    return <UnifiedSignInForm redirectUrl={redirectUrl} onMoreOptions={() => setShowClerkSignIn(true)} />;
-  }
-
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-4 py-12">
-      {showClerkSignIn && !isClerkSubroute && (
-        <button
-          type="button"
-          onClick={() => setShowClerkSignIn(false)}
-          className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-        >
-          Back to email and password sign-in
-        </button>
-      )}
       <SignIn
         routing="path"
         path={`${basePath}/sign-in`}
