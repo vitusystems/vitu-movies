@@ -31,6 +31,10 @@ export default function SignUpPage() {
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const requestedReturnTo = new URLSearchParams(window.location.search).get("returnTo");
+  const redirectTo = requestedReturnTo?.startsWith("/") && !requestedReturnTo.startsWith("//")
+    ? requestedReturnTo
+    : "/";
 
   const isFetching = busy || fetchStatus === "fetching";
   const isSsoCallback = location.endsWith("/sso-callback");
@@ -39,7 +43,7 @@ export default function SignUpPage() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background px-4">
         <HandleSSOCallback
-          navigateToApp={() => setLocation("/")}
+          navigateToApp={() => setLocation(redirectTo)}
           navigateToSignIn={() => setLocation("/sign-in")}
           navigateToSignUp={() => setLocation("/sign-up")}
         />
@@ -84,7 +88,7 @@ export default function SignUpPage() {
           setErrorMessage(finalizeResult.error.message || "Your account could not be activated.");
           return;
         }
-        setLocation("/");
+        setLocation(redirectTo);
         return;
       }
 
@@ -132,7 +136,7 @@ export default function SignUpPage() {
         setErrorMessage(finalizeResult.error.message || "Your account could not be activated.");
         return;
       }
-      setLocation("/");
+      setLocation(redirectTo);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "That verification code is invalid.");
     } finally {
@@ -210,7 +214,7 @@ export default function SignUpPage() {
             <CardDescription className="text-muted-foreground">Continue to Vitu Movies.</CardDescription>
           </CardHeader>
           <CardContent>
-            <Button className="w-full" onClick={() => setLocation("/")}>Continue to Vitu</Button>
+        <Button className="w-full" onClick={() => setLocation(redirectTo)}>Continue to Vitu</Button>
           </CardContent>
         </Card>
       </div>

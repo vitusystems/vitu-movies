@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth, useUser } from "@clerk/react";
 import { Button } from "@/components/ui/button";
@@ -10,8 +10,9 @@ const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 export default function DeveloperApiPage() {
   const { getToken } = useAuth();
-  const { isSignedIn } = useUser();
+  const { isSignedIn, isLoaded } = useUser();
   const [, setLocation] = useLocation();
+  const autoTrialStarted = useRef(false);
   const [data, setData] = useState<any>(null);
   const [name, setName] = useState("");
   const [secret, setSecret] = useState("");
@@ -43,17 +44,30 @@ export default function DeveloperApiPage() {
     finally { setBusy(false); }
   };
   const startTrial = async () => {
+    if (!isLoaded || busy) return;
     setBusy(true); setError("");
     try {
-      const token = await getToken();
-      if (!token) {
-        setLocation(`/sign-in?returnTo=${encodeURIComponent("/developer/api")}`);
+      if (!isSignedIn) {
+        setLocation(`/sign-in?returnTo=${encodeURIComponent("/developer/api?startTrial=1")}`);
         return;
       }
+      const token = await getToken();
+      if (!token) {
+        setLocation(`/sign-in?returnTo=${encodeURIComponent("/developer/api?startTrial=1")}`);
+        return;
+      }
+      const syncResponse = await fetch(`${basePath}/api/users/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (syncResponse.status === 401) {
+        setLocation(`/sign-in?returnTo=${encodeURIComponent("/developer/api?startTrial=1")}`);
+        return;
+      }
+      if (!syncResponse.ok) throw new Error("Could not verify your Vitu account. Please try again.");
       const response = await request("/trial", { method: "POST", headers: { Authorization: `Bearer ${token}` } });
       const result = await response.json();
       if (response.status === 401) {
-        setLocation(`/sign-in?returnTo=${encodeURIComponent("/developer/api")}`);
+        setLocation(`/sign-in?returnTo=${encodeURIComponent("/developer/api?startTrial=1")}`);
         return;
       }
       if (!response.ok) throw new Error(result.error);
@@ -61,6 +75,14 @@ export default function DeveloperApiPage() {
     } catch (e) { setError(e instanceof Error ? e.message : "Could not start the free trial."); }
     finally { setBusy(false); }
   };
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || autoTrialStarted.current) return;
+    if (new URLSearchParams(window.location.search).get("startTrial") !== "1") return;
+    autoTrialStarted.current = true;
+    window.history.replaceState({}, "", `${basePath}/developer/api`);
+    void startTrial();
+  }, [isLoaded, isSignedIn]);
+  if (!isLoaded) return <main className="container mx-auto max-w-4xl p-8" aria-busy="true">Loading account…</main>;
   if (!isSignedIn) return <main className="container mx-auto max-w-4xl space-y-6 p-8">
     <header><p className="text-sm font-semibold uppercase tracking-widest text-primary">Vitu Movies</p><h1 className="mt-2 text-3xl font-bold">Developer API</h1><p className="mt-3 text-muted-foreground">Fetch all published Vitu movies for your website or app, including metadata and signed video-file URLs. API access costs UGX 70,000 per month after the free trial.</p></header>
     <section className="rounded-xl border border-border bg-card p-6"><h2 className="text-xl font-semibold">Quick start</h2><p className="mt-2 text-muted-foreground">Create a revocable API key from your profile. Activate access before making API requests. Keep the key on your server and send it in the <code>x-api-key</code> header.</p>
@@ -69,7 +91,7 @@ export default function DeveloperApiPage() {
       <p className="mt-2 text-sm">To receive newly published movies without repeatedly listing the catalog, keep an authenticated connection open to <code>GET /api/developer/v1/movies/stream</code>. It sends <code>movie</code> events with the same movie data and video file links. When connecting after an initial catalog fetch, pass the highest movie ID as <code>?after=ID</code>; send the last event ID as <code>Last-Event-ID</code> when reconnecting. All newly published movies are forwarded.</p>
       <Button asChild variant="outline" className="mt-5"><Link href="/docs/api"><BookOpen size={16} className="mr-2" />Read the full API documentation</Link></Button>
     </section>
-    <div className="flex gap-3"><Button asChild><Link href="/sign-up">Create account</Link></Button><Button asChild variant="outline"><Link href="/sign-in">Sign in</Link></Button></div>
+    <div className="flex flex-wrap gap-3"><Button onClick={() => setLocation(`/sign-in?returnTo=${encodeURIComponent("/developer/api?startTrial=1")}`)}>Start 14-day free trial</Button><Button asChild><Link href="/sign-up?returnTo=%2Fdeveloper%2Fapi%3FstartTrial%3D1">Create account</Link></Button><Button asChild variant="outline"><Link href="/sign-in?returnTo=%2Fdeveloper%2Fapi%3FstartTrial%3D1">Sign in</Link></Button></div>
   </main>;
   return <main className="container mx-auto max-w-5xl space-y-8 p-6 md:p-10">
     <header><p className="text-sm font-semibold uppercase tracking-widest text-primary">Vitu Movies</p><h1 className="mt-2 text-3xl font-bold">Developer API</h1><p className="mt-2 text-muted-foreground">Connect your website or app to Vitu’s published movie catalog.</p></header>

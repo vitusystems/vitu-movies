@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
-import { useAuth } from "@clerk/react";
+import { useAuth, useUser } from "@clerk/react";
 import { Copy, ExternalLink, KeyRound, Loader2, Plus, Trash2 } from "lucide-react";
+import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,11 +24,14 @@ interface DeveloperAccount {
 
 export function DeveloperApiProfileCard() {
   const { getToken } = useAuth();
+  const { isLoaded, isSignedIn } = useUser();
+  const [, setLocation] = useLocation();
   const [account, setAccount] = useState<DeveloperAccount | null>(null);
   const [keyName, setKeyName] = useState("");
   const [newSecret, setNewSecret] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const autoTrialStarted = useRef(false);
 
   const refresh = useCallback(async () => {
     const token = await getToken();
@@ -73,9 +77,27 @@ export function DeveloperApiProfileCard() {
   };
 
   const startTrial = async () => {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
+      if (!isLoaded || !isSignedIn) {
+        setLocation(`/sign-in?returnTo=${encodeURIComponent("/profile?startDeveloperTrial=1")}`);
+        return;
+      }
+      const token = await getToken();
+      if (!token) {
+        setLocation(`/sign-in?returnTo=${encodeURIComponent("/profile?startDeveloperTrial=1")}`);
+        return;
+      }
+      const syncResponse = await fetch(`${basePath}/api/users/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (syncResponse.status === 401) {
+        setLocation(`/sign-in?returnTo=${encodeURIComponent("/profile?startDeveloperTrial=1")}`);
+        return;
+      }
+      if (!syncResponse.ok) throw new Error("Could not verify your Vitu account. Please try again.");
       await request("/trial", { method: "POST" });
       await refresh();
     } catch (e) {
@@ -84,6 +106,14 @@ export function DeveloperApiProfileCard() {
       setBusy(false);
     }
   };
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || autoTrialStarted.current) return;
+    if (new URLSearchParams(window.location.search).get("startDeveloperTrial") !== "1") return;
+    autoTrialStarted.current = true;
+    window.history.replaceState({}, "", `${basePath}/profile`);
+    void startTrial();
+  }, [isLoaded, isSignedIn]);
 
   const revokeKey = async (key: DeveloperKey) => {
     if (!window.confirm(`Revoke "${key.name}"? Apps using this key will stop working.`)) return;
