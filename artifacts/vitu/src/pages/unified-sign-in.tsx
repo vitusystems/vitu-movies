@@ -15,6 +15,13 @@ import { setVjToken } from "@/lib/vj-fetch";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
+function readableSignInError(message: string) {
+  if (/verification strategy is not valid for this account/i.test(message)) {
+    return "This account needs another sign-in method. Try Google or another option.";
+  }
+  return message;
+}
+
 type UnifiedSignInFormProps = {
   onMoreOptions: () => void;
   redirectUrl?: string;
@@ -79,7 +86,7 @@ export default function UnifiedSignInForm({ onMoreOptions, redirectUrl = "/" }: 
         password,
       });
       if (result.error) {
-        setErrorMessage(result.error.message || "The email/username or password is incorrect.");
+        setErrorMessage(readableSignInError(result.error.message || "The email/username or password is incorrect."));
         return;
       }
 
@@ -107,18 +114,21 @@ export default function UnifiedSignInForm({ onMoreOptions, redirectUrl = "/" }: 
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
-      <Card className="w-full max-w-md border-border bg-card shadow-2xl">
-        <CardHeader className="space-y-2 text-center">
-          <div className="text-xl font-black tracking-tight text-primary">VITU</div>
-          <CardTitle className="text-2xl font-bold text-foreground">Welcome back to Vitu</CardTitle>
-          <CardDescription className="text-muted-foreground">
+    <main className="relative isolate flex min-h-screen items-center justify-center overflow-hidden bg-background px-4 py-8 sm:py-12">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top,hsl(var(--primary)/0.12),transparent_55%)]" />
+      <Card className="w-full max-w-[420px] rounded-2xl border border-border/80 bg-card/95 shadow-xl shadow-black/20">
+        <CardHeader className="space-y-3 px-6 pb-5 pt-8 text-center sm:px-8">
+          <div className="text-sm font-black tracking-[0.22em] text-primary">VITU</div>
+          <div className="space-y-1.5">
+            <CardTitle className="text-2xl font-bold tracking-tight text-foreground">Welcome back</CardTitle>
+            <CardDescription className="text-muted-foreground">
             Sign in to access your account.
-          </CardDescription>
+            </CardDescription>
+          </div>
         </CardHeader>
         <form onSubmit={submit}>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
+          <CardContent className="space-y-5 px-6 pb-7 sm:px-8">
+            <div className="space-y-1.5">
               <Label htmlFor="sign-in-identifier" className="text-muted-foreground">
                 Email or username
               </Label>
@@ -131,10 +141,10 @@ export default function UnifiedSignInForm({ onMoreOptions, redirectUrl = "/" }: 
                 placeholder="you@example.com or username"
                 required
                 disabled={!isLoaded || busy}
-                className="border-input bg-background text-foreground"
+                className="h-11 rounded-lg border-input bg-background/80 text-foreground placeholder:text-muted-foreground/70 focus-visible:ring-primary/60"
               />
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label htmlFor="sign-in-password" className="text-muted-foreground">
                 Password
               </Label>
@@ -146,17 +156,17 @@ export default function UnifiedSignInForm({ onMoreOptions, redirectUrl = "/" }: 
                 autoComplete="current-password"
                 required
                 disabled={!isLoaded || busy}
-                className="border-input bg-background text-foreground"
+                className="h-11 rounded-lg border-input bg-background/80 text-foreground placeholder:text-muted-foreground/70 focus-visible:ring-primary/60"
               />
             </div>
             {errorMessage && (
-              <p role="alert" className="text-sm text-destructive">
+              <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2.5 text-sm leading-relaxed text-destructive">
                 {errorMessage}
               </p>
             )}
             <Button
               type="submit"
-              className="w-full bg-primary font-semibold text-primary-foreground hover:opacity-90"
+              className="h-11 w-full rounded-lg bg-primary font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
               disabled={!isLoaded || busy || !identifier.trim() || !password}
             >
               {busy ? "Signing in..." : "Sign In"}
@@ -164,12 +174,12 @@ export default function UnifiedSignInForm({ onMoreOptions, redirectUrl = "/" }: 
             <Button
               type="button"
               variant="outline"
-              className="w-full border-border bg-background text-foreground hover:bg-muted"
+              className="h-11 w-full rounded-lg border-border/80 bg-background/50 text-foreground hover:bg-muted"
               onClick={onMoreOptions}
             >
               Use Google or another sign-in method
             </Button>
-            <p className="text-center text-sm text-muted-foreground">
+            <p className="pt-1 text-center text-sm text-muted-foreground">
               Don&apos;t have an account?{" "}
               <Link href="/sign-up" className="font-medium text-primary hover:underline">
                 Sign up
@@ -178,6 +188,6 @@ export default function UnifiedSignInForm({ onMoreOptions, redirectUrl = "/" }: 
           </CardContent>
         </form>
       </Card>
-    </div>
+    </main>
   );
 }
