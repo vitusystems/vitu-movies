@@ -4,10 +4,22 @@ import { useAuth, useUser } from "@clerk/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AdminLayout } from "@/components/admin-layout";
-import { BookOpen, Check, Copy } from "lucide-react";
+import { BookOpen, Check, Clock3, Copy } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+function formatTimeRemaining(expiresAt: string | number, now: number) {
+  const remainingMs = new Date(expiresAt).getTime() - now;
+  if (!Number.isFinite(remainingMs)) return "Time remaining unavailable";
+  if (remainingMs <= 0) return "Expired";
+
+  const totalMinutes = Math.ceil(remainingMs / 60_000);
+  const days = Math.floor(totalMinutes / 1_440);
+  const hours = Math.floor((totalMinutes % 1_440) / 60);
+  const minutes = totalMinutes % 60;
+  return `${days > 0 ? `${days}d ` : ""}${hours > 0 || days > 0 ? `${hours}h ` : ""}${minutes}m remaining`;
+}
 
 export default function DeveloperApiPage() {
   const { getToken } = useAuth();
@@ -20,6 +32,11 @@ export default function DeveloperApiPage() {
   const [keyCopied, setKeyCopied] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    const interval = window.setInterval(() => setClock(Date.now()), 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
   const refresh = useCallback(async () => {
     const token = await getToken();
     const response = await fetch(`${basePath}/api/developer/me`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
@@ -113,7 +130,13 @@ export default function DeveloperApiPage() {
       <p className="mt-2 text-muted-foreground">UGX 70,000 per month. Each request is authenticated with your own revocable API key.</p>
       <p className="mt-3">{data?.access ? `${data.access.isTrial ? "14-day free trial" : "Paid access"} until ${new Date(data.access.expiresAt).toLocaleDateString()}` : "No access yet"} · {data?.requests ?? 0} requests recorded</p>
       {data?.access?.isPaused ? <span className="mt-4 inline-block rounded-full bg-amber-500/10 px-3 py-1 text-sm text-amber-600">API access paused by an administrator</span> :
-       data?.access?.active ? <span className="mt-4 inline-block rounded-full bg-green-500/10 px-3 py-1 text-sm text-green-600">{data.access.isTrial ? "Free trial active" : "Access active"}</span> :
+       data?.access?.active ? <div className="mt-4 flex flex-wrap items-center gap-2">
+         <span className="inline-flex rounded-full bg-green-500/10 px-3 py-1 text-sm text-green-600">{data.access.isTrial ? "Free trial active" : "Access active"}</span>
+         <span data-testid="text-api-access-time-remaining" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground" aria-live="polite">
+           <Clock3 size={14} aria-hidden="true" />
+           {formatTimeRemaining(data.access.expiresAt, clock)}
+         </span>
+       </div> :
         !data?.access ? <div className="mt-4 space-y-3">
           <p className="text-sm text-muted-foreground">Start with 14 days of free API access. After the trial, continue for UGX 70,000 per month.</p>
           <Button disabled={busy} onClick={() => void startTrial()}>{busy ? "Starting free trial…" : "Start 14-day free trial"}</Button>
