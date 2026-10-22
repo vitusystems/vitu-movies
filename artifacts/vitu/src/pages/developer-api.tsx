@@ -4,6 +4,7 @@ import { useAuth, useUser } from "@clerk/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AdminLayout } from "@/components/admin-layout";
+import { BookOpen } from "lucide-react";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -66,6 +67,7 @@ export default function DeveloperApiPage() {
       <pre className="mt-4 overflow-x-auto rounded-lg bg-muted p-4 text-sm">{`GET ${window.location.origin}${basePath}/api/developer/v1/movies\nx-api-key: vitu_live_YOUR_KEY`}</pre>
       <p className="mt-3 text-sm">The listing includes all published movies. Each response includes metadata and a signed <code>videoFileUrl</code> that opens the actual video file; <code>videoUrl</code> remains available for compatibility. Series episodes include the same file link on each episode. Links expire after one hour; check <code>videoUrlExpiresAt</code>. Use <code>limit</code>, <code>offset</code>, and <code>q</code> to browse or search. Movie detail: <code>GET /api/developer/v1/movies/:id</code>.</p>
       <p className="mt-2 text-sm">To receive newly published movies without repeatedly listing the catalog, keep an authenticated connection open to <code>GET /api/developer/v1/movies/stream</code>. It sends <code>movie</code> events with the same movie data and video file links. When connecting after an initial catalog fetch, pass the highest movie ID as <code>?after=ID</code>; send the last event ID as <code>Last-Event-ID</code> when reconnecting. All newly published movies are forwarded.</p>
+      <Button asChild variant="outline" className="mt-5"><Link href="/docs/api"><BookOpen size={16} className="mr-2" />Read the full API documentation</Link></Button>
     </section>
     <div className="flex gap-3"><Button asChild><Link href="/sign-up">Create account</Link></Button><Button asChild variant="outline"><Link href="/sign-in">Sign in</Link></Button></div>
   </main>;
@@ -113,6 +115,7 @@ export default function DeveloperApiPage() {
       <h2 className="text-xl font-semibold">Quick start</h2><p className="mt-2 text-muted-foreground">Only published movies are returned. Keep your API key on a trusted server; never expose it in public browser code.</p>
       <pre className="mt-4 overflow-x-auto rounded-lg bg-muted p-4 text-sm">{`curl \"${window.location.origin}${basePath}/api/developer/v1/movies\" \\\\\\n  -H \"x-api-key: vitu_live_YOUR_KEY\"`}</pre>
       <p className="mt-3 text-sm">The list contains all published movies and supports <code>limit</code>, <code>offset</code>, and title search with <code>q</code>. Responses include metadata and signed <code>videoFileUrl</code> links to the actual video files (with <code>videoUrl</code> kept for compatibility); links expire after one hour. Series include signed episode file URLs. Use <code>GET /api/developer/v1/movies/stream</code> with your API key to receive newly published movies as <code>movie</code> events. Pass the highest movie ID as <code>?after=ID</code> after an initial catalog fetch, then reconnect with the last <code>Last-Event-ID</code> to resume. Never expose your API key in public browser code. Build your own app or website links using the movie IDs returned by the API.</p>
+      <Button asChild variant="outline" className="mt-5"><Link href="/docs/api"><BookOpen size={16} className="mr-2" />Read the full API documentation</Link></Button>
     </section>
   </main>;
 }

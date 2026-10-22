@@ -300,6 +300,12 @@ export function Layout({ children }: { children: ReactNode }) {
                 >
                   My Profile
                 </Link>
+                <Link
+                  href="/guide"
+                  className="text-sm text-muted-foreground hover:text-primary transition-colors"
+                >
+                  App usage guide
+                </Link>
               </div>
             </div>
 

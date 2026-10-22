@@ -44,6 +44,8 @@ import SignUpPage from "@/pages/sign-up";
 import HelpPage from "@/pages/help";
 import AdminHelpRequests from "@/pages/admin/help-requests";
 import DeveloperApiPage, { AdminDeveloperApiPage } from "@/pages/developer-api";
+import ApiDocumentationPage from "@/pages/api-documentation";
+import AppGuidePage from "@/pages/app-guide";
 import { AnnouncementPopup } from "@/components/announcement-popup";
 
 const queryClient = new QueryClient();
@@ -320,6 +322,8 @@ function Router() {
       <Route path="/subscribe" component={Subscribe} />
       <Route path="/profile" component={Profile} />
       <Route path="/developer/api" component={DeveloperApiPage} />
+      <Route path="/docs/api" component={ApiDocumentationPage} />
+      <Route path="/guide" component={AppGuidePage} />
       <Route path="/translated">{() => <MovieCollectionPage kind="translated" />}</Route>
       <Route path="/clear-copies">{() => <MovieCollectionPage kind="clear-copies" />}</Route>
       <Route path="/terms">{() => <LegalPage which="terms" />}</Route>
