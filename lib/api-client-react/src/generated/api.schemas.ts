@@ -747,6 +747,11 @@ export interface SubscriptionStatus {
   plan: string | null;
   expiresAt: string | null;
   isLifetime: boolean;
+  /** Maximum unique movie titles downloadable during the current pass; null means unlimited. */
+  downloadLimit: number | null;
+  downloadsUsed: number;
+  /** Remaining unique movie titles; null means unlimited. */
+  downloadsRemaining: number | null;
 }
 
 export type DeviceSessionState =

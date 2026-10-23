@@ -3069,7 +3069,7 @@ export const getGetUserSubscriptionQueryKey = (id: number) => {
 
 export const getGetUserSubscriptionQueryOptions = <
   TData = Awaited<ReturnType<typeof getUserSubscription>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   id: number,
   options?: {
@@ -3104,7 +3104,7 @@ export const getGetUserSubscriptionQueryOptions = <
 export type GetUserSubscriptionQueryResult = NonNullable<
   Awaited<ReturnType<typeof getUserSubscription>>
 >;
-export type GetUserSubscriptionQueryError = ErrorType<unknown>;
+export type GetUserSubscriptionQueryError = ErrorType<void>;
 
 /**
  * @summary Get user subscription status
@@ -3112,7 +3112,7 @@ export type GetUserSubscriptionQueryError = ErrorType<unknown>;
 
 export function useGetUserSubscription<
   TData = Awaited<ReturnType<typeof getUserSubscription>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   id: number,
   options?: {

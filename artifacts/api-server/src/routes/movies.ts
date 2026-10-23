@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
 import { moviesTable, downloadsTable, usersTable, likesTable, vjDailyViewsTable, movieWatchSessionsTable, movieDeviceViewsTable, seasonsSchema } from "@workspace/db";
-import { eq, ilike, and, sql, or, desc, inArray, ne, count } from "drizzle-orm";
+import { eq, ilike, and, gte, sql, or, desc, inArray, ne, count } from "drizzle-orm";
 import {
   ListMoviesQueryParams,
   CreateMovieBody,
@@ -18,7 +18,7 @@ import {
   RecordMovieDownloadParams,
   RecordMovieDownloadResponse,
 } from "@workspace/api-zod";
-import { canDownloadWithPlan, canEarnVjWatchHours, isSubscriptionActive } from "../lib/subscription-entitlements";
+import { canDownloadWithPlan, canEarnVjWatchHours, downloadLimitForUser, effectiveSubscriptionSource, isSubscriptionActive, subscriptionPeriodStartedAt } from "../lib/subscription-entitlements";
 import { requireAdmin } from "../lib/admin-auth";
 import { isValidStoredVideoKey, keyFromPublicUrl, presignDownloadUrl, presignPlaybackUrl } from "../lib/wasabi";
 import { imageUrlForClient } from "../lib/media-url";
@@ -637,11 +637,49 @@ router.post("/:id/download", async (req, res) => {
     return res.status(502).json({ error: "Vitu couldn't prepare this video for download." });
   }
 
-  await db.insert(downloadsTable).values({
-    movieId: movie.id,
-    userId: user.id,
-    clerkUserId: auth.userId,
+  const downloadResult = await db.transaction(async (tx) => {
+    const [currentUser] = await tx.select().from(usersTable)
+      .where(eq(usersTable.id, user.id)).for("update").limit(1);
+    if (!currentUser || !isSubscriptionActive(currentUser) || !canDownloadWithPlan(currentUser.subscriptionPlan)) {
+      return { allowed: false as const, code: "SUBSCRIPTION_REQUIRED" };
+    }
+    const periodStartedAt = subscriptionPeriodStartedAt(currentUser);
+    const [usage] = await tx.select({
+      count: sql<number>`count(distinct ${downloadsTable.movieId})`,
+    }).from(downloadsTable).where(and(
+      eq(downloadsTable.userId, user.id),
+      gte(downloadsTable.createdAt, periodStartedAt),
+    ));
+    const [alreadyCounted] = await tx.select({ id: downloadsTable.id }).from(downloadsTable).where(and(
+      eq(downloadsTable.userId, user.id),
+      eq(downloadsTable.movieId, movie.id),
+      gte(downloadsTable.createdAt, periodStartedAt),
+    )).limit(1);
+    const source = await effectiveSubscriptionSource(currentUser);
+    const limit = downloadLimitForUser({ ...currentUser, subscriptionSource: source });
+    const used = Number(usage?.count ?? 0);
+    if (!alreadyCounted && limit !== null && used >= limit) {
+      return { allowed: false as const, code: "DOWNLOAD_LIMIT_REACHED", limit };
+    }
+    await tx.insert(downloadsTable).values({
+      movieId: movie.id,
+      userId: user.id,
+      clerkUserId: auth.userId,
+    });
+    return { allowed: true as const };
   });
+  if (!downloadResult.allowed) {
+    if (downloadResult.code === "DOWNLOAD_LIMIT_REACHED") {
+      return res.status(403).json({
+        error: `You've reached your ${downloadResult.limit}-title download limit for this pass.`,
+        code: downloadResult.code,
+      });
+    }
+    return res.status(403).json({
+      error: "An active subscription with downloads is required.",
+      code: downloadResult.code,
+    });
+  }
 
   return res.json(RecordMovieDownloadResponse.parse({
     success: true,

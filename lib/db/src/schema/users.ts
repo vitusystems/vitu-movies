@@ -11,6 +11,8 @@ export const usersTable = pgTable("users", {
   avatarUrl: text("avatar_url"),
   isSubscribed: boolean("is_subscribed").notNull().default(false),
   subscriptionPlan: text("subscription_plan"),
+  subscriptionSource: text("subscription_source"),
+  subscriptionStartedAt: timestamp("subscription_started_at"),
   subscriptionExpiresAt: timestamp("subscription_expires_at"),
   subscriptionExpiryNotifiedFor: timestamp("subscription_expiry_notified_for"),
   lastSeenAt: timestamp("last_seen_at"),

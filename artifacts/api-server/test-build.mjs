@@ -15,6 +15,7 @@ await mkdir(outputDir, { recursive: true });
 await build({
   entryPoints: {
     "payments-analytics.test": path.resolve(artifactDir, "test/payments-analytics.test.ts"),
+    "subscription-entitlements.test": path.resolve(artifactDir, "test/subscription-entitlements.test.ts"),
     "related-movies.test": path.resolve(artifactDir, "test/related-movies.test.ts"),
     "payment-expiry.test": path.resolve(artifactDir, "test/payment-expiry.test.ts"),
     "payment-mode.test": path.resolve(artifactDir, "test/payment-mode.test.ts"),

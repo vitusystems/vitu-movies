@@ -28,6 +28,7 @@ import { useUser } from "@/lib/user";
 import { getOrCreateDeviceId } from "@/lib/device-id";
 import {
   getGetFeaturedMoviesQueryKey,
+  getGetUserSubscriptionQueryKey,
   getListMoviesQueryKey,
   useGetMovie,
   useGetRelatedMovies,
@@ -190,6 +191,17 @@ export default function MovieDetailsScreen() {
       );
       return;
     }
+    if (sub.data.downloadsRemaining === 0) {
+      Alert.alert(
+        "Download limit reached",
+        "You’ve used all downloads available on this pass. Upgrade or wait until your pass expires for a new allowance.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "View plans", onPress: () => router.push("/subscribe") },
+        ],
+      );
+      return;
+    }
     let downloadUrl: string;
     try {
       const result = await recordDownload.mutateAsync({
@@ -197,6 +209,9 @@ export default function MovieDetailsScreen() {
         data: { videoUrl: episode?.url || movie.data.videoUrl },
       });
       downloadUrl = result.downloadUrl;
+      if (user?.id) {
+        void queryClient.invalidateQueries({ queryKey: getGetUserSubscriptionQueryKey(user.id) });
+      }
     } catch {
       Alert.alert("Download unavailable", "Vitu couldn't verify your download access. Check your connection and try again.");
       return;
@@ -308,6 +323,16 @@ export default function MovieDetailsScreen() {
           <Text style={[styles.meta, { color: colors.mutedForeground }]}>
             {[m.year, m.genre, m.rating, m.duration].filter(Boolean).join("  ·  ")}
           </Text>
+          {sub.data?.isSubscribed && sub.data.downloadLimit === null ? (
+            <Text style={[styles.meta, { color: colors.primary, marginTop: 4 }]}>Unlimited downloads</Text>
+          ) : sub.data?.isSubscribed
+            && sub.data.downloadLimit !== undefined
+            && sub.data.downloadLimit !== null
+            && sub.data.downloadLimit > 0 ? (
+            <Text style={[styles.meta, { color: colors.mutedForeground, marginTop: 4 }]}>
+              {sub.data.downloadsRemaining} of {sub.data.downloadLimit} downloads left this pass
+            </Text>
+          ) : null}
           {m.vj ? <Text style={[styles.meta, { color: colors.primary, marginTop: 4 }]}>VJ {m.vj}</Text> : null}
 
           <View style={styles.actionRow}>

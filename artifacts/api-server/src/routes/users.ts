@@ -1,12 +1,12 @@
 import { Router } from "express";
 import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
-import { usersTable, signinEventsTable, deviceSessionsTable, downloadsTable, moviesTable, anonymousPresenceTable } from "@workspace/db";
-import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { usersTable, signinEventsTable, deviceSessionsTable, downloadsTable, moviesTable, anonymousPresenceTable, developerApiAccessTable } from "@workspace/db";
+import { and, desc, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
 import { CreateUserBody, GetMyDownloadHistoryResponse, GetUserSubscriptionParams, GrantUserSubscriptionParams, GrantUserSubscriptionBody, HeartbeatAnonymousPresenceBody } from "@workspace/api-zod";
 import { requireAdmin } from "../lib/admin-auth";
 import { touchDeviceSession } from "../lib/device-sessions";
-import { deviceLimitForUser, getPlanDurationDays, normalizePlanDuration, isSubscriptionActive } from "../lib/subscription-entitlements";
+import { deviceLimitForUser, downloadLimitForUser, effectiveSubscriptionSource, getPlanDurationDays, normalizePlanDuration, isSubscriptionActive, subscriptionPeriodStartedAt } from "../lib/subscription-entitlements";
 import { sendPushToUser } from "../lib/push-helpers";
 
 const router = Router();
@@ -137,10 +137,13 @@ router.get("/me", async (req, res) => {
     if (referrer && referrer.id !== user.id) {
       // Grant 4-hour welcome to new user
       const welcome = extendSubscription(user.subscriptionExpiresAt, user.subscriptionPlan, REFERRAL_WELCOME_PLAN);
+      const now = new Date();
       const [updatedNew] = await db.update(usersTable).set({
         referredBy: refCodeRaw,
         isSubscribed: true,
         subscriptionPlan: welcome.plan,
+        subscriptionSource: "referral",
+        subscriptionStartedAt: isSubscriptionActive(user, now) ? user.subscriptionStartedAt ?? now : now,
         subscriptionExpiresAt: welcome.expiresAt,
         subscriptionExpiryNotifiedFor: null,
       }).where(eq(usersTable.id, user.id)).returning();
@@ -168,9 +171,14 @@ router.get("/me", async (req, res) => {
           .limit(1);
         if (latestReferrer && !latestReferrer.referralRewardGranted) {
           const reward = extendSubscription(latestReferrer.subscriptionExpiresAt, latestReferrer.subscriptionPlan, REFERRAL_REWARD_PLAN);
+          const now = new Date();
           const [rewardedReferrer] = await db.update(usersTable).set({
             isSubscribed: true,
             subscriptionPlan: reward.plan,
+            subscriptionSource: "referral",
+            subscriptionStartedAt: isSubscriptionActive(latestReferrer, now)
+              ? latestReferrer.subscriptionStartedAt ?? now
+              : now,
             subscriptionExpiresAt: reward.expiresAt,
             subscriptionExpiryNotifiedFor: null,
             referralRewardGranted: true,
@@ -474,19 +482,36 @@ router.delete("/me/devices/:sessionId", async (req, res) => {
 router.get("/:id/subscription", async (req, res) => {
   const params = GetUserSubscriptionParams.safeParse({ id: Number(req.params.id) });
   if (!params.success) return res.status(400).json({ error: "Invalid id" });
+  const auth = getAuth(req);
+  if (!auth?.userId) return res.status(401).json({ error: "Authentication required" });
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, params.data.id)).limit(1);
   if (!user) return res.status(404).json({ error: "User not found" });
+  if (user.clerkUserId !== auth.userId) return res.status(403).json({ error: "You can only view your own subscription." });
 
   const normalizedPlan = normalizePlanDuration(user.subscriptionPlan);
   const isLifetime = normalizedPlan === "lifetime";
   const isSubscribed = isSubscriptionActive(user);
+  const subscriptionSource = await effectiveSubscriptionSource(user);
+  const downloadLimit = downloadLimitForUser({ ...user, subscriptionSource });
+  const periodStartedAt = subscriptionPeriodStartedAt(user);
+  const [usage] = await db.select({
+    count: sql<number>`count(distinct ${downloadsTable.movieId})`,
+  }).from(downloadsTable).where(and(
+    eq(downloadsTable.userId, user.id),
+    gte(downloadsTable.createdAt, periodStartedAt),
+  ));
+  const downloadsUsed = Number(usage?.count ?? 0);
+  const downloadsRemaining = downloadLimit === null ? null : Math.max(0, downloadLimit - downloadsUsed);
 
   return res.json({
     isSubscribed,
     plan: normalizedPlan ?? user.subscriptionPlan ?? null,
     expiresAt: user.subscriptionExpiresAt ? user.subscriptionExpiresAt.toISOString() : null,
     isLifetime,
+    downloadLimit,
+    downloadsUsed,
+    downloadsRemaining,
   });
 });
 
@@ -501,11 +526,15 @@ router.post("/:id/grant-subscription", requireAdmin, async (req, res) => {
   const planDays = getPlanDurationDays(body.data.planDuration);
   if (!planDuration || planDays === undefined) return res.status(400).json({ error: "Invalid plan duration" });
   const isLifetime = planDuration === "lifetime";
+  const [existingUser] = await db.select().from(usersTable)
+    .where(eq(usersTable.id, params.data.id)).limit(1);
+  if (!existingUser) return res.status(404).json({ error: "User not found" });
+  const now = new Date();
   let expiresAt: Date | null = null;
 
   if (!isLifetime) {
     const days = body.data.daysToAdd ?? planDays;
-    expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+    expiresAt = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
   }
 
   const [user] = await db
@@ -513,6 +542,10 @@ router.post("/:id/grant-subscription", requireAdmin, async (req, res) => {
     .set({
       isSubscribed: true,
       subscriptionPlan: planDuration,
+      subscriptionSource: "admin_grant",
+      subscriptionStartedAt: isSubscriptionActive(existingUser, now)
+        ? existingUser.subscriptionStartedAt ?? now
+        : now,
       subscriptionExpiresAt: expiresAt,
       subscriptionExpiryNotifiedFor: null,
     })
@@ -520,6 +553,20 @@ router.post("/:id/grant-subscription", requireAdmin, async (req, res) => {
     .returning();
 
   if (!user) return res.status(404).json({ error: "User not found" });
+  if (isLifetime) {
+    const [access] = await db.select().from(developerApiAccessTable)
+      .where(eq(developerApiAccessTable.userId, user.id)).limit(1);
+    const base = access?.expiresAt && access.expiresAt > now ? access.expiresAt : now;
+    const apiExpiresAt = new Date(base.getTime() + 90 * 86_400_000);
+    await db.insert(developerApiAccessTable).values({
+      userId: user.id,
+      expiresAt: apiExpiresAt,
+      isTrial: true,
+    }).onConflictDoUpdate({
+      target: developerApiAccessTable.userId,
+      set: { expiresAt: apiExpiresAt, updatedAt: now },
+    });
+  }
   if (user.clerkUserId) void sendPushToUser(user.clerkUserId, {
     title: "Free Vitu pass granted",
     body: `Your ${planDuration === "lifetime" ? "lifetime" : planDuration} pass is active now.`,

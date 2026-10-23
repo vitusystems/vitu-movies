@@ -881,6 +881,17 @@ export const GetUserSubscriptionResponse = zod.object({
   plan: zod.string().nullable(),
   expiresAt: zod.string().nullable(),
   isLifetime: zod.boolean(),
+  downloadLimit: zod
+    .number()
+    .nullable()
+    .describe(
+      "Maximum unique movie titles downloadable during the current pass; null means unlimited.",
+    ),
+  downloadsUsed: zod.number(),
+  downloadsRemaining: zod
+    .number()
+    .nullable()
+    .describe("Remaining unique movie titles; null means unlimited."),
 });
 
 /**

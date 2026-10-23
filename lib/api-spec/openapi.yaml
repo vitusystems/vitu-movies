@@ -844,6 +844,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SubscriptionStatus"
+        "401":
+          description: Authentication required
+        "403":
+          description: The subscription belongs to another account
+        "404":
+          description: User not found
 
   /users/{id}/grant-subscription:
     post:
@@ -3156,7 +3162,17 @@ components:
           nullable: true
         isLifetime:
           type: boolean
-      required: [isSubscribed, plan, expiresAt, isLifetime]
+        downloadLimit:
+          type: integer
+          nullable: true
+          description: Maximum unique movie titles downloadable during the current pass; null means unlimited.
+        downloadsUsed:
+          type: integer
+        downloadsRemaining:
+          type: integer
+          nullable: true
+          description: Remaining unique movie titles; null means unlimited.
+      required: [isSubscribed, plan, expiresAt, isLifetime, downloadLimit, downloadsUsed, downloadsRemaining]
 
     DeviceSession:
       type: object

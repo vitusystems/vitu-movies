@@ -7,7 +7,7 @@ import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { sendSubscriptionApprovedEmail } from "../lib/email";
 import { logger } from "../lib/logger";
 import { requireAdmin } from "../lib/admin-auth";
-import { getPlanDurationDays, normalizePlanDuration } from "../lib/subscription-entitlements";
+import { getPlanDurationDays, isSubscriptionActive, normalizePlanDuration, subscriptionPeriodStartedAt } from "../lib/subscription-entitlements";
 import { sendPushToUser } from "../lib/push-helpers";
 
 const router = Router();
@@ -125,11 +125,12 @@ async function activateConfirmedPayment(transactionRef: string, paidAmountUgx: n
       .limit(1);
     if (!user) return { outcome: "missing_user" as const };
 
+    const activatedAt = new Date();
     let expiresAt: Date | null = null;
     if (duration !== "lifetime") {
-      const base = user.subscriptionExpiresAt && user.subscriptionExpiresAt > new Date()
+      const base = user.subscriptionExpiresAt && user.subscriptionExpiresAt > activatedAt
         ? user.subscriptionExpiresAt.getTime()
-        : Date.now();
+        : activatedAt.getTime();
       expiresAt = new Date(base + durationDays * 24 * 60 * 60 * 1000);
     }
 
@@ -147,10 +148,29 @@ async function activateConfirmedPayment(transactionRef: string, paidAmountUgx: n
       .set({
         isSubscribed: true,
         subscriptionPlan: duration,
+        subscriptionSource: "purchase",
+        subscriptionStartedAt: isSubscriptionActive(user, activatedAt)
+          ? subscriptionPeriodStartedAt(user)
+          : activatedAt,
         subscriptionExpiresAt: expiresAt,
         subscriptionExpiryNotifiedFor: null,
       })
       .where(eq(usersTable.id, user.id));
+
+    if (duration === "lifetime") {
+      const [access] = await tx.select().from(developerApiAccessTable)
+        .where(eq(developerApiAccessTable.userId, user.id)).limit(1);
+      const accessBase = access?.expiresAt && access.expiresAt > activatedAt ? access.expiresAt : activatedAt;
+      const apiExpiresAt = new Date(accessBase.getTime() + 90 * 86_400_000);
+      await tx.insert(developerApiAccessTable).values({
+        userId: user.id,
+        expiresAt: apiExpiresAt,
+        isTrial: true,
+      }).onConflictDoUpdate({
+        target: developerApiAccessTable.userId,
+        set: { expiresAt: apiExpiresAt, updatedAt: activatedAt },
+      });
+    }
 
     return { outcome: "activated" as const, payment };
   });
