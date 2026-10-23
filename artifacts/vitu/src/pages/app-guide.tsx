@@ -1,5 +1,5 @@
 import { Link } from "wouter";
-import { ArrowRight, BookOpen, CircleHelp, Clapperboard, CreditCard, UserRound } from "lucide-react";
+import { ArrowRight, BookOpen, CircleHelp, Clapperboard, CreditCard, Tv, UserRound } from "lucide-react";
 import { Layout } from "@/components/layout";
 
 const sections = [
@@ -8,6 +8,7 @@ const sections = [
   ["Watch movies and series", "#watch"],
   ["Plans and payments", "#plans"],
   ["Your profile", "#profile"],
+  ["VJ uploads and earnings", "#vj-uploads-earnings"],
   ["Downloads and help", "#downloads-help"],
 ];
 
@@ -70,6 +71,12 @@ export default function AppGuidePage() {
             <p>Open <strong className="text-foreground">My Profile</strong> to update your name, phone number, and profile photo. Keep your phone number current for payment confirmations and account support.</p>
             <p>Your profile also contains subscription status, payment history and receipts, download history, signed-in devices, notification preferences, and referral information when available. Use the device section to review or sign out other sessions.</p>
             <p>Turn on browser notifications if you want Vitu alerts. Your browser may ask you to grant notification permission first.</p>
+          </GuideSection>
+
+          <GuideSection id="vj-uploads-earnings" title="VJ uploads and earnings" icon={Tv}>
+            <p>Vitu VJs upload movies from the <strong className="text-foreground">VJ portal</strong>. VJ accounts are created by a Vitu admin. Sign in at <a href="/vj" className="text-primary underline">VJ sign in</a>, then open Upload to submit a movie and manage its details.</p>
+            <p>Manual uploads remain available. If an admin enables ID-assisted uploads for your account, you can also use a TMDB or IMDb movie ID to fill in metadata. Save your TMDB API key and a 6–12 digit PIN once; the key is encrypted on your VJ profile, used automatically for lookups, and only revealed after PIN verification. IMDb ID lookups are resolved through TMDB.</p>
+            <p>VJ rewards are based on qualified watch time from eligible paid titles watched by active subscribers, not simply on the number of uploads. The current program rate and withdrawal progress appear in your dashboard; withdrawals unlock after 1,000 pooled qualified hours. See the <a href="/earn-cash-on-vitu.html" className="text-primary underline">VJ earnings and movie upload guide</a> for details.</p>
           </GuideSection>
 
           <GuideSection id="downloads-help" title="Downloads and getting help" icon={CircleHelp}>

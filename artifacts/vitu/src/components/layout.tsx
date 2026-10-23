@@ -306,6 +306,12 @@ export function Layout({ children }: { children: ReactNode }) {
                 >
                   App usage guide
                 </Link>
+                <a
+                  href="/earn-cash-on-vitu.html"
+                  className="text-sm text-muted-foreground hover:text-primary transition-colors"
+                >
+                  Earn with Vitu as a VJ
+                </a>
               </div>
             </div>
 

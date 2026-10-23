@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Allow: /earn-cash-on-vitu.html
+Disallow: /admin/
+Disallow: /vj/dashboard
+Disallow: /vj/movies
+Disallow: /vj/upload
+Disallow: /vj/withdrawals
+
+Sitemap: https://movies.vitusystems.com/sitemap.xml
