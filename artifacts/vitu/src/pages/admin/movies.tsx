@@ -46,6 +46,7 @@ export default function AdminMovies() {
   const [publishingMovieId, setPublishingMovieId] = useState<number | null>(null);
   const [videoUploads, setVideoUploads] = useState<Record<string, boolean>>({});
   const [videoSource, setVideoSource] = useState<"upload" | "link">("upload");
+  const [imageSource, setImageSource] = useState<"upload" | "link">("upload");
   const [duplicateMatches, setDuplicateMatches] = useState<Array<{ id: number; title: string; vj: string | null }>>([]);
   const [uploadProgress, setUploadProgress] = useState<Record<string, { filename: string; percent: number; active: boolean; status: string }>>({});
   const [isCreateMinimized, setIsCreateMinimized] = useState(false);
@@ -323,9 +324,16 @@ export default function AdminMovies() {
 
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label>Image URL (Poster) <span aria-hidden="true">*</span></Label>
-          <Input required value={formData.imageUrl} onChange={e => setFormData({ ...formData, imageUrl: e.target.value })} placeholder="paste URL or upload below" />
-          <MediaUploader kind="image" authMode="admin" onUploaded={(url) => setFormData(f => ({ ...f, imageUrl: url }))} label="Upload Poster to Wasabi" />
+          <Label>Poster image <span aria-hidden="true">*</span></Label>
+          <div className="flex gap-2">
+            <Button type="button" size="sm" variant={imageSource === "upload" ? "default" : "outline"} onClick={() => { setImageSource("upload"); setFormData((current) => ({ ...current, imageUrl: "" })); }}>Upload image</Button>
+            <Button type="button" size="sm" variant={imageSource === "link" ? "default" : "outline"} onClick={() => { setImageSource("link"); setFormData((current) => ({ ...current, imageUrl: "" })); }}>Image link</Button>
+          </div>
+          {imageSource === "link" ? (
+            <Input required value={formData.imageUrl} onChange={e => setFormData({ ...formData, imageUrl: e.target.value })} placeholder="https://example.com/poster.jpg" />
+          ) : (
+            <MediaUploader kind="image" authMode="admin" onUploaded={(url) => setFormData(f => ({ ...f, imageUrl: url }))} label="Upload Poster to Wasabi" />
+          )}
         </div>
         {!formData.isSeries && (
           <div className="space-y-2">

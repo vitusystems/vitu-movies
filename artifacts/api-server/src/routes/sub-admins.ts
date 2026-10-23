@@ -8,6 +8,7 @@ import { GetVjAnalyticsResponse, VjCreateMovieBody, UpdateVjMovieParams, DeleteV
 import { getVjWatchStats, isVjWithdrawalUnlocked, VJ_PAYOUT_RATE_UGX } from "../lib/vj-earnings";
 import { imageUrlForClient } from "../lib/media-url";
 import { ACCOUNT_PASSWORD_POLICY_MESSAGE, isValidAccountPassword } from "../lib/password-policy";
+import { keyFromPublicUrl } from "../lib/wasabi";
 import {
   InvalidMovieVideoSourceError,
   getMovieStreamingReadiness,
@@ -61,6 +62,7 @@ function publicSubAdmin(s: typeof subAdminsTable.$inferSelect) {
     phone: s.phone ?? null,
     role: s.role,
     isActive: s.isActive,
+    advancedUploadEnabled: s.advancedUploadEnabled,
     mobileMoneyNumber: s.mobileMoneyNumber ?? null,
     createdAt: s.createdAt.toISOString(),
   };
@@ -92,6 +94,50 @@ router.get("/me", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
   const [row] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.id, req.subAdmin!.id)).limit(1);
   if (!row) return res.status(404).json({ error: "Not found" });
   return res.json(publicSubAdmin(row));
+});
+
+router.post("/me/movie-metadata", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
+  const [uploader] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.id, req.subAdmin!.id)).limit(1);
+  if (!uploader?.advancedUploadEnabled) return res.status(403).json({ error: "ID-assisted uploads are not enabled for this VJ account." });
+  const catalog = req.body?.catalog === "imdb" ? "imdb" : req.body?.catalog === "tmdb" ? "tmdb" : null;
+  const id = String(req.body?.id ?? "").trim();
+  const apiKey = String(req.body?.apiKey ?? "").trim();
+  if (!catalog || !apiKey || (catalog === "tmdb" ? !/^\d+$/.test(id) : !/^tt\d+$/i.test(id))) {
+    return res.status(400).json({ error: "Choose TMDB or IMDb and enter a valid ID and your TMDB API key." });
+  }
+  try {
+    const findUrl = catalog === "imdb"
+      ? new URL(`https://api.themoviedb.org/3/find/${encodeURIComponent(id)}`)
+      : new URL(`https://api.themoviedb.org/3/movie/${encodeURIComponent(id)}`);
+    if (catalog === "imdb") findUrl.searchParams.set("external_source", "imdb_id");
+    findUrl.searchParams.set("api_key", apiKey);
+    const foundResponse = await fetch(findUrl);
+    if (!foundResponse.ok) {
+      return res.status(foundResponse.status === 401 ? 401 : 404).json({ error: foundResponse.status === 401 ? "TMDB rejected that API key." : "Movie ID was not found in TMDB." });
+    }
+    const found = await foundResponse.json() as any;
+    const movieId = catalog === "imdb" ? found.movie_results?.[0]?.id : found.id;
+    if (!movieId) return res.status(404).json({ error: "No movie was found for that ID." });
+    const detailsUrl = new URL(`https://api.themoviedb.org/3/movie/${movieId}`);
+    detailsUrl.searchParams.set("append_to_response", "credits");
+    detailsUrl.searchParams.set("api_key", apiKey);
+    const detailsResponse = await fetch(detailsUrl);
+    if (!detailsResponse.ok) return res.status(502).json({ error: "TMDB found the ID but could not load the movie details." });
+    const movie = await detailsResponse.json() as any;
+    return res.json({
+      title: movie.title ?? "",
+      description: movie.overview ?? "",
+      year: Number(String(movie.release_date ?? "").slice(0, 4)) || null,
+      genre: Array.isArray(movie.genres) ? movie.genres.map((genre: any) => genre.name).join(", ") : "",
+      duration: movie.runtime ? `${movie.runtime} min` : "",
+      actors: Array.isArray(movie.credits?.cast) ? movie.credits.cast.slice(0, 12).map((person: any) => person.name).join(", ") : "",
+      imageUrl: movie.poster_path ? `https://image.tmdb.org/t/p/w500${movie.poster_path}` : "",
+      externalMovieId: `${catalog}:${id}`,
+    });
+  } catch (error) {
+    req.log.warn({ err: error }, "VJ movie metadata lookup failed");
+    return res.status(502).json({ error: "TMDB could not be reached. Try again later." });
+  }
 });
 
 router.put("/me", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
@@ -274,6 +320,12 @@ router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, re
     return;
   }
   const b = body.data;
+  const [uploader] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.id, req.subAdmin!.id)).limit(1);
+  const videoUrls = [b.videoUrl, ...episodeVideoUrls(b.seasons)];
+  const usesDirectLink = videoUrls.some((url) => !keyFromPublicUrl(url));
+  if (!uploader?.advancedUploadEnabled && (b.externalMovieId || usesDirectLink)) {
+    return res.status(403).json({ error: "ID metadata and direct movie links are not enabled for this VJ account." });
+  }
   if (
     !b.description?.trim()
     || !b.imageUrl?.trim()
@@ -555,6 +607,7 @@ router.post("/", requireAdmin, async (req, res) => {
   const passwordHash = await bcrypt.hash(password, 10);
   const [row] = await db.insert(subAdminsTable).values({
     username, displayName, passwordHash, role, email, phone, mobileMoneyNumber,
+    advancedUploadEnabled: role === "vj" && req.body?.advancedUploadEnabled === true,
   }).returning();
 
   // Also create a matching user record so the VJ/sub-admin appears in the
@@ -588,6 +641,8 @@ router.put("/:id", requireAdmin, async (req, res) => {
   if (typeof req.body?.mobileMoneyNumber === "string") updates.mobileMoneyNumber = req.body.mobileMoneyNumber.trim() || null;
   if (typeof req.body?.role === "string" && ["vj", "sub_admin"].includes(req.body.role)) updates.role = req.body.role;
   if (typeof req.body?.isActive === "boolean") updates.isActive = req.body.isActive;
+  if (req.body?.role === "sub_admin") updates.advancedUploadEnabled = false;
+  else if (typeof req.body?.advancedUploadEnabled === "boolean") updates.advancedUploadEnabled = req.body.advancedUploadEnabled;
   if (typeof req.body?.password === "string" && req.body.password.length > 0) {
     if (!isValidAccountPassword(req.body.password)) {
       res.status(400).json({ error: ACCOUNT_PASSWORD_POLICY_MESSAGE });

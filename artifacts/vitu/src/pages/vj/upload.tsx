@@ -25,6 +25,13 @@ export default function VjUpload() {
   const [, setLocation] = useLocation();
   const [busy, setBusy] = useState(false);
   const [videoSource, setVideoSource] = useState<"upload" | "link">("upload");
+  const [advancedUploadEnabled, setAdvancedUploadEnabled] = useState(false);
+  const [uploadMode, setUploadMode] = useState<"manual" | "ids">("manual");
+  const [catalog, setCatalog] = useState<"tmdb" | "imdb">("tmdb");
+  const [lookupId, setLookupId] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [externalMovieId, setExternalMovieId] = useState("");
+  const [lookingUp, setLookingUp] = useState(false);
   const [duplicateMatches, setDuplicateMatches] = useState<Array<{ id: number; title: string; vj: string | null }>>([]);
   const [videoUploads, setVideoUploads] = useState<Record<string, boolean>>({});
   const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
@@ -49,6 +56,11 @@ export default function VjUpload() {
     {
       if (isUploadWindow) window.parent.postMessage({ type: "vitu-upload-progress", progress }, window.location.origin);
     };
+  useEffect(() => {
+    void vjJson<{ advancedUploadEnabled?: boolean }>("/api/sub-admins/me")
+      .then((profile) => setAdvancedUploadEnabled(profile.advancedUploadEnabled === true))
+      .catch(() => setAdvancedUploadEnabled(false));
+  }, []);
   useEffect(() => {
     const title = form.title.trim();
     const videoUrl = form.videoUrl.trim();
@@ -79,6 +91,36 @@ export default function VjUpload() {
       ? { ...item, episodes: item.episodes.map((episode) => episode.ep === ep ? { ...episode, [field]: value } : episode) }
       : item));
 
+  const lookupMetadata = async () => {
+    setLookingUp(true);
+    try {
+      const metadata = await vjJson<{
+        title: string; description: string; year: number | null; genre: string;
+        duration: string; actors: string; imageUrl: string; externalMovieId: string;
+      }>("/api/sub-admins/me/movie-metadata", {
+        method: "POST",
+        body: JSON.stringify({ catalog, id: lookupId.trim(), apiKey: apiKey.trim() }),
+      });
+      setForm((current) => ({
+        ...current,
+        title: metadata.title || current.title,
+        description: metadata.description || current.description,
+        year: metadata.year || current.year,
+        genre: metadata.genre || current.genre,
+        duration: metadata.duration || current.duration,
+        actors: metadata.actors || current.actors,
+        imageUrl: metadata.imageUrl || current.imageUrl,
+      }));
+      setExternalMovieId(metadata.externalMovieId);
+      toast({ title: "Movie details loaded", description: "Review and edit the details before submitting." });
+    } catch (error) {
+      toast({ title: "Metadata lookup failed", description: error instanceof Error ? error.message : "Check the ID and API key.", variant: "destructive" });
+    } finally {
+      setLookingUp(false);
+      setApiKey("");
+    }
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.title.trim() || !form.description.trim() || !form.genre.trim() || !form.imageUrl.trim()
@@ -97,6 +139,7 @@ export default function VjUpload() {
     try {
       const payload = {
         ...form,
+        externalMovieId: uploadMode === "ids" ? externalMovieId : undefined,
         videoUrl: form.isSeries ? form.seasons[0]?.episodes[0]?.url.trim() : form.videoUrl,
         seasons: form.isSeries ? form.seasons : null,
       };
@@ -145,6 +188,23 @@ export default function VjUpload() {
           <p className="mt-1 text-sm text-muted-foreground">Add all movie details, then enter URLs or upload media to Wasabi.</p>
         </div>
         <form onSubmit={submit} className="space-y-4 rounded-xl border border-border/50 bg-card p-5">
+          {advancedUploadEnabled && (
+            <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant={uploadMode === "manual" ? "default" : "outline"} onClick={() => { setUploadMode("manual"); setVideoSource("upload"); }}>Manual upload</Button>
+                <Button type="button" size="sm" variant={uploadMode === "ids" ? "default" : "outline"} onClick={() => setUploadMode("ids")}>IDs + movie link</Button>
+              </div>
+              {uploadMode === "ids" && (
+                <div className="grid gap-2 sm:grid-cols-[110px_1fr_1fr_auto] sm:items-end">
+                  <div className="space-y-1"><Label>Catalog</Label><select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={catalog} onChange={(e) => setCatalog(e.target.value as "tmdb" | "imdb")}><option value="tmdb">TMDB ID</option><option value="imdb">IMDb ID</option></select></div>
+                  <Field label={catalog === "imdb" ? "IMDb ID" : "TMDB ID"} required value={lookupId} onChange={(e) => setLookupId(e.target.value)} placeholder={catalog === "imdb" ? "tt1234567" : "12345"} />
+                  <Field label="Your TMDB API key" required type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" />
+                  <Button type="button" disabled={lookingUp || !lookupId.trim() || !apiKey.trim()} onClick={lookupMetadata}>{lookingUp ? "Looking up…" : "Load details"}</Button>
+                  <p className="text-xs text-muted-foreground sm:col-span-4">Your key is sent securely for this lookup only and is not saved. IMDb IDs are resolved through TMDB.</p>
+                </div>
+              )}
+            </div>
+          )}
           {duplicateMatches.length > 0 && <div role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
             <strong>Possible duplicate found.</strong> {duplicateMatches.map((movie) => `"${movie.title}"${movie.vj ? ` · ${movie.vj}` : ""} (ID ${movie.id})`).join(", ")}. Choose an upload option when you submit.
           </div>}
@@ -167,7 +227,7 @@ export default function VjUpload() {
                 <Label>Video source</Label>
                 <div className="flex gap-2">
                   <Button type="button" size="sm" variant={videoSource === "upload" ? "default" : "outline"} onClick={() => setVideoSource("upload")}>Upload video</Button>
-                  <Button type="button" size="sm" variant={videoSource === "link" ? "default" : "outline"} onClick={() => setVideoSource("link")}>Movie link</Button>
+                  {advancedUploadEnabled && uploadMode === "ids" && <Button type="button" size="sm" variant={videoSource === "link" ? "default" : "outline"} onClick={() => setVideoSource("link")}>Movie link</Button>}
                 </div>
                 {videoSource === "link" ? (
                   <>
@@ -268,5 +328,7 @@ function MediaField({
   onProgressChange?: (progress: { filename: string; percent: number; active: boolean; status: string } | null) => void;
   kind: "image" | "video";
 }) {
-  return <div className="space-y-2"><Label>{label}</Label><Input required value={value} onChange={(e) => onChange(e.target.value)} placeholder="paste URL or upload below" />{kind === "image" && value && <img src={value} alt="Poster preview" className="max-h-40 w-full rounded border border-border/40 bg-muted/20 object-contain" />}<MediaUploader kind={kind} authMode="vj" onUploaded={onUploaded ?? onChange} onUploadStateChange={onUploadStateChange} onProgressChange={onProgressChange} label={kind === "image" ? "Upload Poster to Wasabi" : "Upload Video to Wasabi"} /></div>;
+  const [imageSource, setImageSource] = useState<"upload" | "link">("upload");
+  if (kind === "image") return <div className="space-y-2"><Label>{label}</Label><div className="flex gap-2"><Button type="button" size="sm" variant={imageSource === "upload" ? "default" : "outline"} onClick={() => { setImageSource("upload"); onChange(""); }}>Upload image</Button><Button type="button" size="sm" variant={imageSource === "link" ? "default" : "outline"} onClick={() => { setImageSource("link"); onChange(""); }}>Image link</Button></div>{imageSource === "link" ? <Input required value={value} onChange={(e) => onChange(e.target.value)} placeholder="https://example.com/poster.jpg" /> : <MediaUploader kind="image" authMode="vj" onUploaded={onUploaded ?? onChange} label="Upload Poster to Wasabi" />}{value && <img src={value} alt="Poster preview" className="max-h-40 w-full rounded border border-border/40 bg-muted/20 object-contain" />}</div>;
+  return <div className="space-y-2"><Label>{label}</Label><Input required value={value} onChange={(e) => onChange(e.target.value)} placeholder="paste URL or upload below" /><MediaUploader kind={kind} authMode="vj" onUploaded={onUploaded ?? onChange} onUploadStateChange={onUploadStateChange} onProgressChange={onProgressChange} label="Upload Video to Wasabi" /></div>;
 }

@@ -58,6 +58,8 @@ import type {
   MovieDownloadInput,
   MovieDownloadResponse,
   MovieDownloads,
+  MovieMetadataLookupInput,
+  MovieMetadataLookupResult,
   MoviePublishResponse,
   MovieStats,
   MovieViewBody,
@@ -5978,6 +5980,93 @@ export const useUpdateVjMe = <
   TContext
 > => {
   return useMutation(getUpdateVjMeMutationOptions(options));
+};
+
+/**
+ * @summary Look up movie metadata using a VJ-provided TMDB API key
+ */
+export const getLookupVjMovieMetadataUrl = () => {
+  return `/api/sub-admins/me/movie-metadata`;
+};
+
+export const lookupVjMovieMetadata = async (
+  movieMetadataLookupInput: MovieMetadataLookupInput,
+  options?: RequestInit,
+): Promise<MovieMetadataLookupResult> => {
+  return customFetch<MovieMetadataLookupResult>(getLookupVjMovieMetadataUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(movieMetadataLookupInput),
+  });
+};
+
+export const getLookupVjMovieMetadataMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof lookupVjMovieMetadata>>,
+    TError,
+    { data: BodyType<MovieMetadataLookupInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof lookupVjMovieMetadata>>,
+  TError,
+  { data: BodyType<MovieMetadataLookupInput> },
+  TContext
+> => {
+  const mutationKey = ["lookupVjMovieMetadata"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof lookupVjMovieMetadata>>,
+    { data: BodyType<MovieMetadataLookupInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return lookupVjMovieMetadata(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type LookupVjMovieMetadataMutationResult = NonNullable<
+  Awaited<ReturnType<typeof lookupVjMovieMetadata>>
+>;
+export type LookupVjMovieMetadataMutationBody =
+  BodyType<MovieMetadataLookupInput>;
+export type LookupVjMovieMetadataMutationError = ErrorType<void>;
+
+/**
+ * @summary Look up movie metadata using a VJ-provided TMDB API key
+ */
+export const useLookupVjMovieMetadata = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof lookupVjMovieMetadata>>,
+    TError,
+    { data: BodyType<MovieMetadataLookupInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof lookupVjMovieMetadata>>,
+  TError,
+  { data: BodyType<MovieMetadataLookupInput> },
+  TContext
+> => {
+  return useMutation(getLookupVjMovieMetadataMutationOptions(options));
 };
 
 /**

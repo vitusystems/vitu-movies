@@ -21,6 +21,7 @@ interface SubAdmin {
   phone: string | null;
   role: string;
   isActive: boolean;
+  advancedUploadEnabled: boolean;
   mobileMoneyNumber: string | null;
   createdAt: string;
   earnings: {
@@ -40,6 +41,7 @@ export default function AdminSubAdmins() {
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<SubAdmin | null>(null);
+  const [toggleBusyId, setToggleBusyId] = useState<number | null>(null);
   const { toast } = useToast();
   const vjRows = useMemo(() => rows.filter((row) => row.role === "vj"), [rows]);
 
@@ -69,6 +71,22 @@ export default function AdminSubAdmins() {
       load();
     } catch (err: any) {
       toast({ title: "Delete failed", description: err.message, variant: "destructive" });
+    }
+  };
+
+  const toggleAdvancedUpload = async (vj: SubAdmin) => {
+    setToggleBusyId(vj.id);
+    try {
+      await adminJson(`/api/sub-admins/${vj.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ advancedUploadEnabled: !vj.advancedUploadEnabled }),
+      });
+      toast({ title: !vj.advancedUploadEnabled ? "Advanced upload enabled" : "Advanced upload disabled" });
+      await load(true);
+    } catch (err: any) {
+      toast({ title: "Could not update upload access", description: err.message, variant: "destructive" });
+    } finally {
+      setToggleBusyId(null);
     }
   };
 
@@ -155,6 +173,7 @@ export default function AdminSubAdmins() {
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-2">
+                      {r.role === "vj" && <Button size="sm" variant={r.advancedUploadEnabled ? "default" : "outline"} disabled={toggleBusyId === r.id} aria-label={`Toggle advanced uploads for ${r.displayName}`} onClick={() => void toggleAdvancedUpload(r)}>{toggleBusyId === r.id ? "Saving…" : `IDs ${r.advancedUploadEnabled ? "On" : "Off"}`}</Button>}
                       <Button variant="ghost" size="icon" onClick={() => setEditing(r)}><Edit size={16} /></Button>
                       <Button variant="ghost" size="icon" className="text-destructive" onClick={() => remove(r.id)}><Trash2 size={16} /></Button>
                     </div>
@@ -186,6 +205,7 @@ function SubAdminForm({ initial, onSaved }: { initial?: SubAdmin; onSaved: () =>
   const [mobileMoneyNumber, setMm] = useState(initial?.mobileMoneyNumber ?? "");
   const [role, setRole] = useState(initial?.role ?? "vj");
   const [isActive, setActive] = useState(initial?.isActive ?? true);
+  const [advancedUploadEnabled, setAdvancedUploadEnabled] = useState(initial?.advancedUploadEnabled ?? false);
   const [busy, setBusy] = useState(false);
   const { toast } = useToast();
 
@@ -203,7 +223,7 @@ function SubAdminForm({ initial, onSaved }: { initial?: SubAdmin; onSaved: () =>
     }
     setBusy(true);
     try {
-      const body: any = { displayName, email, phone, mobileMoneyNumber, role, isActive };
+      const body: any = { displayName, email, phone, mobileMoneyNumber, role, isActive, advancedUploadEnabled: role === "vj" && advancedUploadEnabled };
       if (!initial) {
         body.username = username || email; // default username to email if blank
         body.password = password;
@@ -258,6 +278,12 @@ function SubAdminForm({ initial, onSaved }: { initial?: SubAdmin; onSaved: () =>
           </select>
         </div>
       </div>
+      {role === "vj" && (
+        <label className="flex items-start gap-2 rounded-md border border-border/60 p-3 text-sm">
+          <input type="checkbox" checked={advancedUploadEnabled} onChange={(e) => setAdvancedUploadEnabled(e.target.checked)} />
+          <span><span className="font-medium">Enable ID-assisted uploads and movie links</span><span className="mt-1 block text-xs text-muted-foreground">Allows this VJ to use TMDB/IMDb IDs and direct video-file links in the upload window.</span></span>
+        </label>
+      )}
       <div className="space-y-1">
         <Label htmlFor="sub-admin-password">{initial ? "New Password (leave blank to keep)" : "Password"}</Label>
         <Input

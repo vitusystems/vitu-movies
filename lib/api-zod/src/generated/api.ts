@@ -1637,6 +1637,26 @@ export const UpdateVjMeResponse = zod.object({
 });
 
 /**
+ * @summary Look up movie metadata using a VJ-provided TMDB API key
+ */
+export const LookupVjMovieMetadataBody = zod.object({
+  catalog: zod.enum(["tmdb", "imdb"]),
+  id: zod.string(),
+  apiKey: zod.string(),
+});
+
+export const LookupVjMovieMetadataResponse = zod.object({
+  title: zod.string(),
+  description: zod.string(),
+  year: zod.number().nullish(),
+  genre: zod.string(),
+  duration: zod.string(),
+  actors: zod.string(),
+  imageUrl: zod.string(),
+  externalMovieId: zod.string(),
+});
+
+/**
  * @summary Change current VJ's password
  */
 export const ChangeVjPasswordBody = zod.object({

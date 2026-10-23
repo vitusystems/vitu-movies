@@ -1093,6 +1093,32 @@ export interface AnnouncementPollState {
   viewerPollOption: number | null;
 }
 
+export type MovieMetadataLookupInputCatalog =
+  (typeof MovieMetadataLookupInputCatalog)[keyof typeof MovieMetadataLookupInputCatalog];
+
+export const MovieMetadataLookupInputCatalog = {
+  tmdb: "tmdb",
+  imdb: "imdb",
+} as const;
+
+export interface MovieMetadataLookupInput {
+  catalog: MovieMetadataLookupInputCatalog;
+  id: string;
+  apiKey: string;
+}
+
+export interface MovieMetadataLookupResult {
+  title: string;
+  description: string;
+  /** @nullable */
+  year?: number | null;
+  genre: string;
+  duration: string;
+  actors: string;
+  imageUrl: string;
+  externalMovieId: string;
+}
+
 export type ListMyPaymentsParams = {
   /**
    * Force a MarzPay status check for recent locally expired requests
