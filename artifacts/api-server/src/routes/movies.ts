@@ -267,7 +267,7 @@ router.get("/admin/duplicates", requireAdmin, async (req, res) => {
     externalId ? eq(moviesTable.externalMovieId, externalId) : undefined,
     videoUrl ? eq(moviesTable.videoUrl, videoUrl) : undefined,
   )).limit(5);
-  res.json(matches);
+  return res.json(matches);
 });
 
 router.post("/:id/publish", requireAdmin, async (req, res): Promise<void> => {
@@ -794,8 +794,10 @@ async function formatMovie(movie: typeof moviesTable.$inferSelect, req: Request,
       })))
       : null,
     actors: movie.actors ?? null,
+    streamingDetails: movie.streamingDetails ?? null,
     vj: movie.isClearCopy ? null : movie.vj ?? null,
     externalMovieId: movie.externalMovieId ?? null,
+    externalMovieUrl: movie.externalMovieUrl ?? null,
     parentMovieId: movie.parentMovieId ?? null,
     isClearCopy: movie.isClearCopy,
     viewCount: movie.viewCount ?? 0,

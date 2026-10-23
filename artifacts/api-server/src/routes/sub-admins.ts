@@ -320,6 +320,8 @@ router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, re
     seasons: Array.isArray(b.seasons) ? b.seasons : null,
     actors: b.actors || null,
     externalMovieId: b.externalMovieId?.trim() || null,
+    externalMovieUrl: b.externalMovieUrl?.trim() || null,
+    streamingDetails: b.streamingDetails?.trim() || null,
     parentMovieId: selectedDuplicate ? (selectedDuplicate.parentMovieId ?? selectedDuplicate.id) : null,
     vj: b.isClearCopy || b.duplicateAction === "clear_copy" ? null : req.subAdmin!.displayName,
     uploadedById: req.subAdmin!.id,
@@ -352,6 +354,7 @@ router.get("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res
       rating: movie.rating,
       duration: movie.duration,
       actors: movie.actors,
+      streamingDetails: movie.streamingDetails ?? null,
       isFree: movie.isFree,
       isFeatured: movie.isFeatured,
       isClearCopy: movie.isClearCopy,
@@ -367,6 +370,7 @@ router.get("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res
       videoUrl: movie.videoUrl,
       seasons: movie.seasons,
       externalMovieId: movie.externalMovieId ?? null,
+      externalMovieUrl: movie.externalMovieUrl ?? null,
       parentMovieId: movie.parentMovieId ?? null,
     };
   }));
@@ -385,7 +389,7 @@ router.get("/me/movies/duplicates", requireSubAdmin, async (req: SubAdminAuthedR
     externalId ? eq(moviesTable.externalMovieId, externalId) : undefined,
     videoUrl ? eq(moviesTable.videoUrl, videoUrl) : undefined,
   )).limit(5);
-  res.json(matches);
+  return res.json(matches);
 });
 
 router.put("/me/movies/:id", requireSubAdmin, async (req: SubAdminAuthedRequest, res): Promise<void> => {
@@ -438,6 +442,9 @@ router.put("/me/movies/:id", requireSubAdmin, async (req: SubAdminAuthedRequest,
     isSeries,
     seasons: isSeries ? updatedSeasons : null,
     actors: b.actors === undefined ? existing.actors : b.actors,
+    externalMovieId: b.externalMovieId === undefined ? existing.externalMovieId : b.externalMovieId,
+    externalMovieUrl: b.externalMovieUrl === undefined ? existing.externalMovieUrl : b.externalMovieUrl,
+    streamingDetails: b.streamingDetails === undefined ? existing.streamingDetails : b.streamingDetails,
     vj: isClearCopy ? null : req.subAdmin!.displayName,
     isPublished: videosReady || (existing.isPublished && updatedVideoUrl === existing.videoUrl
       && JSON.stringify(episodeVideoUrls(isSeries ? updatedSeasons : null)) === JSON.stringify(episodeVideoUrls(existing.seasons))),

@@ -578,6 +578,12 @@ export default function MovieDetail() {
                     <span className="text-right text-xs leading-relaxed">{actors}</span>
                   </div>
                 )}
+                {movie.streamingDetails && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted-foreground flex-shrink-0">Streaming</span>
+                    <span className="text-right text-xs leading-relaxed">{movie.streamingDetails}</span>
+                  </div>
+                )}
                 {vj && (
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">VJ</span><span>{vj}</span>

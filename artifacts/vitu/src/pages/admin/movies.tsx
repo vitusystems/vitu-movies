@@ -24,6 +24,7 @@ import { Progress } from "@/components/ui/progress";
 import { Link } from "wouter";
 import { openUploadWindow } from "@/components/upload-window-manager";
 import { MovieShareButton } from "@/components/movie-share-button";
+import { fetchMovieMetadata } from "@/lib/movie-metadata";
 
 interface Episode { ep: number; title: string; url: string; }
 interface Season { season: number; episodes: Episode[]; }
@@ -45,6 +46,7 @@ export default function AdminMovies() {
   const [publishingMovieId, setPublishingMovieId] = useState<number | null>(null);
   const [videoUploads, setVideoUploads] = useState<Record<string, boolean>>({});
   const [videoSource, setVideoSource] = useState<"upload" | "link">("upload");
+  const [metadataLoading, setMetadataLoading] = useState(false);
   const [duplicateMatches, setDuplicateMatches] = useState<Array<{ id: number; title: string; vj: string | null }>>([]);
   const [uploadProgress, setUploadProgress] = useState<Record<string, { filename: string; percent: number; active: boolean; status: string }>>({});
   const [isCreateMinimized, setIsCreateMinimized] = useState(false);
@@ -79,6 +81,16 @@ export default function AdminMovies() {
 
   const total = moviesData?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const loadMovieMetadata = async () => {
+    setMetadataLoading(true);
+    try {
+      const metadata = await fetchMovieMetadata(formData.externalMovieUrl, formData.externalMovieId);
+      setFormData((current) => ({ ...current, ...metadata }));
+      toast({ title: "Movie metadata loaded", description: "Review the details before saving." });
+    } catch (error) {
+      toast({ title: "Could not load metadata", description: error instanceof Error ? error.message : "Check the lookup URL and try again.", variant: "destructive" });
+    } finally { setMetadataLoading(false); }
+  };
 
   useEffect(() => { setPage(1); }, [search]);
   const defaultMovieForm = {
@@ -86,7 +98,7 @@ export default function AdminMovies() {
     genre: "", year: new Date().getFullYear(), rating: "PG",
     duration: "120 min", isFree: false, isFeatured: false,
     isSeries: false, isClearCopy: false, seasons: [] as Season[],
-    actors: "", vj: "", externalMovieId: "",
+    actors: "", vj: "", externalMovieId: "", externalMovieUrl: "", streamingDetails: "",
   };
 
   const [formData, setFormData] = useState(() => {
@@ -232,6 +244,8 @@ export default function AdminMovies() {
       actors: movie.actors ?? "",
       vj: movie.vj ?? "",
       externalMovieId: movie.externalMovieId ?? "",
+      externalMovieUrl: movie.externalMovieUrl ?? "",
+      streamingDetails: movie.streamingDetails ?? "",
     });
     setEditingId(movie.id);
     setExpandedSeason(null);
@@ -313,13 +327,23 @@ export default function AdminMovies() {
           <Input required value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} />
         </div>
         <div className="space-y-2">
-          <Label>Movie ID (external, optional)</Label>
+          <Label>Movie ID (any source, optional)</Label>
           <Input value={formData.externalMovieId} onChange={e => setFormData({ ...formData, externalMovieId: e.target.value })} />
         </div>
         <div className="space-y-2">
           <Label>Genre (optional)</Label>
           <Input value={formData.genre} onChange={e => setFormData({ ...formData, genre: e.target.value })} />
         </div>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+        <div className="space-y-2">
+          <Label>Metadata lookup URL (optional)</Label>
+          <Input type="url" value={formData.externalMovieUrl} onChange={e => setFormData({ ...formData, externalMovieUrl: e.target.value })} placeholder="HTTPS JSON URL; use {id} or ?id=..." />
+          <p className="text-xs text-muted-foreground">The endpoint must allow browser requests and return JSON fields such as title, cast, runtime, and streamingDetails.</p>
+        </div>
+        <Button type="button" className="self-end" variant="outline" disabled={metadataLoading || !formData.externalMovieUrl.trim()} onClick={() => void loadMovieMetadata()}>
+          {metadataLoading ? "Loading…" : "Load metadata"}
+        </Button>
       </div>
 
       <div className="space-y-2">
@@ -386,6 +410,10 @@ export default function AdminMovies() {
         <div className="space-y-2">
           <Label>Actors / Cast</Label>
           <Input value={formData.actors} placeholder="e.g. Kansiime Anne, Salvado..." onChange={e => setFormData({ ...formData, actors: e.target.value })} />
+        </div>
+        <div className="space-y-2">
+          <Label>Streaming details (optional)</Label>
+          <Input value={formData.streamingDetails} placeholder="Where/how to stream" onChange={e => setFormData({ ...formData, streamingDetails: e.target.value })} />
         </div>
         {formData.isClearCopy ? (
           <div className="space-y-2">

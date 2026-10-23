@@ -150,6 +150,8 @@ export interface CreateVjMovieBody {
   seasons?: Season[] | null;
   actors?: string | null;
   externalMovieId?: string | null;
+  externalMovieUrl?: string | null;
+  streamingDetails?: string | null;
   parentMovieId?: number | null;
   duplicateAction?: CreateVjMovieBodyDuplicateAction;
   duplicateOfId?: number;
@@ -366,6 +368,9 @@ export interface VjMovie {
   rating: string;
   duration: string;
   actors: string | null;
+  externalMovieId?: string | null;
+  externalMovieUrl?: string | null;
+  streamingDetails?: string | null;
   isFree: boolean;
   isFeatured: boolean;
   isClearCopy: boolean;
@@ -508,6 +513,9 @@ export interface Movie {
   actors?: string | null;
   vj?: string | null;
   duration: string;
+  externalMovieId?: string | null;
+  externalMovieUrl?: string | null;
+  streamingDetails?: string | null;
   viewCount: number;
   likeCount: number;
   createdAt: string;
@@ -591,6 +599,8 @@ export interface CreateMovieBody {
   vj?: string | null;
   duration?: string;
   externalMovieId?: string | null;
+  externalMovieUrl?: string | null;
+  streamingDetails?: string | null;
   parentMovieId?: number | null;
   duplicateAction?: CreateMovieBodyDuplicateAction;
   duplicateOfId?: number;
@@ -612,6 +622,9 @@ export interface UpdateMovieBody {
   actors?: string | null;
   vj?: string | null;
   duration?: string;
+  externalMovieId?: string | null;
+  externalMovieUrl?: string | null;
+  streamingDetails?: string | null;
 }
 
 export type MovieStatsByGenreItem = {

@@ -13,6 +13,7 @@ import { ChevronDown, ChevronUp, Minus, Plus, PlusCircle } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetFeaturedMoviesQueryKey, getListMoviesQueryKey } from "@workspace/api-client-react";
 import { openUploadWindow } from "@/components/upload-window-manager";
+import { fetchMovieMetadata } from "@/lib/movie-metadata";
 
 interface Episode { ep: number; title: string; url: string; }
 interface Season { season: number; episodes: Episode[]; }
@@ -25,6 +26,7 @@ export default function VjUpload() {
   const [, setLocation] = useLocation();
   const [busy, setBusy] = useState(false);
   const [videoSource, setVideoSource] = useState<"upload" | "link">("upload");
+  const [metadataLoading, setMetadataLoading] = useState(false);
   const [duplicateMatches, setDuplicateMatches] = useState<Array<{ id: number; title: string; vj: string | null }>>([]);
   const [videoUploads, setVideoUploads] = useState<Record<string, boolean>>({});
   const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
@@ -32,11 +34,21 @@ export default function VjUpload() {
     title: "", description: "", genre: "", year: new Date().getFullYear(),
     rating: "PG", duration: "120 min", actors: "", imageUrl: "", videoUrl: "",
     isFree: false, isFeatured: false, isSeries: false, isClearCopy: false,
-    seasons: [] as Season[], externalMovieId: "",
+    seasons: [] as Season[], externalMovieId: "", externalMovieUrl: "", streamingDetails: "",
   });
   const isUploadWindow = new URLSearchParams(window.location.search).has("windowMode");
   const update = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
+  const loadMovieMetadata = async () => {
+    setMetadataLoading(true);
+    try {
+      const metadata = await fetchMovieMetadata(form.externalMovieUrl, form.externalMovieId);
+      setForm((current) => ({ ...current, ...metadata }));
+      toast({ title: "Movie metadata loaded", description: "Review the details before saving." });
+    } catch (error) {
+      toast({ title: "Could not load metadata", description: error instanceof Error ? error.message : "Check the lookup URL and try again.", variant: "destructive" });
+    } finally { setMetadataLoading(false); }
+  };
   const setVideoUploadState = (key: string, uploading: boolean) =>
     setVideoUploads((current) => {
       if (uploading) return { ...current, [key]: true };
@@ -82,7 +94,6 @@ export default function VjUpload() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.imageUrl) { toast({ title: "Please enter or upload a poster URL", variant: "destructive" }); return; }
     if (!form.isSeries && !form.videoUrl) { toast({ title: "Please enter or upload a video URL", variant: "destructive" }); return; }
     if (form.isSeries && (!form.seasons.length || form.seasons.some((season) =>
       !season.episodes.length || season.episodes.some((episode) => !episode.title.trim() || !episode.url.trim()),
@@ -97,6 +108,7 @@ export default function VjUpload() {
         videoUrl: form.isSeries ? form.seasons[0]?.episodes[0]?.url.trim() : form.videoUrl,
         seasons: form.isSeries ? form.seasons : null,
         externalMovieId: form.externalMovieId || null,
+        externalMovieUrl: form.externalMovieUrl || null,
       };
       const create = (extra: Record<string, unknown> = {}) =>
         vjJson("/api/sub-admins/me/movies", { method: "POST", body: JSON.stringify({ ...payload, ...extra }) });
@@ -148,7 +160,17 @@ export default function VjUpload() {
           </div>}
           <div className="grid grid-cols-2 gap-3">
             <Field label="Title" required value={form.title} onChange={(e) => update("title", e.target.value)} />
-            <Field label="Movie ID" value={form.externalMovieId} onChange={(e) => update("externalMovieId", e.target.value)} />
+            <Field label="Movie ID (any source)" value={form.externalMovieId} onChange={(e) => update("externalMovieId", e.target.value)} />
+          </div>
+          <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+            <div className="space-y-2">
+              <Label>Metadata lookup URL (optional)</Label>
+              <Input type="url" value={form.externalMovieUrl} onChange={(e) => update("externalMovieUrl", e.target.value)} placeholder="HTTPS JSON URL; use {id} or ?id=..." />
+              <p className="text-xs text-muted-foreground">Returns JSON fields such as title, cast, runtime, and streamingDetails; the source must allow browser requests.</p>
+            </div>
+            <Button type="button" variant="outline" className="self-end" disabled={metadataLoading || !form.externalMovieUrl.trim()} onClick={() => void loadMovieMetadata()}>
+              {metadataLoading ? "Loading…" : "Load metadata"}
+            </Button>
           </div>
           <div className="space-y-1"><Label>Description (optional)</Label><Textarea rows={3} value={form.description} onChange={(e) => update("description", e.target.value)} /></div>
           <div className="grid grid-cols-3 gap-3">
@@ -158,6 +180,7 @@ export default function VjUpload() {
           </div>
           <Field label="Genre (optional)" value={form.genre} onChange={(e) => update("genre", e.target.value)} />
           <Field label="Actors / Cast (optional)" value={form.actors} onChange={(e) => update("actors", e.target.value)} placeholder="e.g. Kansiime Anne, Salvado..." />
+          <Field label="Streaming details (optional)" value={form.streamingDetails} onChange={(e) => update("streamingDetails", e.target.value)} />
           <p className="text-sm text-muted-foreground">Movie VJ: your VJ account</p>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <MediaField label="Poster Image URL (optional)" value={form.imageUrl} onChange={(value) => update("imageUrl", value)} kind="image" />

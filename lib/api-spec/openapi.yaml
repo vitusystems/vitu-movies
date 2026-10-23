@@ -2008,6 +2008,12 @@ components:
         externalMovieId:
           type: string
           nullable: true
+        externalMovieUrl:
+          type: string
+          nullable: true
+        streamingDetails:
+          type: string
+          nullable: true
         parentMovieId:
           type: integer
           nullable: true
@@ -2366,6 +2372,15 @@ components:
         actors:
           type: string
           nullable: true
+        externalMovieId:
+          type: string
+          nullable: true
+        externalMovieUrl:
+          type: string
+          nullable: true
+        streamingDetails:
+          type: string
+          nullable: true
         isFree:
           type: boolean
         isFeatured:
@@ -2603,6 +2618,15 @@ components:
           nullable: true
         duration:
           type: string
+        externalMovieId:
+          type: string
+          nullable: true
+        externalMovieUrl:
+          type: string
+          nullable: true
+        streamingDetails:
+          type: string
+          nullable: true
         viewCount:
           type: integer
         likeCount:
@@ -2711,6 +2735,12 @@ components:
         externalMovieId:
           type: string
           nullable: true
+        externalMovieUrl:
+          type: string
+          nullable: true
+        streamingDetails:
+          type: string
+          nullable: true
         parentMovieId:
           type: integer
           nullable: true
@@ -2759,6 +2789,15 @@ components:
           nullable: true
         duration:
           type: string
+        externalMovieId:
+          type: string
+          nullable: true
+        externalMovieUrl:
+          type: string
+          nullable: true
+        streamingDetails:
+          type: string
+          nullable: true
 
     MovieStats:
       type: object

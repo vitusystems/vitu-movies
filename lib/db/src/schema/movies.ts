@@ -30,6 +30,7 @@ export const moviesTable = pgTable("movies", {
   duration: text("duration").notNull().default("0:00"),
   seasons: jsonb("seasons").$type<z.infer<typeof seasonsSchema>>(),
   actors: text("actors"),
+  streamingDetails: text("streaming_details"),
   vj: text("vj"),
   externalMovieId: text("external_movie_id"),
   externalMovieUrl: text("external_movie_url"),
