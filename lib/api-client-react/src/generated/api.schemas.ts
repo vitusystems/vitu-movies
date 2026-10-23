@@ -94,6 +94,15 @@ export interface PaymentAnalytics {
   byPlan: PaymentAnalyticsByPlanItem[];
 }
 
+export type CreateVjMovieBodyDuplicateAction =
+  (typeof CreateVjMovieBodyDuplicateAction)[keyof typeof CreateVjMovieBodyDuplicateAction];
+
+export const CreateVjMovieBodyDuplicateAction = {
+  overwrite: "overwrite",
+  translation: "translation",
+  clear_copy: "clear_copy",
+} as const;
+
 export interface Episode {
   ep: number;
   title: string;
@@ -117,14 +126,14 @@ export interface CreateVjMovieBody {
    * @minLength 1
    * @maxLength 5000
    */
-  description: string;
-  imageUrl: string;
+  description?: string;
+  imageUrl?: string;
   videoUrl: string;
   /**
    * @minLength 1
    * @maxLength 80
    */
-  genre: string;
+  genre?: string;
   /**
    * @minimum 1888
    * @maximum 2100
@@ -140,6 +149,10 @@ export interface CreateVjMovieBody {
   isSeries?: boolean;
   seasons?: Season[] | null;
   actors?: string | null;
+  externalMovieId?: string | null;
+  parentMovieId?: number | null;
+  duplicateAction?: CreateVjMovieBodyDuplicateAction;
+  duplicateOfId?: number;
 }
 
 export type PresignUploadBodyKind =
@@ -552,22 +565,35 @@ export interface AdminMovieListResponse {
   total: number;
 }
 
+export type CreateMovieBodyDuplicateAction =
+  (typeof CreateMovieBodyDuplicateAction)[keyof typeof CreateMovieBodyDuplicateAction];
+
+export const CreateMovieBodyDuplicateAction = {
+  overwrite: "overwrite",
+  translation: "translation",
+  clear_copy: "clear_copy",
+} as const;
+
 export interface CreateMovieBody {
   title: string;
-  description: string;
-  imageUrl: string;
+  description?: string;
+  imageUrl?: string;
   videoUrl: string;
-  genre: string;
-  year: number;
-  rating: string;
-  isFree: boolean;
-  isFeatured: boolean;
+  genre?: string;
+  year?: number;
+  rating?: string;
+  isFree?: boolean;
+  isFeatured?: boolean;
   isSeries?: boolean;
   isClearCopy?: boolean;
   seasons?: Season[] | null;
   actors?: string | null;
   vj?: string | null;
-  duration: string;
+  duration?: string;
+  externalMovieId?: string | null;
+  parentMovieId?: number | null;
+  duplicateAction?: CreateMovieBodyDuplicateAction;
+  duplicateOfId?: number;
 }
 
 export interface UpdateMovieBody {

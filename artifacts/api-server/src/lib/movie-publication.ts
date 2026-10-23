@@ -10,7 +10,15 @@ function videoKeysFromUrls(videoUrls: string[]): string[] {
   const keys = new Set<string>();
   for (const url of videoUrls) {
     const key = keyFromPublicUrl(url);
-    if (!key) continue;
+    if (!key) {
+      let externalUrl: URL;
+      try { externalUrl = new URL(url); }
+      catch { throw new InvalidMovieVideoSourceError("Movie links must be direct HTTPS video-file URLs."); }
+      if (externalUrl.protocol !== "https:" || !/\.mp4$/i.test(externalUrl.pathname)) {
+        throw new InvalidMovieVideoSourceError("Movie links must be direct HTTPS MP4 video-file URLs.");
+      }
+      continue;
+    }
     if (!isValidStoredVideoKey(key) || key.startsWith("playback-mp4/")) {
       throw new InvalidMovieVideoSourceError("Videos stored in Wasabi must be uploaded through the video uploader.");
     }

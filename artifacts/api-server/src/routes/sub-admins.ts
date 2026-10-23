@@ -1,7 +1,7 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { db, subAdminsTable, moviesTable, withdrawalsTable, usersTable, vjDailyViewsTable, movieWatchSessionsTable } from "@workspace/db";
-import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, lte, or, sql } from "drizzle-orm";
 import { requireAdmin } from "../lib/admin-auth";
 import { issueSubAdminToken, revokeSubAdminToken, requireSubAdmin, type SubAdminAuthedRequest } from "../lib/sub-admin-auth";
 import { GetVjAnalyticsResponse, VjCreateMovieBody, UpdateVjMovieParams, DeleteVjMovieParams } from "@workspace/api-zod";
@@ -274,6 +274,24 @@ router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, re
     return;
   }
   const b = body.data;
+  const duplicateWhere = or(
+    sql`lower(trim(${moviesTable.title})) = lower(trim(${b.title}))`,
+    b.externalMovieId ? eq(moviesTable.externalMovieId, b.externalMovieId.trim()) : undefined,
+    eq(moviesTable.videoUrl, b.videoUrl),
+  );
+  const [duplicate] = duplicateWhere
+    ? await db.select().from(moviesTable).where(duplicateWhere).limit(1)
+    : [];
+  if (duplicate && (!b.duplicateAction || !b.duplicateOfId)) {
+    return res.status(409).json({ error: `DUPLICATE_MOVIE:${duplicate.id}:${duplicate.title}` });
+  }
+  const selectedDuplicate = duplicate && b.duplicateOfId === duplicate.id ? duplicate : null;
+  if (b.duplicateAction && !selectedDuplicate) {
+    return res.status(400).json({ error: "The selected duplicate no longer matches this movie." });
+  }
+  if (b.duplicateAction === "overwrite" && selectedDuplicate?.uploadedById !== req.subAdmin!.id) {
+    return res.status(403).json({ error: "VJs can only overwrite movies they uploaded. Ask an admin to overwrite this movie." });
+  }
   let videosReady: boolean;
   try {
     videosReady = await verifyUploadedVideoUrls([b.videoUrl, ...episodeVideoUrls(b.seasons)], req.subAdmin!.id);
@@ -286,12 +304,12 @@ router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, re
     res.status(503).json({ error: "Unable to verify the uploaded videos. Please check the upload and try again." });
     return;
   }
-  const [row] = await db.insert(moviesTable).values({
+  const values = {
     title: b.title,
-    description: b.description,
-    imageUrl: b.imageUrl,
+    description: b.description ?? "",
+    imageUrl: b.imageUrl || "/logo.svg",
     videoUrl: b.videoUrl,
-    genre: b.genre,
+    genre: b.genre || "Uncategorized",
     year: Number(b.year ?? new Date().getFullYear()),
     rating: b.rating ?? "PG",
     duration: b.duration ?? "0:00",
@@ -301,10 +319,19 @@ router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, re
     isSeries: !!b.isSeries,
     seasons: Array.isArray(b.seasons) ? b.seasons : null,
     actors: b.actors || null,
-    vj: b.isClearCopy ? null : req.subAdmin!.displayName,
+    externalMovieId: b.externalMovieId?.trim() || null,
+    parentMovieId: selectedDuplicate ? (selectedDuplicate.parentMovieId ?? selectedDuplicate.id) : null,
+    vj: b.isClearCopy || b.duplicateAction === "clear_copy" ? null : req.subAdmin!.displayName,
     uploadedById: req.subAdmin!.id,
     isPublished: false,
-  }).returning();
+  };
+  let row: typeof moviesTable.$inferSelect | undefined;
+  if (b.duplicateAction === "overwrite" && selectedDuplicate) {
+    [row] = await db.update(moviesTable).set(values).where(eq(moviesTable.id, selectedDuplicate.id)).returning();
+  } else {
+    [row] = await db.insert(moviesTable).values(values).returning();
+  }
+  if (!row) return res.status(500).json({ error: "Movie could not be saved." });
   if (videosReady) await publishMovieWhenReady(row.id);
   return res.status(201).json({ id: row.id });
 });
@@ -339,8 +366,26 @@ router.get("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, res
       streamingReady: streamingReadiness.get(movie.id) ?? false,
       videoUrl: movie.videoUrl,
       seasons: movie.seasons,
+      externalMovieId: movie.externalMovieId ?? null,
+      parentMovieId: movie.parentMovieId ?? null,
     };
   }));
+});
+
+router.get("/me/movies/duplicates", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
+  const title = String(req.query.title ?? "").trim();
+  const externalId = String(req.query.externalMovieId ?? "").trim();
+  const videoUrl = String(req.query.videoUrl ?? "").trim();
+  if (!title && !externalId && !videoUrl) return res.json([]);
+  const matches = await db.select({
+    id: moviesTable.id, title: moviesTable.title, vj: moviesTable.vj,
+    isClearCopy: moviesTable.isClearCopy, parentMovieId: moviesTable.parentMovieId,
+  }).from(moviesTable).where(or(
+    title ? sql`lower(trim(${moviesTable.title})) = lower(trim(${title}))` : undefined,
+    externalId ? eq(moviesTable.externalMovieId, externalId) : undefined,
+    videoUrl ? eq(moviesTable.videoUrl, videoUrl) : undefined,
+  )).limit(5);
+  res.json(matches);
 });
 
 router.put("/me/movies/:id", requireSubAdmin, async (req: SubAdminAuthedRequest, res): Promise<void> => {

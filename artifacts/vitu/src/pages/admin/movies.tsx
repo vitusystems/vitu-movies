@@ -44,6 +44,8 @@ export default function AdminMovies() {
   const [isSaving, setIsSaving] = useState(false);
   const [publishingMovieId, setPublishingMovieId] = useState<number | null>(null);
   const [videoUploads, setVideoUploads] = useState<Record<string, boolean>>({});
+  const [videoSource, setVideoSource] = useState<"upload" | "link">("upload");
+  const [duplicateMatches, setDuplicateMatches] = useState<Array<{ id: number; title: string; vj: string | null }>>([]);
   const [uploadProgress, setUploadProgress] = useState<Record<string, { filename: string; percent: number; active: boolean; status: string }>>({});
   const [isCreateMinimized, setIsCreateMinimized] = useState(false);
   const PAGE_SIZE = 15;
@@ -79,13 +81,12 @@ export default function AdminMovies() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   useEffect(() => { setPage(1); }, [search]);
-
   const defaultMovieForm = {
     title: "", description: "", imageUrl: "", videoUrl: "",
     genre: "", year: new Date().getFullYear(), rating: "PG",
     duration: "120 min", isFree: false, isFeatured: false,
     isSeries: false, isClearCopy: false, seasons: [] as Season[],
-    actors: "", vj: "",
+    actors: "", vj: "", externalMovieId: "",
   };
 
   const [formData, setFormData] = useState(() => {
@@ -94,6 +95,17 @@ export default function AdminMovies() {
       ? { ...defaultMovieForm, isSeries: true, seasons: [defaultSeason(1)], duration: "" }
       : defaultMovieForm;
   });
+  useEffect(() => {
+    const title = formData.title.trim();
+    const externalMovieId = formData.externalMovieId.trim();
+    const videoUrl = formData.videoUrl.trim();
+    if (!title && !externalMovieId && !videoUrl) { setDuplicateMatches([]); return; }
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams({ title, externalMovieId, videoUrl });
+      void adminJson<typeof duplicateMatches>(`/api/movies/admin/duplicates?${params}`).then(setDuplicateMatches).catch(() => setDuplicateMatches([]));
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [formData.title, formData.externalMovieId, formData.videoUrl]);
   const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
   const isUploadWindow = new URLSearchParams(window.location.search).has("windowMode");
   const hasVideoUpload = Object.values(videoUploads).some(Boolean);
@@ -175,7 +187,20 @@ export default function AdminMovies() {
       } else {
         payload.seasons = null;
       }
-      await adminJson("/api/movies", { method: "POST", body: JSON.stringify(payload) });
+      const create = (extra: Record<string, unknown> = {}) =>
+        adminJson("/api/movies", { method: "POST", body: JSON.stringify({ ...payload, ...extra }) });
+      try {
+        await create();
+      } catch (error) {
+        const match = error instanceof Error && /^DUPLICATE_MOVIE:(\d+):/.exec(error.message);
+        if (!match) throw error;
+        const choice = window.prompt(
+          "This title, Movie ID, or Movie Link already exists. Enter 1 to overwrite it, 2 to add a linked VJ translation, or 3 to add a linked non-translated copy. Cancel to go back.",
+        );
+        const actions: Record<string, string> = { "1": "overwrite", "2": "translation", "3": "clear_copy" };
+        if (!choice || !actions[choice]) return;
+        await create({ duplicateAction: actions[choice], duplicateOfId: Number(match[1]) });
+      }
       setIsCreateOpen(false);
       setIsCreateMinimized(false);
       setVideoUploads({});
@@ -206,6 +231,7 @@ export default function AdminMovies() {
       seasons: movie.seasons ?? [],
       actors: movie.actors ?? "",
       vj: movie.vj ?? "",
+      externalMovieId: movie.externalMovieId ?? "",
     });
     setEditingId(movie.id);
     setExpandedSeason(null);
@@ -278,40 +304,51 @@ export default function AdminMovies() {
 
   const renderForm = (onSubmit: (e: React.FormEvent) => void, submitText: string, isPending: boolean) => (
     <form onSubmit={onSubmit} className="space-y-4">
-      <div className={formData.isSeries ? "grid grid-cols-1 gap-4" : "grid grid-cols-2 gap-4"}>
+      {duplicateMatches.length > 0 && <div role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+        <strong>Possible duplicate found.</strong> {duplicateMatches.map((movie) => `"${movie.title}"${movie.vj ? ` · ${movie.vj}` : ""} (ID ${movie.id})`).join(", ")}. Choose an upload option when you submit.
+      </div>}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="space-y-2">
           <Label>Title</Label>
           <Input required value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} />
         </div>
         <div className="space-y-2">
-          <Label>Genre</Label>
-          <Input required value={formData.genre} onChange={e => setFormData({ ...formData, genre: e.target.value })} />
+          <Label>Movie ID (external, optional)</Label>
+          <Input value={formData.externalMovieId} onChange={e => setFormData({ ...formData, externalMovieId: e.target.value })} />
+        </div>
+        <div className="space-y-2">
+          <Label>Genre (optional)</Label>
+          <Input value={formData.genre} onChange={e => setFormData({ ...formData, genre: e.target.value })} />
         </div>
       </div>
 
       <div className="space-y-2">
-        <Label>Description</Label>
-        <Textarea required value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} rows={3} />
+        <Label>Description (optional)</Label>
+        <Textarea value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} rows={3} />
       </div>
 
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label>Image URL (Poster)</Label>
-          <Input required value={formData.imageUrl} onChange={e => setFormData({ ...formData, imageUrl: e.target.value })} placeholder="paste URL or upload below" />
+          <Label>Image URL (Poster, optional)</Label>
+          <Input value={formData.imageUrl} onChange={e => setFormData({ ...formData, imageUrl: e.target.value })} placeholder="paste URL or upload below" />
           <MediaUploader kind="image" authMode="admin" onUploaded={(url) => setFormData(f => ({ ...f, imageUrl: url }))} label="Upload Poster to Wasabi" />
         </div>
         {!formData.isSeries && (
           <div className="space-y-2">
-            <Label>{formData.isClearCopy ? "Clear-Copy Video URL" : "Video URL"}</Label>
-            <Input required value={formData.videoUrl} onChange={e => setFormData({ ...formData, videoUrl: e.target.value })} placeholder="paste URL or upload below" />
-            <MediaUploader
+            <Label>{videoSource === "link" ? "Movie Link (direct MP4 URL)" : formData.isClearCopy ? "Clear-Copy Video URL" : "Video URL"}</Label>
+            <div className="mb-2 flex gap-2">
+              <Button type="button" size="sm" variant={videoSource === "upload" ? "default" : "outline"} onClick={() => setVideoSource("upload")}>Upload video</Button>
+              <Button type="button" size="sm" variant={videoSource === "link" ? "default" : "outline"} onClick={() => setVideoSource("link")}>Movie link</Button>
+            </div>
+            <Input required value={formData.videoUrl} onChange={e => setFormData({ ...formData, videoUrl: e.target.value })} placeholder={videoSource === "link" ? "https://example.com/movie.mp4" : "video URL or upload below"} />
+            {videoSource === "upload" && <MediaUploader
               kind="video"
               authMode="admin"
               onUploaded={(url) => setFormData(f => ({ ...f, videoUrl: url }))}
               onUploadStateChange={(uploading) => setVideoUploadState("movie", uploading)}
               onProgressChange={(progress) => reportUploadProgress("movie", progress)}
               label={formData.isClearCopy ? "Upload Clear-Copy Video to Wasabi" : "Upload Video to Wasabi"}
-            />
+            />}
           </div>
         )}
       </div>
@@ -319,15 +356,15 @@ export default function AdminMovies() {
       <div className="grid grid-cols-3 gap-4">
         <div className="space-y-2">
           <Label>Year</Label>
-          <Input type="number" required value={formData.year} onChange={e => setFormData({ ...formData, year: parseInt(e.target.value) })} />
+          <Input type="number" value={formData.year} onChange={e => setFormData({ ...formData, year: parseInt(e.target.value) })} />
         </div>
         <div className="space-y-2">
           <Label>Rating</Label>
-          <Input required value={formData.rating} onChange={e => setFormData({ ...formData, rating: e.target.value })} />
+          <Input value={formData.rating} onChange={e => setFormData({ ...formData, rating: e.target.value })} />
         </div>
         <div className="space-y-2">
           <Label>Duration</Label>
-          <Input required value={formData.duration} placeholder="e.g. 120 min" onChange={e => setFormData({ ...formData, duration: e.target.value })} />
+          <Input value={formData.duration} placeholder="e.g. 120 min" onChange={e => setFormData({ ...formData, duration: e.target.value })} />
         </div>
       </div>
 
@@ -359,7 +396,7 @@ export default function AdminMovies() {
           </div>
         ) : (
           <div className="space-y-2">
-            <Label>VJ Name</Label>
+            <Label>Movie VJ</Label>
             <Input value={formData.vj} placeholder="e.g. VJ Junior, VJ Shiru..." onChange={e => setFormData({ ...formData, vj: e.target.value })} />
           </div>
         )}

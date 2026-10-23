@@ -2005,7 +2005,18 @@ components:
         actors:
           type: string
           nullable: true
-      required: [title, description, imageUrl, videoUrl, genre]
+        externalMovieId:
+          type: string
+          nullable: true
+        parentMovieId:
+          type: integer
+          nullable: true
+        duplicateAction:
+          type: string
+          enum: [overwrite, translation, clear_copy]
+        duplicateOfId:
+          type: integer
+      required: [title, videoUrl]
 
     PresignUploadBody:
       type: object
@@ -2697,7 +2708,18 @@ components:
           nullable: true
         duration:
           type: string
-      required: [title, description, imageUrl, videoUrl, genre, year, rating, isFree, isFeatured, duration]
+        externalMovieId:
+          type: string
+          nullable: true
+        parentMovieId:
+          type: integer
+          nullable: true
+        duplicateAction:
+          type: string
+          enum: [overwrite, translation, clear_copy]
+        duplicateOfId:
+          type: integer
+      required: [title, videoUrl]
 
     UpdateMovieBody:
       type: object

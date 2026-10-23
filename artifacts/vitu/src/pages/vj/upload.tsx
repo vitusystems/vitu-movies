@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { VjLayout } from "@/components/vj-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,13 +24,15 @@ export default function VjUpload() {
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
   const [busy, setBusy] = useState(false);
+  const [videoSource, setVideoSource] = useState<"upload" | "link">("upload");
+  const [duplicateMatches, setDuplicateMatches] = useState<Array<{ id: number; title: string; vj: string | null }>>([]);
   const [videoUploads, setVideoUploads] = useState<Record<string, boolean>>({});
   const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
   const [form, setForm] = useState({
     title: "", description: "", genre: "", year: new Date().getFullYear(),
     rating: "PG", duration: "120 min", actors: "", imageUrl: "", videoUrl: "",
     isFree: false, isFeatured: false, isSeries: false, isClearCopy: false,
-    seasons: [] as Season[],
+    seasons: [] as Season[], externalMovieId: "",
   });
   const isUploadWindow = new URLSearchParams(window.location.search).has("windowMode");
   const update = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
@@ -47,6 +49,17 @@ export default function VjUpload() {
     {
       if (isUploadWindow) window.parent.postMessage({ type: "vitu-upload-progress", progress }, window.location.origin);
     };
+  useEffect(() => {
+    const title = form.title.trim();
+    const externalMovieId = form.externalMovieId.trim();
+    const videoUrl = form.videoUrl.trim();
+    if (!title && !externalMovieId && !videoUrl) { setDuplicateMatches([]); return; }
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams({ title, externalMovieId, videoUrl });
+      void vjJson<typeof duplicateMatches>(`/api/sub-admins/me/movies/duplicates?${params}`).then(setDuplicateMatches).catch(() => setDuplicateMatches([]));
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [form.title, form.externalMovieId, form.videoUrl]);
   const addSeason = () => {
     const season = form.seasons.length + 1;
     update("seasons", [...form.seasons, defaultSeason(season)]);
@@ -79,14 +92,26 @@ export default function VjUpload() {
     if (hasVideoUpload) return;
     setBusy(true);
     try {
-      await vjJson("/api/sub-admins/me/movies", {
-        method: "POST",
-        body: JSON.stringify({
-          ...form,
-          videoUrl: form.isSeries ? form.seasons[0]?.episodes[0]?.url.trim() : form.videoUrl,
-          seasons: form.isSeries ? form.seasons : null,
-        }),
-      });
+      const payload = {
+        ...form,
+        videoUrl: form.isSeries ? form.seasons[0]?.episodes[0]?.url.trim() : form.videoUrl,
+        seasons: form.isSeries ? form.seasons : null,
+        externalMovieId: form.externalMovieId || null,
+      };
+      const create = (extra: Record<string, unknown> = {}) =>
+        vjJson("/api/sub-admins/me/movies", { method: "POST", body: JSON.stringify({ ...payload, ...extra }) });
+      try {
+        await create();
+      } catch (err) {
+        const match = err instanceof Error && /^DUPLICATE_MOVIE:(\d+):/.exec(err.message);
+        if (!match) throw err;
+        const choice = window.prompt(
+          "This title or Movie ID already exists. Enter 1 to add a linked VJ translation, or 2 to add a linked non-translated copy. VJs can’t overwrite another VJ’s movie. Cancel to go back.",
+        );
+        const actions: Record<string, string> = { "1": "translation", "2": "clear_copy" };
+        if (!choice || !actions[choice]) return;
+        await create({ duplicateAction: actions[choice], duplicateOfId: Number(match[1]) });
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: getListMoviesQueryKey() }),
         queryClient.invalidateQueries({ queryKey: getGetFeaturedMoviesQueryKey() }),
@@ -118,29 +143,37 @@ export default function VjUpload() {
           <p className="mt-1 text-sm text-muted-foreground">Add all movie details, then enter URLs or upload media to Wasabi.</p>
         </div>
         <form onSubmit={submit} className="space-y-4 rounded-xl border border-border/50 bg-card p-5">
+          {duplicateMatches.length > 0 && <div role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+            <strong>Possible duplicate found.</strong> {duplicateMatches.map((movie) => `"${movie.title}"${movie.vj ? ` · ${movie.vj}` : ""} (ID ${movie.id})`).join(", ")}. Choose an upload option when you submit.
+          </div>}
           <div className="grid grid-cols-2 gap-3">
             <Field label="Title" required value={form.title} onChange={(e) => update("title", e.target.value)} />
-            <Field label="Genre" required value={form.genre} onChange={(e) => update("genre", e.target.value)} />
+            <Field label="Movie ID" value={form.externalMovieId} onChange={(e) => update("externalMovieId", e.target.value)} />
           </div>
-          <div className="space-y-1"><Label>Description</Label><Textarea required rows={3} value={form.description} onChange={(e) => update("description", e.target.value)} /></div>
+          <div className="space-y-1"><Label>Description (optional)</Label><Textarea rows={3} value={form.description} onChange={(e) => update("description", e.target.value)} /></div>
           <div className="grid grid-cols-3 gap-3">
-            <Field label="Year" required type="number" value={form.year} onChange={(e) => update("year", parseInt(e.target.value, 10) || new Date().getFullYear())} />
-            <Field label="Rating" required value={form.rating} onChange={(e) => update("rating", e.target.value)} />
-            <Field label="Duration" required value={form.duration} onChange={(e) => update("duration", e.target.value)} />
+            <Field label="Year (optional)" type="number" value={form.year} onChange={(e) => update("year", parseInt(e.target.value, 10) || new Date().getFullYear())} />
+            <Field label="Rating (optional)" value={form.rating} onChange={(e) => update("rating", e.target.value)} />
+            <Field label="Duration (optional)" value={form.duration} onChange={(e) => update("duration", e.target.value)} />
           </div>
-          <Field label="Actors / Cast" value={form.actors} onChange={(e) => update("actors", e.target.value)} placeholder="e.g. Kansiime Anne, Salvado..." />
+          <Field label="Genre (optional)" value={form.genre} onChange={(e) => update("genre", e.target.value)} />
+          <Field label="Actors / Cast (optional)" value={form.actors} onChange={(e) => update("actors", e.target.value)} placeholder="e.g. Kansiime Anne, Salvado..." />
+          <p className="text-sm text-muted-foreground">Movie VJ: your VJ account</p>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <MediaField label="Poster Image URL" value={form.imageUrl} onChange={(value) => update("imageUrl", value)} kind="image" />
+            <MediaField label="Poster Image URL (optional)" value={form.imageUrl} onChange={(value) => update("imageUrl", value)} kind="image" />
             {!form.isSeries && (
-              <MediaField
-                label={form.isClearCopy ? "Clear-Copy Video URL" : "Video URL"}
-                value={form.videoUrl}
-                onChange={(value) => update("videoUrl", value)}
-                onUploaded={(value) => update("videoUrl", value)}
-                onUploadStateChange={(uploading) => setVideoUploadState("movie", uploading)}
-                onProgressChange={(progress) => reportUploadProgress("movie", progress)}
-                kind="video"
-              />
+              <div className="space-y-2">
+                <Label>Video source</Label>
+                <div className="flex gap-2">
+                  <Button type="button" size="sm" variant={videoSource === "upload" ? "default" : "outline"} onClick={() => setVideoSource("upload")}>Upload video</Button>
+                  <Button type="button" size="sm" variant={videoSource === "link" ? "default" : "outline"} onClick={() => setVideoSource("link")}>Movie link</Button>
+                </div>
+                {videoSource === "link" ? (
+                  <Field label="Direct video URL (MP4)" required value={form.videoUrl} onChange={(e) => update("videoUrl", e.target.value)} placeholder="https://example.com/movie.mp4" />
+                ) : (
+                  <MediaField label={form.isClearCopy ? "Clear-Copy Video URL" : "Video URL"} value={form.videoUrl} onChange={(value) => update("videoUrl", value)} onUploaded={(value) => update("videoUrl", value)} onUploadStateChange={(uploading) => setVideoUploadState("movie", uploading)} onProgressChange={(progress) => reportUploadProgress("movie", progress)} kind="video" />
+                )}
+              </div>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-6 border-y border-border/50 py-3">

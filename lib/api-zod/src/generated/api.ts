@@ -186,14 +186,14 @@ export const ListMoviesResponse = zod.object({
  */
 export const CreateMovieBody = zod.object({
   title: zod.string(),
-  description: zod.string(),
-  imageUrl: zod.string(),
+  description: zod.string().optional(),
+  imageUrl: zod.string().optional(),
   videoUrl: zod.string(),
-  genre: zod.string(),
-  year: zod.number(),
-  rating: zod.string(),
-  isFree: zod.boolean(),
-  isFeatured: zod.boolean(),
+  genre: zod.string().optional(),
+  year: zod.number().optional(),
+  rating: zod.string().optional(),
+  isFree: zod.boolean().optional(),
+  isFeatured: zod.boolean().optional(),
   isSeries: zod.boolean().optional(),
   isClearCopy: zod.boolean().optional(),
   seasons: zod
@@ -213,7 +213,13 @@ export const CreateMovieBody = zod.object({
     .nullish(),
   actors: zod.string().nullish(),
   vj: zod.string().nullish(),
-  duration: zod.string(),
+  duration: zod.string().optional(),
+  externalMovieId: zod.string().nullish(),
+  parentMovieId: zod.number().nullish(),
+  duplicateAction: zod
+    .enum(["overwrite", "translation", "clear_copy"])
+    .optional(),
+  duplicateOfId: zod.number().optional(),
 });
 
 /**
@@ -1774,10 +1780,14 @@ export const vjCreateMovieBodyDurationMax = 32;
 
 export const VjCreateMovieBody = zod.object({
   title: zod.string().min(1).max(vjCreateMovieBodyTitleMax),
-  description: zod.string().min(1).max(vjCreateMovieBodyDescriptionMax),
-  imageUrl: zod.string().url(),
+  description: zod
+    .string()
+    .min(1)
+    .max(vjCreateMovieBodyDescriptionMax)
+    .optional(),
+  imageUrl: zod.string().url().optional(),
   videoUrl: zod.string().url(),
-  genre: zod.string().min(1).max(vjCreateMovieBodyGenreMax),
+  genre: zod.string().min(1).max(vjCreateMovieBodyGenreMax).optional(),
   year: zod
     .number()
     .min(vjCreateMovieBodyYearMin)
@@ -1805,6 +1815,12 @@ export const VjCreateMovieBody = zod.object({
     )
     .nullish(),
   actors: zod.string().nullish(),
+  externalMovieId: zod.string().nullish(),
+  parentMovieId: zod.number().nullish(),
+  duplicateAction: zod
+    .enum(["overwrite", "translation", "clear_copy"])
+    .optional(),
+  duplicateOfId: zod.number().optional(),
 });
 
 /**
@@ -1829,10 +1845,14 @@ export const updateVjMovieBodyDurationMax = 32;
 
 export const UpdateVjMovieBody = zod.object({
   title: zod.string().min(1).max(updateVjMovieBodyTitleMax),
-  description: zod.string().min(1).max(updateVjMovieBodyDescriptionMax),
-  imageUrl: zod.string().url(),
+  description: zod
+    .string()
+    .min(1)
+    .max(updateVjMovieBodyDescriptionMax)
+    .optional(),
+  imageUrl: zod.string().url().optional(),
   videoUrl: zod.string().url(),
-  genre: zod.string().min(1).max(updateVjMovieBodyGenreMax),
+  genre: zod.string().min(1).max(updateVjMovieBodyGenreMax).optional(),
   year: zod
     .number()
     .min(updateVjMovieBodyYearMin)
@@ -1860,6 +1880,12 @@ export const UpdateVjMovieBody = zod.object({
     )
     .nullish(),
   actors: zod.string().nullish(),
+  externalMovieId: zod.string().nullish(),
+  parentMovieId: zod.number().nullish(),
+  duplicateAction: zod
+    .enum(["overwrite", "translation", "clear_copy"])
+    .optional(),
+  duplicateOfId: zod.number().optional(),
 });
 
 export const UpdateVjMovieResponse = zod.object({

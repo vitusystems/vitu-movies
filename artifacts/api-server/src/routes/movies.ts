@@ -254,6 +254,22 @@ router.get("/admin", requireAdmin, async (req, res) => {
   });
 });
 
+router.get("/admin/duplicates", requireAdmin, async (req, res) => {
+  const title = String(req.query.title ?? "").trim();
+  const externalId = String(req.query.externalMovieId ?? "").trim();
+  const videoUrl = String(req.query.videoUrl ?? "").trim();
+  if (!title && !externalId && !videoUrl) return res.json([]);
+  const matches = await db.select({
+    id: moviesTable.id, title: moviesTable.title, vj: moviesTable.vj,
+    isClearCopy: moviesTable.isClearCopy, parentMovieId: moviesTable.parentMovieId,
+  }).from(moviesTable).where(or(
+    title ? sql`lower(trim(${moviesTable.title})) = lower(trim(${title}))` : undefined,
+    externalId ? eq(moviesTable.externalMovieId, externalId) : undefined,
+    videoUrl ? eq(moviesTable.videoUrl, videoUrl) : undefined,
+  )).limit(5);
+  res.json(matches);
+});
+
 router.post("/:id/publish", requireAdmin, async (req, res): Promise<void> => {
   const params = GetMovieParams.safeParse(req.params);
   if (!params.success || params.data.id < 1) {
@@ -637,6 +653,21 @@ router.post("/:id/download", async (req, res) => {
 router.post("/", requireAdmin, async (req, res) => {
   const body = CreateMovieBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Invalid body" });
+  const duplicateWhere = or(
+    sql`lower(trim(${moviesTable.title})) = lower(trim(${body.data.title}))`,
+    body.data.externalMovieId ? eq(moviesTable.externalMovieId, body.data.externalMovieId.trim()) : undefined,
+    eq(moviesTable.videoUrl, body.data.videoUrl),
+  );
+  const [duplicate] = duplicateWhere
+    ? await db.select().from(moviesTable).where(duplicateWhere).limit(1)
+    : [];
+  if (duplicate && (!body.data.duplicateAction || !body.data.duplicateOfId)) {
+    return res.status(409).json({ error: `DUPLICATE_MOVIE:${duplicate.id}:${duplicate.title}` });
+  }
+  const selectedDuplicate = duplicate && body.data.duplicateOfId === duplicate.id ? duplicate : null;
+  if (body.data.duplicateAction && !selectedDuplicate) {
+    return res.status(400).json({ error: "The selected duplicate no longer matches this movie." });
+  }
 
   let videosReady: boolean;
   try {
@@ -650,10 +681,29 @@ router.post("/", requireAdmin, async (req, res) => {
     return res.status(503).json({ error: "Unable to verify the uploaded videos. Please check the upload and try again." });
   }
 
-  const movieValues = body.data.isClearCopy
-    ? { ...body.data, vj: null }
-    : body.data;
-  const [movie] = await db.insert(moviesTable).values({ ...movieValues, isPublished: false } as any).returning();
+  const { duplicateAction, duplicateOfId, ...input } = body.data;
+  const movieValues: any = {
+    ...input,
+    description: input.description ?? "",
+    imageUrl: input.imageUrl || "/logo.svg",
+    genre: input.genre || "Uncategorized",
+    year: input.year ?? new Date().getFullYear(),
+    rating: input.rating || "PG",
+    duration: input.duration || "0:00",
+    externalMovieId: input.externalMovieId?.trim() || null,
+    isClearCopy: duplicateAction === "clear_copy" || input.isClearCopy || false,
+    vj: duplicateAction === "clear_copy" || input.isClearCopy ? null : input.vj,
+    parentMovieId: selectedDuplicate
+      ? (selectedDuplicate.parentMovieId ?? selectedDuplicate.id)
+      : input.parentMovieId ?? null,
+    isPublished: false,
+  };
+  if (duplicateAction === "overwrite" && selectedDuplicate) {
+    const [movie] = await db.update(moviesTable).set(movieValues).where(eq(moviesTable.id, selectedDuplicate.id)).returning();
+    if (videosReady) await publishMovieWhenReady(movie.id);
+    return res.status(200).json(await formatMovie(movie, req));
+  }
+  const [movie] = await db.insert(moviesTable).values(movieValues).returning();
   if (videosReady) await publishMovieWhenReady(movie.id);
   const [savedMovie] = await db.select().from(moviesTable).where(eq(moviesTable.id, movie.id)).limit(1);
 
@@ -745,6 +795,8 @@ async function formatMovie(movie: typeof moviesTable.$inferSelect, req: Request,
       : null,
     actors: movie.actors ?? null,
     vj: movie.isClearCopy ? null : movie.vj ?? null,
+    externalMovieId: movie.externalMovieId ?? null,
+    parentMovieId: movie.parentMovieId ?? null,
     isClearCopy: movie.isClearCopy,
     viewCount: movie.viewCount ?? 0,
     likeCount: Number(likeCount),
