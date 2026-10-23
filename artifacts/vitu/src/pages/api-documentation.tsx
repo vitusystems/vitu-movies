@@ -102,6 +102,13 @@ Authorization: Bearer vitu_live_YOUR_KEY`}</pre>
   "rating": "PG",
   "duration": "1h 40m",
   "isFree": false,
+  "isFeatured": false,
+  "isSeries": false,
+  "isClearCopy": false,
+  "actors": "Actor One, Actor Two",
+  "vj": "VJ Example",
+  "externalMovieId": "tmdb:12345",
+  "parentMovieId": null,
   "videoUrl": "https://…signed…",
   "videoFileUrl": "https://…signed…",
   "videoUrlExpiresAt": "2026-10-22T12:00:00.000Z",
@@ -120,6 +127,8 @@ Authorization: Bearer vitu_live_YOUR_KEY`}</pre>
   ]
 }`}</pre>
             <ul className="list-disc space-y-2 pl-5 text-sm text-muted-foreground">
+              <li><code>actors</code>, <code>vj</code>, <code>externalMovieId</code>, and <code>parentMovieId</code> expose cast, VJ attribution, the optional TMDB/IMDb source ID, and the linked parent movie. Nullable fields are returned as <code>null</code> when unavailable.</li>
+              <li><code>isFeatured</code>, <code>isSeries</code>, and <code>isClearCopy</code> describe catalog placement and movie relationships.</li>
               <li><code>videoFileUrl</code> is the signed direct video-file link. <code>videoUrl</code> is retained as a compatibility field.</li>
               <li>Movie and episode links expire after one hour. Read <code>videoUrlExpiresAt</code> and request fresh movie data when a link expires.</li>
               <li><code>seasons</code> is <code>null</code> when the movie has no valid season/episode data; otherwise, each episode has a signed link in both <code>url</code> and <code>videoFileUrl</code>.</li>

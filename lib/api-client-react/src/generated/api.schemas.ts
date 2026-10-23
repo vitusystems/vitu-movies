@@ -1095,6 +1095,57 @@ export interface AnnouncementPollState {
   viewerPollOption: number | null;
 }
 
+export interface DeveloperMovieEpisode {
+  ep: number;
+  title: string;
+  /** Signed episode video URL; expires after one hour. */
+  url: string;
+  /** Signed direct video-file URL; expires after one hour. */
+  videoFileUrl: string;
+}
+
+export interface DeveloperMovieSeason {
+  season: number;
+  episodes: DeveloperMovieEpisode[];
+}
+
+export interface DeveloperMovie {
+  id: number;
+  title: string;
+  description: string;
+  poster: string;
+  genre: string;
+  year: number;
+  rating: string;
+  duration: string;
+  isFree: boolean;
+  isFeatured: boolean;
+  isSeries: boolean;
+  isClearCopy: boolean;
+  /** @nullable */
+  actors: string | null;
+  /** @nullable */
+  vj: string | null;
+  /** @nullable */
+  externalMovieId: string | null;
+  /** @nullable */
+  parentMovieId: number | null;
+  /** Compatibility alias for the signed videoFileUrl. */
+  videoUrl: string;
+  /** Signed direct video-file URL; expires after one hour. */
+  videoFileUrl: string;
+  videoUrlExpiresAt: string;
+  /** @nullable */
+  seasons: DeveloperMovieSeason[] | null;
+}
+
+export interface DeveloperMovieList {
+  movies: DeveloperMovie[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 export type MovieMetadataLookupInputCatalog =
   (typeof MovieMetadataLookupInputCatalog)[keyof typeof MovieMetadataLookupInputCatalog];
 
@@ -1217,4 +1268,28 @@ export const GetAnalyticsRange = {
 
 export type GetUploadedStreamingParams = {
   key: string;
+};
+
+export type ListDeveloperMoviesParams = {
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+  /**
+   * @minimum 0
+   */
+  offset?: number;
+  /**
+   * @maxLength 100
+   */
+  q?: string;
+};
+
+export type StreamDeveloperMoviesParams = {
+  /**
+   * Resume after this movie ID
+   * @minimum 0
+   */
+  after?: number;
 };

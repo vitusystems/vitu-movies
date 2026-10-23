@@ -40,6 +40,8 @@ import type {
   CreateVjMovieBody,
   CreateWithdrawalBody,
   CreatedIdResponse,
+  DeveloperMovie,
+  DeveloperMovieList,
   DeviceActivationResponse,
   DeviceSessionsResponse,
   ErrorResponse,
@@ -50,6 +52,7 @@ import type {
   HealthStatus,
   HelpRequest,
   IncrementMovieView200,
+  ListDeveloperMoviesParams,
   ListMovies200,
   ListMoviesParams,
   ListMyPaymentsParams,
@@ -77,6 +80,7 @@ import type {
   PresignUploadBody,
   PresignUploadResponse,
   ReceiveMarzPayWebhookBody,
+  StreamDeveloperMoviesParams,
   StreamingPreparation,
   StreamingRetryInput,
   SubAdmin,
@@ -6072,6 +6076,296 @@ export const useLookupVjMovieMetadata = <
 > => {
   return useMutation(getLookupVjMovieMetadataMutationOptions(options));
 };
+
+/**
+ * @summary List published movies for developer API clients
+ */
+export const getListDeveloperMoviesUrl = (
+  params?: ListDeveloperMoviesParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/developer/v1/movies?${stringifiedParams}`
+    : `/api/developer/v1/movies`;
+};
+
+export const listDeveloperMovies = async (
+  params?: ListDeveloperMoviesParams,
+  options?: RequestInit,
+): Promise<DeveloperMovieList> => {
+  return customFetch<DeveloperMovieList>(getListDeveloperMoviesUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListDeveloperMoviesQueryKey = (
+  params?: ListDeveloperMoviesParams,
+) => {
+  return [`/api/developer/v1/movies`, ...(params ? [params] : [])] as const;
+};
+
+export const getListDeveloperMoviesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listDeveloperMovies>>,
+  TError = ErrorType<void>,
+>(
+  params?: ListDeveloperMoviesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listDeveloperMovies>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListDeveloperMoviesQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listDeveloperMovies>>
+  > = ({ signal }) =>
+    listDeveloperMovies(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listDeveloperMovies>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListDeveloperMoviesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listDeveloperMovies>>
+>;
+export type ListDeveloperMoviesQueryError = ErrorType<void>;
+
+/**
+ * @summary List published movies for developer API clients
+ */
+
+export function useListDeveloperMovies<
+  TData = Awaited<ReturnType<typeof listDeveloperMovies>>,
+  TError = ErrorType<void>,
+>(
+  params?: ListDeveloperMoviesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listDeveloperMovies>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListDeveloperMoviesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get one published movie
+ */
+export const getGetDeveloperMovieUrl = (id: number) => {
+  return `/api/developer/v1/movies/${id}`;
+};
+
+export const getDeveloperMovie = async (
+  id: number,
+  options?: RequestInit,
+): Promise<DeveloperMovie> => {
+  return customFetch<DeveloperMovie>(getGetDeveloperMovieUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetDeveloperMovieQueryKey = (id: number) => {
+  return [`/api/developer/v1/movies/${id}`] as const;
+};
+
+export const getGetDeveloperMovieQueryOptions = <
+  TData = Awaited<ReturnType<typeof getDeveloperMovie>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDeveloperMovie>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetDeveloperMovieQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getDeveloperMovie>>
+  > = ({ signal }) => getDeveloperMovie(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getDeveloperMovie>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetDeveloperMovieQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getDeveloperMovie>>
+>;
+export type GetDeveloperMovieQueryError = ErrorType<void>;
+
+/**
+ * @summary Get one published movie
+ */
+
+export function useGetDeveloperMovie<
+  TData = Awaited<ReturnType<typeof getDeveloperMovie>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDeveloperMovie>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetDeveloperMovieQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Receive newly published movies as server-sent events
+ */
+export const getStreamDeveloperMoviesUrl = (
+  params?: StreamDeveloperMoviesParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/developer/v1/movies/stream?${stringifiedParams}`
+    : `/api/developer/v1/movies/stream`;
+};
+
+export const streamDeveloperMovies = async (
+  params?: StreamDeveloperMoviesParams,
+  options?: RequestInit,
+): Promise<string> => {
+  return customFetch<string>(getStreamDeveloperMoviesUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getStreamDeveloperMoviesQueryKey = (
+  params?: StreamDeveloperMoviesParams,
+) => {
+  return [
+    `/api/developer/v1/movies/stream`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getStreamDeveloperMoviesQueryOptions = <
+  TData = Awaited<ReturnType<typeof streamDeveloperMovies>>,
+  TError = ErrorType<void>,
+>(
+  params?: StreamDeveloperMoviesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof streamDeveloperMovies>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getStreamDeveloperMoviesQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof streamDeveloperMovies>>
+  > = ({ signal }) =>
+    streamDeveloperMovies(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof streamDeveloperMovies>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type StreamDeveloperMoviesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof streamDeveloperMovies>>
+>;
+export type StreamDeveloperMoviesQueryError = ErrorType<void>;
+
+/**
+ * @summary Receive newly published movies as server-sent events
+ */
+
+export function useStreamDeveloperMovies<
+  TData = Awaited<ReturnType<typeof streamDeveloperMovies>>,
+  TError = ErrorType<void>,
+>(
+  params?: StreamDeveloperMoviesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof streamDeveloperMovies>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getStreamDeveloperMoviesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Save encrypted TMDB credentials for the current VJ

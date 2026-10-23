@@ -1662,6 +1662,164 @@ export const LookupVjMovieMetadataResponse = zod.object({
 });
 
 /**
+ * @summary List published movies for developer API clients
+ */
+export const listDeveloperMoviesQueryLimitDefault = 25;
+export const listDeveloperMoviesQueryLimitMax = 100;
+
+export const listDeveloperMoviesQueryOffsetDefault = 0;
+export const listDeveloperMoviesQueryOffsetMin = 0;
+
+export const listDeveloperMoviesQueryQMax = 100;
+
+export const ListDeveloperMoviesQueryParams = zod.object({
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(listDeveloperMoviesQueryLimitMax)
+    .default(listDeveloperMoviesQueryLimitDefault),
+  offset: zod.coerce
+    .number()
+    .min(listDeveloperMoviesQueryOffsetMin)
+    .default(listDeveloperMoviesQueryOffsetDefault),
+  q: zod.coerce.string().max(listDeveloperMoviesQueryQMax).optional(),
+});
+
+export const ListDeveloperMoviesResponse = zod.object({
+  movies: zod.array(
+    zod.object({
+      id: zod.number(),
+      title: zod.string(),
+      description: zod.string(),
+      poster: zod.string(),
+      genre: zod.string(),
+      year: zod.number(),
+      rating: zod.string(),
+      duration: zod.string(),
+      isFree: zod.boolean(),
+      isFeatured: zod.boolean(),
+      isSeries: zod.boolean(),
+      isClearCopy: zod.boolean(),
+      actors: zod.string().nullable(),
+      vj: zod.string().nullable(),
+      externalMovieId: zod.string().nullable(),
+      parentMovieId: zod.number().nullable(),
+      videoUrl: zod
+        .string()
+        .describe("Compatibility alias for the signed videoFileUrl."),
+      videoFileUrl: zod
+        .string()
+        .describe("Signed direct video-file URL; expires after one hour."),
+      videoUrlExpiresAt: zod.coerce.date(),
+      seasons: zod
+        .array(
+          zod.object({
+            season: zod.number(),
+            episodes: zod.array(
+              zod.object({
+                ep: zod.number(),
+                title: zod.string(),
+                url: zod
+                  .string()
+                  .describe(
+                    "Signed episode video URL; expires after one hour.",
+                  ),
+                videoFileUrl: zod
+                  .string()
+                  .describe(
+                    "Signed direct video-file URL; expires after one hour.",
+                  ),
+              }),
+            ),
+          }),
+        )
+        .nullable(),
+    }),
+  ),
+  total: zod.number(),
+  limit: zod.number(),
+  offset: zod.number(),
+});
+
+/**
+ * @summary Get one published movie
+ */
+
+export const GetDeveloperMovieParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const GetDeveloperMovieResponse = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  description: zod.string(),
+  poster: zod.string(),
+  genre: zod.string(),
+  year: zod.number(),
+  rating: zod.string(),
+  duration: zod.string(),
+  isFree: zod.boolean(),
+  isFeatured: zod.boolean(),
+  isSeries: zod.boolean(),
+  isClearCopy: zod.boolean(),
+  actors: zod.string().nullable(),
+  vj: zod.string().nullable(),
+  externalMovieId: zod.string().nullable(),
+  parentMovieId: zod.number().nullable(),
+  videoUrl: zod
+    .string()
+    .describe("Compatibility alias for the signed videoFileUrl."),
+  videoFileUrl: zod
+    .string()
+    .describe("Signed direct video-file URL; expires after one hour."),
+  videoUrlExpiresAt: zod.coerce.date(),
+  seasons: zod
+    .array(
+      zod.object({
+        season: zod.number(),
+        episodes: zod.array(
+          zod.object({
+            ep: zod.number(),
+            title: zod.string(),
+            url: zod
+              .string()
+              .describe("Signed episode video URL; expires after one hour."),
+            videoFileUrl: zod
+              .string()
+              .describe(
+                "Signed direct video-file URL; expires after one hour.",
+              ),
+          }),
+        ),
+      }),
+    )
+    .nullable(),
+});
+
+/**
+ * @summary Receive newly published movies as server-sent events
+ */
+export const streamDeveloperMoviesQueryAfterMin = 0;
+
+export const StreamDeveloperMoviesQueryParams = zod.object({
+  after: zod.coerce
+    .number()
+    .min(streamDeveloperMoviesQueryAfterMin)
+    .optional()
+    .describe("Resume after this movie ID"),
+});
+
+export const streamDeveloperMoviesHeaderLastEventIDMin = 0;
+
+export const StreamDeveloperMoviesHeader = zod.object({
+  "Last-Event-ID": zod
+    .number()
+    .min(streamDeveloperMoviesHeaderLastEventIDMin)
+    .optional()
+    .describe("Resume after the last processed event ID"),
+});
+
+/**
  * @summary Save encrypted TMDB credentials for the current VJ
  */
 export const saveVjTmdbCredentialsBodyPinRegExp = new RegExp("^\\d{6,12}$");
