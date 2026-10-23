@@ -1513,6 +1513,61 @@ paths:
         "403":
           description: Advanced upload is not enabled for this VJ
 
+  /sub-admins/me/tmdb-credentials:
+    post:
+      operationId: saveVjTmdbCredentials
+      tags: [sub-admins]
+      summary: Save encrypted TMDB credentials for the current VJ
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TmdbCredentialsInput"
+      responses:
+        "200":
+          description: Credentials saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TmdbCredentialsStatus"
+        "403":
+          description: Advanced upload is not enabled for this VJ
+    delete:
+      operationId: deleteVjTmdbCredentials
+      tags: [sub-admins]
+      summary: Remove saved TMDB credentials
+      responses:
+        "200":
+          description: Credentials removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TmdbCredentialsStatus"
+
+  /sub-admins/me/tmdb-credentials/reveal:
+    post:
+      operationId: revealVjTmdbCredentials
+      tags: [sub-admins]
+      summary: Reveal saved TMDB API key after PIN verification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TmdbCredentialPinInput"
+      responses:
+        "200":
+          description: Saved API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TmdbCredentialReveal"
+        "401":
+          description: PIN is incorrect
+        "423":
+          description: PIN verification is temporarily locked
+
   /sub-admins/me/change-password:
     post:
       operationId: changeVjPassword
@@ -2201,12 +2256,16 @@ components:
           type: string
         isActive:
           type: boolean
+        advancedUploadEnabled:
+          type: boolean
+        hasTmdbApiKey:
+          type: boolean
         mobileMoneyNumber:
           type: string
           nullable: true
         createdAt:
           type: string
-      required: [id, username, displayName, email, phone, role, isActive, mobileMoneyNumber, createdAt]
+      required: [id, username, displayName, email, phone, role, isActive, advancedUploadEnabled, hasTmdbApiKey, mobileMoneyNumber, createdAt]
 
     SubAdminWithEarnings:
       allOf:
@@ -3489,13 +3548,42 @@ components:
 
     MovieMetadataLookupInput:
       type: object
-      required: [catalog, id, apiKey]
+      required: [catalog, id]
       properties:
         catalog:
           type: string
           enum: [tmdb, imdb]
         id:
           type: string
+    TmdbCredentialsInput:
+      type: object
+      required: [apiKey, pin]
+      properties:
+        apiKey:
+          type: string
+          writeOnly: true
+        pin:
+          type: string
+          writeOnly: true
+          pattern: "^\\d{6,12}$"
+    TmdbCredentialPinInput:
+      type: object
+      required: [pin]
+      properties:
+        pin:
+          type: string
+          writeOnly: true
+          pattern: "^\\d{6,12}$"
+    TmdbCredentialsStatus:
+      type: object
+      required: [saved]
+      properties:
+        saved:
+          type: boolean
+    TmdbCredentialReveal:
+      type: object
+      required: [apiKey]
+      properties:
         apiKey:
           type: string
           writeOnly: true

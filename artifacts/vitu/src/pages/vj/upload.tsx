@@ -30,6 +30,11 @@ export default function VjUpload() {
   const [catalog, setCatalog] = useState<"tmdb" | "imdb">("tmdb");
   const [lookupId, setLookupId] = useState("");
   const [apiKey, setApiKey] = useState("");
+  const [hasSavedTmdbKey, setHasSavedTmdbKey] = useState(false);
+  const [credentialSetupOpen, setCredentialSetupOpen] = useState(false);
+  const [credentialPin, setCredentialPin] = useState("");
+  const [revealedApiKey, setRevealedApiKey] = useState("");
+  const [credentialBusy, setCredentialBusy] = useState(false);
   const [externalMovieId, setExternalMovieId] = useState("");
   const [lookingUp, setLookingUp] = useState(false);
   const [duplicateMatches, setDuplicateMatches] = useState<Array<{ id: number; title: string; vj: string | null }>>([]);
@@ -57,8 +62,11 @@ export default function VjUpload() {
       if (isUploadWindow) window.parent.postMessage({ type: "vitu-upload-progress", progress }, window.location.origin);
     };
   useEffect(() => {
-    void vjJson<{ advancedUploadEnabled?: boolean }>("/api/sub-admins/me")
-      .then((profile) => setAdvancedUploadEnabled(profile.advancedUploadEnabled === true))
+    void vjJson<{ advancedUploadEnabled?: boolean; hasTmdbApiKey?: boolean }>("/api/sub-admins/me")
+      .then((profile) => {
+        setAdvancedUploadEnabled(profile.advancedUploadEnabled === true);
+        setHasSavedTmdbKey(profile.hasTmdbApiKey === true);
+      })
       .catch(() => setAdvancedUploadEnabled(false));
   }, []);
   useEffect(() => {
@@ -99,7 +107,7 @@ export default function VjUpload() {
         duration: string; actors: string; imageUrl: string; externalMovieId: string;
       }>("/api/sub-admins/me/movie-metadata", {
         method: "POST",
-        body: JSON.stringify({ catalog, id: lookupId.trim(), apiKey: apiKey.trim() }),
+        body: JSON.stringify({ catalog, id: lookupId.trim() }),
       });
       setForm((current) => ({
         ...current,
@@ -117,7 +125,42 @@ export default function VjUpload() {
       toast({ title: "Metadata lookup failed", description: error instanceof Error ? error.message : "Check the ID and API key.", variant: "destructive" });
     } finally {
       setLookingUp(false);
+    }
+  };
+
+  const saveTmdbCredentials = async () => {
+    setCredentialBusy(true);
+    try {
+      await vjJson<{ saved: boolean }>("/api/sub-admins/me/tmdb-credentials", {
+        method: "POST",
+        body: JSON.stringify({ apiKey: apiKey.trim(), pin: credentialPin }),
+      });
+      setHasSavedTmdbKey(true);
       setApiKey("");
+      setCredentialPin("");
+      setRevealedApiKey("");
+      setCredentialSetupOpen(false);
+      toast({ title: "TMDB API key saved", description: "It will be used automatically for future metadata lookups." });
+    } catch (error) {
+      toast({ title: "Could not save API key", description: error instanceof Error ? error.message : "Check the key and PIN, then try again.", variant: "destructive" });
+    } finally {
+      setCredentialBusy(false);
+    }
+  };
+
+  const revealTmdbCredentials = async () => {
+    setCredentialBusy(true);
+    try {
+      const result = await vjJson<{ apiKey: string }>("/api/sub-admins/me/tmdb-credentials/reveal", {
+        method: "POST",
+        body: JSON.stringify({ pin: credentialPin }),
+      });
+      setRevealedApiKey(result.apiKey);
+      setCredentialPin("");
+    } catch (error) {
+      toast({ title: "Could not reveal API key", description: error instanceof Error ? error.message : "Check your PIN and try again.", variant: "destructive" });
+    } finally {
+      setCredentialBusy(false);
     }
   };
 
@@ -195,12 +238,44 @@ export default function VjUpload() {
                 <Button type="button" size="sm" variant={uploadMode === "ids" ? "default" : "outline"} onClick={() => setUploadMode("ids")}>IDs + movie link</Button>
               </div>
               {uploadMode === "ids" && (
-                <div className="grid gap-2 sm:grid-cols-[110px_1fr_1fr_auto] sm:items-end">
+                <div className="space-y-3">
+                  <div className="rounded-md border border-border/60 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-medium">TMDB API key</p>
+                        <p className="text-xs text-muted-foreground">
+                          {hasSavedTmdbKey ? "Saved securely on your VJ profile. Used automatically for lookups." : "Save your key once to use it for future metadata lookups."}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="button" size="sm" variant="outline" onClick={() => { setCredentialSetupOpen((open) => !open); setRevealedApiKey(""); setCredentialPin(""); }}>
+                          {hasSavedTmdbKey ? "Change key" : "Save API key"}
+                        </Button>
+                        {hasSavedTmdbKey && revealedApiKey && <Button type="button" size="sm" variant="outline" onClick={() => setRevealedApiKey("")}>Hide key</Button>}
+                      </div>
+                    </div>
+                    {credentialSetupOpen && (
+                      <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                        <Field label="TMDB API key" required type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} autoComplete="new-password" />
+                        <Field label="Set a 6–12 digit PIN" required type="password" inputMode="numeric" maxLength={12} value={credentialPin} onChange={(event) => setCredentialPin(event.target.value.replace(/\D/g, ""))} autoComplete="new-password" />
+                        <Button type="button" disabled={credentialBusy || !apiKey.trim() || !/^\d{6,12}$/.test(credentialPin)} onClick={saveTmdbCredentials}>{credentialBusy ? "Saving…" : "Save key"}</Button>
+                        <p className="text-xs text-muted-foreground sm:col-span-3">The PIN protects revealing the key later. Changing the key also sets a new PIN.</p>
+                      </div>
+                    )}
+                    {hasSavedTmdbKey && !revealedApiKey && !credentialSetupOpen && (
+                      <div className="mt-3 flex flex-wrap items-end gap-2">
+                        <Field label="Enter PIN to reveal" type="password" inputMode="numeric" maxLength={12} value={credentialPin} onChange={(event) => setCredentialPin(event.target.value.replace(/\D/g, ""))} autoComplete="off" />
+                        <Button type="button" variant="outline" disabled={credentialBusy || !/^\d{6,12}$/.test(credentialPin)} onClick={revealTmdbCredentials}>{credentialBusy ? "Verifying…" : "Reveal key"}</Button>
+                      </div>
+                    )}
+                    {revealedApiKey && <div className="mt-3 space-y-1"><Label>Saved TMDB API key</Label><Input readOnly value={revealedApiKey} autoComplete="off" /></div>}
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-[110px_1fr_auto] sm:items-end">
                   <div className="space-y-1"><Label>Catalog</Label><select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={catalog} onChange={(e) => setCatalog(e.target.value as "tmdb" | "imdb")}><option value="tmdb">TMDB ID</option><option value="imdb">IMDb ID</option></select></div>
                   <Field label={catalog === "imdb" ? "IMDb ID" : "TMDB ID"} required value={lookupId} onChange={(e) => setLookupId(e.target.value)} placeholder={catalog === "imdb" ? "tt1234567" : "12345"} />
-                  <Field label="Your TMDB API key" required type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" />
-                  <Button type="button" disabled={lookingUp || !lookupId.trim() || !apiKey.trim()} onClick={lookupMetadata}>{lookingUp ? "Looking up…" : "Load details"}</Button>
-                  <p className="text-xs text-muted-foreground sm:col-span-4">Your key is sent securely for this lookup only and is not saved. IMDb IDs are resolved through TMDB.</p>
+                  <Button type="button" disabled={lookingUp || !lookupId.trim() || !hasSavedTmdbKey} onClick={lookupMetadata}>{lookingUp ? "Looking up…" : "Load details"}</Button>
+                  {!hasSavedTmdbKey && <p className="text-xs text-muted-foreground sm:col-span-3">Save a TMDB API key above before loading metadata. IMDb IDs are resolved through TMDB.</p>}
+                  </div>
                 </div>
               )}
             </div>

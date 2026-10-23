@@ -264,6 +264,8 @@ export interface SubAdmin {
   phone: string | null;
   role: string;
   isActive: boolean;
+  advancedUploadEnabled: boolean;
+  hasTmdbApiKey: boolean;
   mobileMoneyNumber: string | null;
   createdAt: string;
 }
@@ -1104,6 +1106,24 @@ export const MovieMetadataLookupInputCatalog = {
 export interface MovieMetadataLookupInput {
   catalog: MovieMetadataLookupInputCatalog;
   id: string;
+}
+
+export interface TmdbCredentialsInput {
+  apiKey: string;
+  /** @pattern ^\d{6,12}$ */
+  pin: string;
+}
+
+export interface TmdbCredentialPinInput {
+  /** @pattern ^\d{6,12}$ */
+  pin: string;
+}
+
+export interface TmdbCredentialsStatus {
+  saved: boolean;
+}
+
+export interface TmdbCredentialReveal {
   apiKey: string;
 }
 

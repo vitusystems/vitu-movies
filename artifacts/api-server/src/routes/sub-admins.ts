@@ -1,5 +1,6 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
+import { createCipheriv, createDecipheriv, randomBytes, hkdfSync } from "node:crypto";
 import { db, subAdminsTable, moviesTable, withdrawalsTable, usersTable, vjDailyViewsTable, movieWatchSessionsTable } from "@workspace/db";
 import { and, desc, eq, gte, lte, or, sql } from "drizzle-orm";
 import { requireAdmin } from "../lib/admin-auth";
@@ -20,6 +21,29 @@ const router = Router();
 
 const ANALYTICS_DAYS = 30;
 const UPLOAD_MONTHS = 12;
+const TMDB_CREDENTIAL_PIN_MAX_ATTEMPTS = 5;
+const TMDB_CREDENTIAL_PIN_LOCK_MS = 15 * 60 * 1000;
+
+function tmdbCredentialEncryptionKey(): Buffer {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) throw new Error("SESSION_SECRET is required to protect saved TMDB credentials.");
+  return Buffer.from(hkdfSync("sha256", Buffer.from(secret), Buffer.from("vitu-tmdb-credentials-v1"), Buffer.from("vj-profile"), 32));
+}
+
+function encryptTmdbApiKey(apiKey: string): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", tmdbCredentialEncryptionKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(apiKey, "utf8"), cipher.final()]);
+  return `${iv.toString("base64url")}.${cipher.getAuthTag().toString("base64url")}.${encrypted.toString("base64url")}`;
+}
+
+function decryptTmdbApiKey(value: string): string {
+  const [ivPart, tagPart, encryptedPart] = value.split(".");
+  if (!ivPart || !tagPart || !encryptedPart) throw new Error("Saved TMDB credential is malformed.");
+  const decipher = createDecipheriv("aes-256-gcm", tmdbCredentialEncryptionKey(), Buffer.from(ivPart, "base64url"));
+  decipher.setAuthTag(Buffer.from(tagPart, "base64url"));
+  return Buffer.concat([decipher.update(Buffer.from(encryptedPart, "base64url")), decipher.final()]).toString("utf8");
+}
 
 function episodeVideoUrls(seasons: unknown): string[] {
   if (!Array.isArray(seasons)) return [];
@@ -63,6 +87,7 @@ function publicSubAdmin(s: typeof subAdminsTable.$inferSelect) {
     role: s.role,
     isActive: s.isActive,
     advancedUploadEnabled: s.advancedUploadEnabled,
+    hasTmdbApiKey: Boolean(s.tmdbApiKeyEncrypted),
     mobileMoneyNumber: s.mobileMoneyNumber ?? null,
     createdAt: s.createdAt.toISOString(),
   };
@@ -101,11 +126,12 @@ router.post("/me/movie-metadata", requireSubAdmin, async (req: SubAdminAuthedReq
   if (!uploader?.advancedUploadEnabled) return res.status(403).json({ error: "ID-assisted uploads are not enabled for this VJ account." });
   const catalog = req.body?.catalog === "imdb" ? "imdb" : req.body?.catalog === "tmdb" ? "tmdb" : null;
   const id = String(req.body?.id ?? "").trim();
-  const apiKey = String(req.body?.apiKey ?? "").trim();
-  if (!catalog || !apiKey || (catalog === "tmdb" ? !/^\d+$/.test(id) : !/^tt\d+$/i.test(id))) {
-    return res.status(400).json({ error: "Choose TMDB or IMDb and enter a valid ID and your TMDB API key." });
+  if (!catalog || (catalog === "tmdb" ? !/^\d+$/.test(id) : !/^tt\d+$/i.test(id))) {
+    return res.status(400).json({ error: "Choose TMDB or IMDb and enter a valid movie ID." });
   }
+  if (!uploader.tmdbApiKeyEncrypted) return res.status(400).json({ error: "Save your TMDB API key in your VJ profile before loading movie details." });
   try {
+    const apiKey = decryptTmdbApiKey(uploader.tmdbApiKeyEncrypted);
     const findUrl = catalog === "imdb"
       ? new URL(`https://api.themoviedb.org/3/find/${encodeURIComponent(id)}`)
       : new URL(`https://api.themoviedb.org/3/movie/${encodeURIComponent(id)}`);
@@ -135,8 +161,80 @@ router.post("/me/movie-metadata", requireSubAdmin, async (req: SubAdminAuthedReq
       externalMovieId: `${catalog}:${id}`,
     });
   } catch (error) {
-    req.log.warn({ err: error }, "VJ movie metadata lookup failed");
+    // The TMDB key is sent in the upstream query string; never include fetch errors
+    // in logs because an error URL could contain that credential.
+    req.log.warn("VJ movie metadata lookup failed");
     return res.status(502).json({ error: "TMDB could not be reached. Try again later." });
+  }
+});
+
+router.post("/me/tmdb-credentials", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
+  const [uploader] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.id, req.subAdmin!.id)).limit(1);
+  if (!uploader?.advancedUploadEnabled) return res.status(403).json({ error: "ID-assisted uploads are not enabled for this VJ account." });
+  const apiKey = String(req.body?.apiKey ?? "").trim();
+  const pin = String(req.body?.pin ?? "");
+  if (!apiKey || apiKey.length > 256 || !/^\d{6,12}$/.test(pin)) {
+    return res.status(400).json({ error: "Enter a valid TMDB API key and a 6–12 digit PIN." });
+  }
+  try {
+    const encrypted = encryptTmdbApiKey(apiKey);
+    const pinHash = await bcrypt.hash(pin, 12);
+    await db.update(subAdminsTable).set({
+      tmdbApiKeyEncrypted: encrypted,
+      tmdbCredentialPinHash: pinHash,
+      tmdbCredentialPinFailedAttempts: 0,
+      tmdbCredentialPinLockedUntil: null,
+    }).where(eq(subAdminsTable.id, uploader.id));
+    return res.json({ saved: true });
+  } catch (error) {
+    req.log.error({ err: error }, "Could not save VJ TMDB credentials");
+    return res.status(500).json({ error: "Could not securely save the TMDB credentials." });
+  }
+});
+
+router.delete("/me/tmdb-credentials", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
+  await db.update(subAdminsTable).set({
+    tmdbApiKeyEncrypted: null,
+    tmdbCredentialPinHash: null,
+    tmdbCredentialPinFailedAttempts: 0,
+    tmdbCredentialPinLockedUntil: null,
+  }).where(eq(subAdminsTable.id, req.subAdmin!.id));
+  return res.json({ saved: false });
+});
+
+router.post("/me/tmdb-credentials/reveal", requireSubAdmin, async (req: SubAdminAuthedRequest, res) => {
+  const pin = String(req.body?.pin ?? "");
+  if (!/^\d{6,12}$/.test(pin)) return res.status(400).json({ error: "Enter your 6–12 digit PIN." });
+  const [uploader] = await db.select().from(subAdminsTable).where(eq(subAdminsTable.id, req.subAdmin!.id)).limit(1);
+  if (!uploader?.tmdbApiKeyEncrypted || !uploader.tmdbCredentialPinHash) {
+    return res.status(404).json({ error: "No TMDB API key is saved." });
+  }
+  const now = new Date();
+  if (uploader.tmdbCredentialPinLockedUntil && uploader.tmdbCredentialPinLockedUntil > now) {
+    return res.status(423).json({ error: "PIN verification is locked temporarily. Try again later." });
+  }
+  if (!(await bcrypt.compare(pin, uploader.tmdbCredentialPinHash))) {
+    const attempts = uploader.tmdbCredentialPinFailedAttempts + 1;
+    const lockedUntil = attempts >= TMDB_CREDENTIAL_PIN_MAX_ATTEMPTS
+      ? new Date(now.getTime() + TMDB_CREDENTIAL_PIN_LOCK_MS)
+      : null;
+    await db.update(subAdminsTable).set({
+      tmdbCredentialPinFailedAttempts: lockedUntil ? 0 : attempts,
+      tmdbCredentialPinLockedUntil: lockedUntil,
+    }).where(eq(subAdminsTable.id, uploader.id));
+    return res.status(lockedUntil ? 423 : 401).json({
+      error: lockedUntil ? "Too many incorrect PIN attempts. Try again in 15 minutes." : "Incorrect PIN.",
+    });
+  }
+  await db.update(subAdminsTable).set({
+    tmdbCredentialPinFailedAttempts: 0,
+    tmdbCredentialPinLockedUntil: null,
+  }).where(eq(subAdminsTable.id, uploader.id));
+  try {
+    return res.json({ apiKey: decryptTmdbApiKey(uploader.tmdbApiKeyEncrypted) });
+  } catch (error) {
+    req.log.error({ err: error }, "Could not decrypt VJ TMDB credentials");
+    return res.status(500).json({ error: "Could not read the saved TMDB API key." });
   }
 });
 

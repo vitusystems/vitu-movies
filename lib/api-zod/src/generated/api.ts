@@ -1586,6 +1586,8 @@ export const VjLoginResponse = zod.object({
     phone: zod.string().nullable(),
     role: zod.string(),
     isActive: zod.boolean(),
+    advancedUploadEnabled: zod.boolean(),
+    hasTmdbApiKey: zod.boolean(),
     mobileMoneyNumber: zod.string().nullable(),
     createdAt: zod.string(),
   }),
@@ -1610,6 +1612,8 @@ export const GetVjMeResponse = zod.object({
   phone: zod.string().nullable(),
   role: zod.string(),
   isActive: zod.boolean(),
+  advancedUploadEnabled: zod.boolean(),
+  hasTmdbApiKey: zod.boolean(),
   mobileMoneyNumber: zod.string().nullable(),
   createdAt: zod.string(),
 });
@@ -1632,6 +1636,8 @@ export const UpdateVjMeResponse = zod.object({
   phone: zod.string().nullable(),
   role: zod.string(),
   isActive: zod.boolean(),
+  advancedUploadEnabled: zod.boolean(),
+  hasTmdbApiKey: zod.boolean(),
   mobileMoneyNumber: zod.string().nullable(),
   createdAt: zod.string(),
 });
@@ -1642,7 +1648,6 @@ export const UpdateVjMeResponse = zod.object({
 export const LookupVjMovieMetadataBody = zod.object({
   catalog: zod.enum(["tmdb", "imdb"]),
   id: zod.string(),
-  apiKey: zod.string(),
 });
 
 export const LookupVjMovieMetadataResponse = zod.object({
@@ -1654,6 +1659,40 @@ export const LookupVjMovieMetadataResponse = zod.object({
   actors: zod.string(),
   imageUrl: zod.string(),
   externalMovieId: zod.string(),
+});
+
+/**
+ * @summary Save encrypted TMDB credentials for the current VJ
+ */
+export const saveVjTmdbCredentialsBodyPinRegExp = new RegExp("^\\d{6,12}$");
+
+export const SaveVjTmdbCredentialsBody = zod.object({
+  apiKey: zod.string(),
+  pin: zod.string().regex(saveVjTmdbCredentialsBodyPinRegExp),
+});
+
+export const SaveVjTmdbCredentialsResponse = zod.object({
+  saved: zod.boolean(),
+});
+
+/**
+ * @summary Remove saved TMDB credentials
+ */
+export const DeleteVjTmdbCredentialsResponse = zod.object({
+  saved: zod.boolean(),
+});
+
+/**
+ * @summary Reveal saved TMDB API key after PIN verification
+ */
+export const revealVjTmdbCredentialsBodyPinRegExp = new RegExp("^\\d{6,12}$");
+
+export const RevealVjTmdbCredentialsBody = zod.object({
+  pin: zod.string().regex(revealVjTmdbCredentialsBodyPinRegExp),
+});
+
+export const RevealVjTmdbCredentialsResponse = zod.object({
+  apiKey: zod.string(),
 });
 
 /**
@@ -1969,6 +2008,8 @@ export const ListSubAdminsResponseItem = zod
     phone: zod.string().nullable(),
     role: zod.string(),
     isActive: zod.boolean(),
+    advancedUploadEnabled: zod.boolean(),
+    hasTmdbApiKey: zod.boolean(),
     mobileMoneyNumber: zod.string().nullable(),
     createdAt: zod.string(),
   })
@@ -2035,6 +2076,8 @@ export const UpdateSubAdminResponse = zod.object({
   phone: zod.string().nullable(),
   role: zod.string(),
   isActive: zod.boolean(),
+  advancedUploadEnabled: zod.boolean(),
+  hasTmdbApiKey: zod.boolean(),
   mobileMoneyNumber: zod.string().nullable(),
   createdAt: zod.string(),
 });

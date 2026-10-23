@@ -84,6 +84,10 @@ import type {
   SubscriptionPlan,
   SubscriptionStatus,
   SuccessResponse,
+  TmdbCredentialPinInput,
+  TmdbCredentialReveal,
+  TmdbCredentialsInput,
+  TmdbCredentialsStatus,
   TwoFactorRequestResponse,
   TwoFactorStatus,
   TwoFactorVerifyBody,
@@ -6067,6 +6071,260 @@ export const useLookupVjMovieMetadata = <
   TContext
 > => {
   return useMutation(getLookupVjMovieMetadataMutationOptions(options));
+};
+
+/**
+ * @summary Save encrypted TMDB credentials for the current VJ
+ */
+export const getSaveVjTmdbCredentialsUrl = () => {
+  return `/api/sub-admins/me/tmdb-credentials`;
+};
+
+export const saveVjTmdbCredentials = async (
+  tmdbCredentialsInput: TmdbCredentialsInput,
+  options?: RequestInit,
+): Promise<TmdbCredentialsStatus> => {
+  return customFetch<TmdbCredentialsStatus>(getSaveVjTmdbCredentialsUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(tmdbCredentialsInput),
+  });
+};
+
+export const getSaveVjTmdbCredentialsMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveVjTmdbCredentials>>,
+    TError,
+    { data: BodyType<TmdbCredentialsInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof saveVjTmdbCredentials>>,
+  TError,
+  { data: BodyType<TmdbCredentialsInput> },
+  TContext
+> => {
+  const mutationKey = ["saveVjTmdbCredentials"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof saveVjTmdbCredentials>>,
+    { data: BodyType<TmdbCredentialsInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return saveVjTmdbCredentials(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SaveVjTmdbCredentialsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof saveVjTmdbCredentials>>
+>;
+export type SaveVjTmdbCredentialsMutationBody = BodyType<TmdbCredentialsInput>;
+export type SaveVjTmdbCredentialsMutationError = ErrorType<void>;
+
+/**
+ * @summary Save encrypted TMDB credentials for the current VJ
+ */
+export const useSaveVjTmdbCredentials = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveVjTmdbCredentials>>,
+    TError,
+    { data: BodyType<TmdbCredentialsInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof saveVjTmdbCredentials>>,
+  TError,
+  { data: BodyType<TmdbCredentialsInput> },
+  TContext
+> => {
+  return useMutation(getSaveVjTmdbCredentialsMutationOptions(options));
+};
+
+/**
+ * @summary Remove saved TMDB credentials
+ */
+export const getDeleteVjTmdbCredentialsUrl = () => {
+  return `/api/sub-admins/me/tmdb-credentials`;
+};
+
+export const deleteVjTmdbCredentials = async (
+  options?: RequestInit,
+): Promise<TmdbCredentialsStatus> => {
+  return customFetch<TmdbCredentialsStatus>(getDeleteVjTmdbCredentialsUrl(), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteVjTmdbCredentialsMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteVjTmdbCredentials>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteVjTmdbCredentials>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["deleteVjTmdbCredentials"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteVjTmdbCredentials>>,
+    void
+  > = () => {
+    return deleteVjTmdbCredentials(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteVjTmdbCredentialsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteVjTmdbCredentials>>
+>;
+
+export type DeleteVjTmdbCredentialsMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Remove saved TMDB credentials
+ */
+export const useDeleteVjTmdbCredentials = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteVjTmdbCredentials>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteVjTmdbCredentials>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getDeleteVjTmdbCredentialsMutationOptions(options));
+};
+
+/**
+ * @summary Reveal saved TMDB API key after PIN verification
+ */
+export const getRevealVjTmdbCredentialsUrl = () => {
+  return `/api/sub-admins/me/tmdb-credentials/reveal`;
+};
+
+export const revealVjTmdbCredentials = async (
+  tmdbCredentialPinInput: TmdbCredentialPinInput,
+  options?: RequestInit,
+): Promise<TmdbCredentialReveal> => {
+  return customFetch<TmdbCredentialReveal>(getRevealVjTmdbCredentialsUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(tmdbCredentialPinInput),
+  });
+};
+
+export const getRevealVjTmdbCredentialsMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof revealVjTmdbCredentials>>,
+    TError,
+    { data: BodyType<TmdbCredentialPinInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof revealVjTmdbCredentials>>,
+  TError,
+  { data: BodyType<TmdbCredentialPinInput> },
+  TContext
+> => {
+  const mutationKey = ["revealVjTmdbCredentials"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof revealVjTmdbCredentials>>,
+    { data: BodyType<TmdbCredentialPinInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return revealVjTmdbCredentials(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RevealVjTmdbCredentialsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof revealVjTmdbCredentials>>
+>;
+export type RevealVjTmdbCredentialsMutationBody =
+  BodyType<TmdbCredentialPinInput>;
+export type RevealVjTmdbCredentialsMutationError = ErrorType<void>;
+
+/**
+ * @summary Reveal saved TMDB API key after PIN verification
+ */
+export const useRevealVjTmdbCredentials = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof revealVjTmdbCredentials>>,
+    TError,
+    { data: BodyType<TmdbCredentialPinInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof revealVjTmdbCredentials>>,
+  TError,
+  { data: BodyType<TmdbCredentialPinInput> },
+  TContext
+> => {
+  return useMutation(getRevealVjTmdbCredentialsMutationOptions(options));
 };
 
 /**
