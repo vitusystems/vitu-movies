@@ -32,7 +32,7 @@ export default function VjUpload() {
     title: "", description: "", genre: "", year: new Date().getFullYear(),
     rating: "PG", duration: "120 min", actors: "", imageUrl: "", videoUrl: "",
     isFree: false, isFeatured: false, isSeries: false, isClearCopy: false,
-    seasons: [] as Season[], streamingDetails: "",
+    seasons: [] as Season[],
   });
   const isUploadWindow = new URLSearchParams(window.location.search).has("windowMode");
   const update = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
@@ -82,7 +82,7 @@ export default function VjUpload() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.title.trim() || !form.description.trim() || !form.genre.trim() || !form.imageUrl.trim()
-      || !form.year || !form.rating.trim() || !form.duration.trim() || !form.actors.trim() || !form.streamingDetails.trim()) {
+      || !form.year || !form.rating.trim() || !form.duration.trim() || !form.actors.trim()) {
       toast({ title: "Complete all movie details before uploading", variant: "destructive" });
       return;
     }
@@ -159,7 +159,6 @@ export default function VjUpload() {
           </div>
           <Field label="Genre" required value={form.genre} onChange={(e) => update("genre", e.target.value)} />
           <Field label="Actors / Cast" required value={form.actors} onChange={(e) => update("actors", e.target.value)} placeholder="e.g. Kansiime Anne, Salvado..." />
-          <Field label="Streaming details" required value={form.streamingDetails} onChange={(e) => update("streamingDetails", e.target.value)} />
           <p className="text-sm text-muted-foreground">Movie VJ: your VJ account</p>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <MediaField label="Poster Image URL" value={form.imageUrl} onChange={(value) => update("imageUrl", value)} kind="image" />

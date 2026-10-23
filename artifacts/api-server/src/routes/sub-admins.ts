@@ -282,7 +282,6 @@ router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, re
     || !b.rating?.trim()
     || !b.duration?.trim()
     || !b.actors?.trim()
-    || !b.streamingDetails?.trim()
   ) {
     res.status(400).json({ error: "Enter all movie details manually before uploading." });
     return;

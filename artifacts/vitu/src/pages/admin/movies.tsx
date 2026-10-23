@@ -85,7 +85,7 @@ export default function AdminMovies() {
     genre: "", year: new Date().getFullYear(), rating: "PG",
     duration: "120 min", isFree: false, isFeatured: false,
     isSeries: false, isClearCopy: false, seasons: [] as Season[],
-    actors: "", vj: "", streamingDetails: "",
+    actors: "", vj: "",
   };
 
   const [formData, setFormData] = useState(() => {
@@ -229,7 +229,6 @@ export default function AdminMovies() {
       seasons: movie.seasons ?? [],
       actors: movie.actors ?? "",
       vj: movie.vj ?? "",
-      streamingDetails: movie.streamingDetails ?? "",
     });
     setEditingId(movie.id);
     setExpandedSeason(null);
@@ -381,10 +380,6 @@ export default function AdminMovies() {
         <div className="space-y-2">
           <Label>Actors / Cast <span aria-hidden="true">*</span></Label>
           <Input required value={formData.actors} placeholder="e.g. Kansiime Anne, Salvado..." onChange={e => setFormData({ ...formData, actors: e.target.value })} />
-        </div>
-        <div className="space-y-2">
-          <Label>Streaming details <span aria-hidden="true">*</span></Label>
-          <Input required value={formData.streamingDetails} placeholder="Where/how to stream" onChange={e => setFormData({ ...formData, streamingDetails: e.target.value })} />
         </div>
         {formData.isClearCopy ? (
           <div className="space-y-2">

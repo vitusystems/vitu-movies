@@ -662,7 +662,6 @@ router.post("/", requireAdmin, async (req, res) => {
     || !movieInput.rating?.trim()
     || !movieInput.duration?.trim()
     || !movieInput.actors?.trim()
-    || !movieInput.streamingDetails?.trim()
     || (!movieInput.isClearCopy && !movieInput.vj?.trim())
   ) {
     return res.status(400).json({ error: "Enter all movie details manually before uploading." });
