@@ -396,6 +396,27 @@ function PwaBootstrap() {
 }
 
 function App() {
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has("windowMode")) return;
+
+    const elements = [document.documentElement, document.body, document.getElementById("root")]
+      .filter((element): element is HTMLElement => element !== null);
+    const previous = elements.map((element) => ({
+      element,
+      height: element.style.height,
+      overflow: element.style.overflow,
+    }));
+    elements.forEach((element) => {
+      element.style.height = "100%";
+      element.style.overflow = "hidden";
+    });
+
+    return () => previous.forEach(({ element, height, overflow }) => {
+      element.style.height = height;
+      element.style.overflow = overflow;
+    });
+  }, []);
+
   return (
     <ThemeProvider
       attribute="class"

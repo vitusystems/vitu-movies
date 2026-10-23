@@ -63,7 +63,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   ];
 
   if (new URLSearchParams(window.location.search).has("windowMode")) {
-    return <main className="h-screen overflow-auto bg-background p-4">{children}</main>;
+    return <main className="h-dvh overflow-y-auto overflow-x-hidden overscroll-contain bg-background p-4">{children}</main>;
   }
 
   return (
