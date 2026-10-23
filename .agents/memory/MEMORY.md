@@ -15,3 +15,4 @@
 - [PWA push subscription recovery](pwa-push-sync.md) — app permission and browser subscription can survive while the server record goes stale; resync it on installed-app startup.
 - [Developer API catalog access](developer-movie-licensing.md) — Active API accounts can browse all published movies; video URLs remain signed and time-limited.
 - [Developer API trial and billing](developer-api-trial-and-billing.md) — API access starts with a one-time 14-day trial; paid renewals use the profile mobile-money number.
+- [Manual movie upload metadata](manual-movie-upload-metadata.md) — movie uploads use manually entered details; do not add Movie ID or metadata lookup controls.

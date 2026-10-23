@@ -653,27 +653,41 @@ router.post("/:id/download", async (req, res) => {
 router.post("/", requireAdmin, async (req, res) => {
   const body = CreateMovieBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Invalid body" });
+  const movieInput = body.data;
+  if (
+    !movieInput.description?.trim()
+    || !movieInput.imageUrl?.trim()
+    || !movieInput.genre?.trim()
+    || !movieInput.year
+    || !movieInput.rating?.trim()
+    || !movieInput.duration?.trim()
+    || !movieInput.actors?.trim()
+    || !movieInput.streamingDetails?.trim()
+    || (!movieInput.isClearCopy && !movieInput.vj?.trim())
+  ) {
+    return res.status(400).json({ error: "Enter all movie details manually before uploading." });
+  }
   const duplicateWhere = or(
-    sql`lower(trim(${moviesTable.title})) = lower(trim(${body.data.title}))`,
-    body.data.externalMovieId ? eq(moviesTable.externalMovieId, body.data.externalMovieId.trim()) : undefined,
-    eq(moviesTable.videoUrl, body.data.videoUrl),
+    sql`lower(trim(${moviesTable.title})) = lower(trim(${movieInput.title}))`,
+    movieInput.externalMovieId ? eq(moviesTable.externalMovieId, movieInput.externalMovieId.trim()) : undefined,
+    eq(moviesTable.videoUrl, movieInput.videoUrl),
   );
   const [duplicate] = duplicateWhere
     ? await db.select().from(moviesTable).where(duplicateWhere).limit(1)
     : [];
-  if (duplicate && (!body.data.duplicateAction || !body.data.duplicateOfId)) {
+  if (duplicate && (!movieInput.duplicateAction || !movieInput.duplicateOfId)) {
     return res.status(409).json({ error: `DUPLICATE_MOVIE:${duplicate.id}:${duplicate.title}` });
   }
-  const selectedDuplicate = duplicate && body.data.duplicateOfId === duplicate.id ? duplicate : null;
-  if (body.data.duplicateAction && !selectedDuplicate) {
+  const selectedDuplicate = duplicate && movieInput.duplicateOfId === duplicate.id ? duplicate : null;
+  if (movieInput.duplicateAction && !selectedDuplicate) {
     return res.status(400).json({ error: "The selected duplicate no longer matches this movie." });
   }
 
   let videosReady: boolean;
   try {
     videosReady = await verifyUploadedVideoUrls([
-      body.data.videoUrl,
-      ...episodeVideoUrls(body.data.seasons),
+      movieInput.videoUrl,
+      ...episodeVideoUrls(movieInput.seasons),
     ]);
   } catch (error) {
     if (error instanceof InvalidMovieVideoSourceError) return res.status(400).json({ error: error.message });
@@ -681,7 +695,7 @@ router.post("/", requireAdmin, async (req, res) => {
     return res.status(503).json({ error: "Unable to verify the uploaded videos. Please check the upload and try again." });
   }
 
-  const { duplicateAction, duplicateOfId, ...input } = body.data;
+  const { duplicateAction, duplicateOfId, ...input } = movieInput;
   const movieValues: any = {
     ...input,
     description: input.description ?? "",

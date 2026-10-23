@@ -274,6 +274,19 @@ router.post("/me/movies", requireSubAdmin, async (req: SubAdminAuthedRequest, re
     return;
   }
   const b = body.data;
+  if (
+    !b.description?.trim()
+    || !b.imageUrl?.trim()
+    || !b.genre?.trim()
+    || !b.year
+    || !b.rating?.trim()
+    || !b.duration?.trim()
+    || !b.actors?.trim()
+    || !b.streamingDetails?.trim()
+  ) {
+    res.status(400).json({ error: "Enter all movie details manually before uploading." });
+    return;
+  }
   const duplicateWhere = or(
     sql`lower(trim(${moviesTable.title})) = lower(trim(${b.title}))`,
     b.externalMovieId ? eq(moviesTable.externalMovieId, b.externalMovieId.trim()) : undefined,
