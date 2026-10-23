@@ -359,12 +359,13 @@ export default function AdminMovies() {
         </div>
         {!formData.isSeries && (
           <div className="space-y-2">
-            <Label>{videoSource === "link" ? "Movie Link (direct MP4 URL)" : formData.isClearCopy ? "Clear-Copy Video URL" : "Video URL"}</Label>
+            <Label>{videoSource === "link" ? "Movie Link (direct HTTPS video URL)" : formData.isClearCopy ? "Clear-Copy Video URL" : "Video URL"}</Label>
             <div className="mb-2 flex gap-2">
               <Button type="button" size="sm" variant={videoSource === "upload" ? "default" : "outline"} onClick={() => setVideoSource("upload")}>Upload video</Button>
               <Button type="button" size="sm" variant={videoSource === "link" ? "default" : "outline"} onClick={() => setVideoSource("link")}>Movie link</Button>
             </div>
-            <Input required value={formData.videoUrl} onChange={e => setFormData({ ...formData, videoUrl: e.target.value })} placeholder={videoSource === "link" ? "https://example.com/movie.mp4" : "video URL or upload below"} />
+            <Input required value={formData.videoUrl} onChange={e => setFormData({ ...formData, videoUrl: e.target.value })} placeholder={videoSource === "link" ? "https://cdn.example.com/videos/movie" : "video URL or upload below"} />
+            {videoSource === "link" && <p className="text-xs text-muted-foreground">Use a direct video-file URL, not a webpage or share link. The URL does not need an .mp4 suffix.</p>}
             {videoSource === "upload" && <MediaUploader
               kind="video"
               authMode="admin"

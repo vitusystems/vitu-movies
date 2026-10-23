@@ -14,8 +14,8 @@ function videoKeysFromUrls(videoUrls: string[]): string[] {
       let externalUrl: URL;
       try { externalUrl = new URL(url); }
       catch { throw new InvalidMovieVideoSourceError("Movie links must be direct HTTPS video-file URLs."); }
-      if (externalUrl.protocol !== "https:" || !/\.mp4$/i.test(externalUrl.pathname)) {
-        throw new InvalidMovieVideoSourceError("Movie links must be direct HTTPS MP4 video-file URLs.");
+      if (externalUrl.protocol !== "https:" || externalUrl.username || externalUrl.password) {
+        throw new InvalidMovieVideoSourceError("Movie links must be direct HTTPS video-file URLs. Use the file URL, not a webpage or share link.");
       }
       continue;
     }

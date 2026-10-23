@@ -192,7 +192,10 @@ export default function VjUpload() {
                   <Button type="button" size="sm" variant={videoSource === "link" ? "default" : "outline"} onClick={() => setVideoSource("link")}>Movie link</Button>
                 </div>
                 {videoSource === "link" ? (
-                  <Field label="Direct video URL (MP4)" required value={form.videoUrl} onChange={(e) => update("videoUrl", e.target.value)} placeholder="https://example.com/movie.mp4" />
+                  <>
+                    <Field label="Direct HTTPS video-file URL" required value={form.videoUrl} onChange={(e) => update("videoUrl", e.target.value)} placeholder="https://cdn.example.com/videos/movie" />
+                    <p className="text-xs text-muted-foreground">Use the direct video-file URL, not a webpage or share link. An .mp4 suffix is not required.</p>
+                  </>
                 ) : (
                   <MediaField label={form.isClearCopy ? "Clear-Copy Video URL" : "Video URL"} value={form.videoUrl} onChange={(value) => update("videoUrl", value)} onUploaded={(value) => update("videoUrl", value)} onUploadStateChange={(uploading) => setVideoUploadState("movie", uploading)} onProgressChange={(progress) => reportUploadProgress("movie", progress)} kind="video" />
                 )}
