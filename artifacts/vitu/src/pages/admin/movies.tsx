@@ -36,6 +36,7 @@ const hasCompleteSeriesEpisodes = (seasons: Season[]) =>
   );
 
 export default function AdminMovies() {
+  const isUploadWindow = new URLSearchParams(window.location.search).has("windowMode");
   const [search, setSearch] = useState("");
   const [isCreateOpen, setIsCreateOpen] = useState(() => new URLSearchParams(window.location.search).get("newUpload") === "1");
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -67,11 +68,12 @@ export default function AdminMovies() {
       if (search.trim()) params.set("search", search.trim());
       return adminJson<AdminMovieListResponse>(`/api/movies/admin?${params.toString()}`);
     },
-    refetchInterval: 3000,
+    enabled: !isUploadWindow,
+    refetchInterval: isUploadWindow ? false : 3000,
   });
 
   const { data: downloadsData } = useGetMovieDownloads({
-    query: { queryKey: getGetMovieDownloadsQueryKey(), refetchInterval: 60_000 },
+    query: { queryKey: getGetMovieDownloadsQueryKey(), enabled: !isUploadWindow, refetchInterval: 60_000 },
   });
   const downloadsByMovie = new Map<number, number>(
     (downloadsData ?? []).map((d) => [d.movieId, d.downloads]),
@@ -105,7 +107,6 @@ export default function AdminMovies() {
     return () => window.clearTimeout(timer);
   }, [formData.title, formData.videoUrl]);
   const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
-  const isUploadWindow = new URLSearchParams(window.location.search).has("windowMode");
   const hasVideoUpload = Object.values(videoUploads).some(Boolean);
   const videosBlockSubmit = hasVideoUpload;
   const setVideoUploadState = (key: string, uploading: boolean) =>
@@ -510,6 +511,17 @@ export default function AdminMovies() {
       )}
     </form>
   );
+
+  if (isUploadWindow) {
+    return (
+      <AdminLayout>
+        <div className="mx-auto max-w-3xl space-y-4">
+          <h1 className="text-2xl font-bold">Upload Movie</h1>
+          {renderForm(handleCreate, formData.isSeries ? "Upload Series" : "Upload Movie", isSaving)}
+        </div>
+      </AdminLayout>
+    );
+  }
 
   return (
     <AdminLayout>

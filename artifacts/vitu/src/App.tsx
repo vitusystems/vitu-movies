@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -13,38 +13,40 @@ setAdminTokenGetter(() => {
 });
 import { shadcn } from "@clerk/themes";
 import { InstallBanner, PushNotificationPrompt, useNewMoviesBadge } from "@/components/install-banner";
-import NotFound from "@/pages/not-found";
-
-import Home from "@/pages/home";
-import MovieDetail from "@/pages/movie";
-import ShareTarget from "@/pages/share-target";
-import Subscribe from "@/pages/subscribe";
-import Profile from "@/pages/profile";
-import MovieCollectionPage from "@/pages/movie-collection";
-
-import AdminLogin from "@/pages/admin/login";
-import AdminDashboard from "@/pages/admin/dashboard";
-import AdminMovies from "@/pages/admin/movies";
-import AdminSubscriptions from "@/pages/admin/subscriptions";
-import AdminUsers from "@/pages/admin/users";
-import AdminReferrals from "@/pages/admin/referrals";
-import AdminPayments from "@/pages/admin/payments";
-import AdminAnnouncements from "@/pages/admin/announcements";
-import AdminSettings from "@/pages/admin/settings";
-import AdminSubAdmins from "@/pages/admin/sub-admins";
-import AdminWithdrawals from "@/pages/admin/withdrawals";
-import VjLogin from "@/pages/vj/login";
-import VjDashboard from "@/pages/vj/dashboard";
-import VjMovies from "@/pages/vj/movies";
-import VjUpload from "@/pages/vj/upload";
-import VjWithdrawals from "@/pages/vj/withdrawals";
-import LegalPage from "@/pages/legal";
-import SignUpPage from "@/pages/sign-up";
-import HelpPage from "@/pages/help";
-import AdminHelpRequests from "@/pages/admin/help-requests";
-import DeveloperApiPage, { AdminDeveloperApiPage } from "@/pages/developer-api";
-import ApiDocumentationPage from "@/pages/api-documentation";
-import AppGuidePage from "@/pages/app-guide";
+const NotFound = lazy(() => import("@/pages/not-found"));
+const Home = lazy(() => import("@/pages/home"));
+const MovieDetail = lazy(() => import("@/pages/movie"));
+const ShareTarget = lazy(() => import("@/pages/share-target"));
+const Subscribe = lazy(() => import("@/pages/subscribe"));
+const Profile = lazy(() => import("@/pages/profile"));
+const MovieCollectionPage = lazy(() => import("@/pages/movie-collection"));
+const AdminLogin = lazy(() => import("@/pages/admin/login"));
+const AdminDashboard = lazy(() => import("@/pages/admin/dashboard"));
+const AdminMovies = lazy(() => import("@/pages/admin/movies"));
+const AdminSubscriptions = lazy(() => import("@/pages/admin/subscriptions"));
+const AdminUsers = lazy(() => import("@/pages/admin/users"));
+const AdminReferrals = lazy(() => import("@/pages/admin/referrals"));
+const AdminPayments = lazy(() => import("@/pages/admin/payments"));
+const AdminAnnouncements = lazy(() => import("@/pages/admin/announcements"));
+const AdminSettings = lazy(() => import("@/pages/admin/settings"));
+const AdminSubAdmins = lazy(() => import("@/pages/admin/sub-admins"));
+const AdminWithdrawals = lazy(() => import("@/pages/admin/withdrawals"));
+const VjLogin = lazy(() => import("@/pages/vj/login"));
+const VjDashboard = lazy(() => import("@/pages/vj/dashboard"));
+const VjMovies = lazy(() => import("@/pages/vj/movies"));
+const VjUpload = lazy(() => import("@/pages/vj/upload"));
+const VjWithdrawals = lazy(() => import("@/pages/vj/withdrawals"));
+const LegalPage = lazy(() => import("@/pages/legal"));
+const SignUpPage = lazy(() => import("@/pages/sign-up"));
+const HelpPage = lazy(() => import("@/pages/help"));
+const AdminHelpRequests = lazy(() => import("@/pages/admin/help-requests"));
+const DeveloperApiPage = lazy(() => import("@/pages/developer-api"));
+const AdminDeveloperApiPage = lazy(async () => {
+  const module = await import("@/pages/developer-api");
+  return { default: module.AdminDeveloperApiPage };
+});
+const ApiDocumentationPage = lazy(() => import("@/pages/api-documentation"));
+const AppGuidePage = lazy(() => import("@/pages/app-guide"));
 import { AnnouncementPopup } from "@/components/announcement-popup";
 
 const queryClient = new QueryClient();
@@ -295,6 +297,7 @@ function PresenceHeartbeat() {
 function Router() {
   return (
     <>
+    <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">Loading…</div>}>
     <Switch>
       <Route path="/" component={Home} />
       <Route path="/share-target" component={ShareTarget} />
@@ -336,6 +339,7 @@ function Router() {
 
       <Route component={NotFound} />
     </Switch>
+    </Suspense>
     <AnnouncementPopup />
     <UploadWindowManager />
     </>
