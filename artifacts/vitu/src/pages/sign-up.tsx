@@ -43,7 +43,7 @@ export default function SignUpPage() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background px-4">
         <HandleSSOCallback
-          navigateToApp={() => setLocation(redirectTo)}
+          navigateToApp={() => setLocation("/install-app-required")}
           navigateToSignIn={() => setLocation("/sign-in")}
           navigateToSignUp={() => setLocation("/sign-up")}
         />
@@ -88,7 +88,7 @@ export default function SignUpPage() {
           setErrorMessage(finalizeResult.error.message || "Your account could not be activated.");
           return;
         }
-        setLocation(redirectTo);
+        setLocation("/install-app-required");
         return;
       }
 
@@ -136,7 +136,7 @@ export default function SignUpPage() {
         setErrorMessage(finalizeResult.error.message || "Your account could not be activated.");
         return;
       }
-      setLocation(redirectTo);
+      setLocation("/install-app-required");
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "That verification code is invalid.");
     } finally {
@@ -171,7 +171,7 @@ export default function SignUpPage() {
     try {
       const result = await signUp.sso({
         strategy: "oauth_google",
-        redirectUrl: `${window.location.origin}${basePath}/`,
+        redirectUrl: `${window.location.origin}${basePath}/install-app-required`,
         redirectCallbackUrl: `${window.location.origin}${basePath}/sign-up/sso-callback`,
       });
       if (result.error) {

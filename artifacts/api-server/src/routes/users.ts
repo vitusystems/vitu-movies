@@ -104,8 +104,17 @@ router.get("/me", async (req, res) => {
       clerkUserId: auth.userId,
       name: "Vitu User",
       referralCode: newCode,
-    }).returning();
-    user = created;
+      requiresAndroidAppInstall: true,
+    }).onConflictDoNothing({ target: usersTable.clerkUserId }).returning();
+    if (created) {
+      user = created;
+    } else {
+      const [resolved] = await db.select().from(usersTable)
+        .where(eq(usersTable.clerkUserId, auth.userId))
+        .limit(1);
+      if (!resolved) throw new Error("Could not create or load the authenticated user.");
+      user = resolved;
+    }
   } else if (!user.referralCode) {
     const newCode = await generateUniqueReferralCode();
     const [updated] = await db.update(usersTable)
@@ -196,6 +205,27 @@ router.get("/me", async (req, res) => {
   }
 
   return res.json(formatUser(user));
+});
+
+router.post("/me/app-install/verify", async (req, res): Promise<void> => {
+  const auth = getAuth(req);
+  if (!auth?.userId) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+
+  const [user] = await db
+    .update(usersTable)
+    .set({ requiresAndroidAppInstall: false })
+    .where(eq(usersTable.clerkUserId, auth.userId))
+    .returning();
+
+  if (!user) {
+    res.status(404).json({ error: "User account not found" });
+    return;
+  }
+
+  res.json(formatUser(user));
 });
 
 router.get("/me/download-history", async (req, res): Promise<void> => {
@@ -589,6 +619,7 @@ function formatUser(user: typeof usersTable.$inferSelect) {
     moderationStatus: user.moderationStatus,
     moderationReason: user.moderationReason ?? null,
     moderationUpdatedAt: user.moderationUpdatedAt ? user.moderationUpdatedAt.toISOString() : null,
+    requiresAndroidAppInstall: user.requiresAndroidAppInstall,
     canEnforceModeration: Boolean(user.clerkUserId),
     createdAt: user.createdAt.toISOString(),
   };

@@ -724,6 +724,22 @@ paths:
                 $ref: "#/components/schemas/User"
         "401":
           description: Authentication required
+  /users/me/app-install/verify:
+    post:
+      operationId: verifyAndroidAppInstall
+      tags: [users]
+      summary: Verify the user signed in from the Vitu Android app
+      responses:
+        "200":
+          description: Updated current user account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Authentication required
+        "404":
+          description: User account not found
 
   /help-requests:
     post:
@@ -3103,6 +3119,8 @@ components:
           format: date-time
         canEnforceModeration:
           type: boolean
+        requiresAndroidAppInstall:
+          type: boolean
         createdAt:
           type: string
           format: date-time
@@ -3122,6 +3140,7 @@ components:
         - moderationReason
         - moderationUpdatedAt
         - canEnforceModeration
+        - requiresAndroidAppInstall
         - createdAt
         - lastSeenAt
 

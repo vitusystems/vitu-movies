@@ -10,6 +10,7 @@ export interface LocalUser {
   moderationStatus: "active" | "warned" | "suspended" | "banned";
   moderationReason: string | null;
   moderationUpdatedAt: string | null;
+  requiresAndroidAppInstall: boolean;
   canEnforceModeration: boolean;
 }
 
@@ -43,7 +44,12 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
 
       setLoading(true);
       try {
-        const synced = await customFetch<LocalUser>("/api/users/me");
+        let synced = await customFetch<LocalUser>("/api/users/me");
+        if (synced.requiresAndroidAppInstall) {
+          synced = await customFetch<LocalUser>("/api/users/me/app-install/verify", {
+            method: "POST",
+          });
+        }
         const email = clerkUser.primaryEmailAddress?.emailAddress ?? null;
         const name =
           clerkUser.fullName?.trim() ||

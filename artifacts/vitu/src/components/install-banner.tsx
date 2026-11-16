@@ -1,11 +1,6 @@
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { Download, X, Bell, Loader2 } from "lucide-react";
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-}
+import { X, Bell, Loader2 } from "lucide-react";
 
 const PUSH_DISMISSED_KEY = "vitu_push_dismissed";
 const LAST_SEEN_KEY = "vitu_last_seen_movies";
@@ -17,7 +12,6 @@ const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 export function deferPushPromptForAWeek(): void {
   try { localStorage.setItem(PUSH_DISMISSED_KEY, String(Date.now())); } catch {}
 }
-
 function withTimeout<T>(operation: Promise<T>, label: string, timeoutMs = PUSH_OPERATION_TIMEOUT_MS): Promise<T> {
   let timeoutId: number | undefined;
   const timeout = new Promise<never>((_, reject) => {
@@ -230,7 +224,6 @@ export function useNewMoviesBadge() {
 
   return { markAllSeen };
 }
-
 export async function registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return null;
   try {
@@ -389,103 +382,5 @@ export function PushNotificationPrompt() {
         </div>
       </div>
     </div>
-  );
-}
-
-export function useInstallApp() {
-  const [prompt, setPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState(false);
-
-  useEffect(() => {
-    const checkInstalled = () => {
-      const isStandalone =
-        window.matchMedia("(display-mode: standalone)").matches ||
-        (window.navigator as any).standalone === true;
-      if (!isStandalone) return;
-      setIsInstalled(true);
-      setPrompt(null);
-    };
-    checkInstalled();
-
-    const handler = (e: Event) => {
-      e.preventDefault();
-      setPrompt(e as BeforeInstallPromptEvent);
-    };
-    window.addEventListener("beforeinstallprompt", handler);
-
-    const installedHandler = () => {
-      setIsInstalled(true);
-      setPrompt(null);
-    };
-    window.addEventListener("appinstalled", installedHandler);
-
-    const mq = window.matchMedia("(display-mode: standalone)");
-    const mqHandler = (e: MediaQueryListEvent) => { if (e.matches) installedHandler(); };
-    mq.addEventListener?.("change", mqHandler);
-    window.addEventListener("pageshow", checkInstalled);
-    document.addEventListener("visibilitychange", checkInstalled);
-
-    return () => {
-      window.removeEventListener("beforeinstallprompt", handler);
-      window.removeEventListener("appinstalled", installedHandler);
-      mq.removeEventListener?.("change", mqHandler);
-      window.removeEventListener("pageshow", checkInstalled);
-      document.removeEventListener("visibilitychange", checkInstalled);
-    };
-  }, []);
-
-  const promptInstall = async () => {
-    if (!prompt) return;
-    try {
-      await prompt.prompt();
-      const { outcome } = await prompt.userChoice;
-      if (outcome === "accepted") setIsInstalled(true);
-    } catch (error) {
-      console.warn("The browser could not open its install prompt:", error);
-    } finally {
-      setPrompt(null);
-    }
-  };
-
-  // Only show Install when the browser can open its native install prompt.
-  const canInstall = !isInstalled && prompt !== null;
-  return { canInstall, isInstalled, promptInstall };
-}
-
-export function InstallBanner() {
-  const { canInstall, isInstalled, promptInstall } = useInstallApp();
-
-  if (!canInstall || isInstalled) return null;
-
-  return (
-    <>
-      <div
-        role="region"
-        aria-label="Install Vitu Movies"
-        className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-[60] border-t border-border/70 bg-background/95 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shadow-[0_-8px_30px_rgba(0,0,0,0.18)] backdrop-blur md:bottom-5 md:left-auto md:right-5 md:w-[min(28rem,calc(100vw-2.5rem))] md:rounded-2xl md:border md:px-4 md:pb-4"
-        data-testid="install-app-banner"
-      >
-        <div className="mx-auto flex max-w-screen-sm items-center gap-3 md:max-w-none">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary/15">
-            <Download size={18} className="text-primary" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold">Install Vitu Movies</p>
-            <p className="truncate text-xs text-muted-foreground">
-              Add Vitu to your home screen for quick access.
-            </p>
-          </div>
-          <Button
-            size="sm"
-            onClick={promptInstall}
-            className="shrink-0 gap-1.5"
-            data-testid="button-install-app"
-          >
-            <Download size={14} />
-            Install
-          </Button>
-        </div>
-      </div>
-    </>
   );
 }

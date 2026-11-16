@@ -22,6 +22,7 @@ export const usersTable = pgTable("users", {
   moderationStatus: text("moderation_status").notNull().default("active"),
   moderationReason: text("moderation_reason"),
   moderationUpdatedAt: timestamp("moderation_updated_at"),
+  requiresAndroidAppInstall: boolean("requires_android_app_install").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

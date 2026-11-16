@@ -106,6 +106,19 @@ export const enforceAccountAccess: RequestHandler = async (req, res, next) => {
       });
     }
 
+    if (user.requiresAndroidAppInstall) {
+      const canSyncProfile =
+        (req.path === "/users/me" && (req.method === "GET" || req.method === "PUT")) ||
+        (req.path === "/users/me/app-install/verify" && req.method === "POST") ||
+        (req.path === "/users/signin-event" && req.method === "POST");
+      if (!canSyncProfile) {
+        return res.status(403).json({
+          error: "Sign in from the Vitu Movies Android app to continue.",
+          code: "ANDROID_APP_INSTALL_REQUIRED",
+        });
+      }
+    }
+
     if (!auth.sessionId) return next();
 
     const maxDevices = deviceLimitForUser(user);

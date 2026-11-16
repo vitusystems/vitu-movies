@@ -749,6 +749,7 @@ export const CreateUserResponse = zod.object({
   moderationReason: zod.string().nullable(),
   moderationUpdatedAt: zod.coerce.date().nullable(),
   canEnforceModeration: zod.boolean(),
+  requiresAndroidAppInstall: zod.boolean(),
   createdAt: zod.coerce.date(),
   lastSeenAt: zod.coerce.date().nullable(),
 });
@@ -769,6 +770,28 @@ export const GetCurrentUserResponse = zod.object({
   moderationReason: zod.string().nullable(),
   moderationUpdatedAt: zod.coerce.date().nullable(),
   canEnforceModeration: zod.boolean(),
+  requiresAndroidAppInstall: zod.boolean(),
+  createdAt: zod.coerce.date(),
+  lastSeenAt: zod.coerce.date().nullable(),
+});
+
+/**
+ * @summary Verify the user signed in from the Vitu Android app
+ */
+export const VerifyAndroidAppInstallResponse = zod.object({
+  id: zod.number(),
+  phone: zod.string().nullable(),
+  name: zod.string(),
+  email: zod.string().nullable(),
+  avatarUrl: zod.string().nullable(),
+  isSubscribed: zod.boolean(),
+  subscriptionPlan: zod.string().nullable(),
+  subscriptionExpiresAt: zod.coerce.date().nullable(),
+  moderationStatus: zod.enum(["active", "warned", "suspended", "banned"]),
+  moderationReason: zod.string().nullable(),
+  moderationUpdatedAt: zod.coerce.date().nullable(),
+  canEnforceModeration: zod.boolean(),
+  requiresAndroidAppInstall: zod.boolean(),
   createdAt: zod.coerce.date(),
   lastSeenAt: zod.coerce.date().nullable(),
 });
@@ -923,6 +946,7 @@ export const GrantUserSubscriptionResponse = zod.object({
   moderationReason: zod.string().nullable(),
   moderationUpdatedAt: zod.coerce.date().nullable(),
   canEnforceModeration: zod.boolean(),
+  requiresAndroidAppInstall: zod.boolean(),
   createdAt: zod.coerce.date(),
   lastSeenAt: zod.coerce.date().nullable(),
 });
@@ -977,6 +1001,7 @@ export const ListUsersResponseItem = zod.object({
   moderationReason: zod.string().nullable(),
   moderationUpdatedAt: zod.coerce.date().nullable(),
   canEnforceModeration: zod.boolean(),
+  requiresAndroidAppInstall: zod.boolean(),
   createdAt: zod.coerce.date(),
   lastSeenAt: zod.coerce.date().nullable(),
 });
@@ -1021,6 +1046,7 @@ export const SetUserModerationResponse = zod.object({
   moderationReason: zod.string().nullable(),
   moderationUpdatedAt: zod.coerce.date().nullable(),
   canEnforceModeration: zod.boolean(),
+  requiresAndroidAppInstall: zod.boolean(),
   createdAt: zod.coerce.date(),
   lastSeenAt: zod.coerce.date().nullable(),
 });

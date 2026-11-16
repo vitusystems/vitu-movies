@@ -7,12 +7,13 @@ import { ClerkProvider, SignIn, useClerk, useUser, useAuth } from "@clerk/react"
 import { ThemeProvider } from "next-themes";
 import { setAdminTokenGetter } from "@workspace/api-client-react";
 import { UploadWindowManager } from "@/components/upload-window-manager";
+import { AppInstallAccessGate } from "@/components/app-install-access-gate";
 
 setAdminTokenGetter(() => {
   try { return localStorage.getItem("vitu_admin_token"); } catch { return null; }
 });
 import { shadcn } from "@clerk/themes";
-import { InstallBanner, PushNotificationPrompt, useNewMoviesBadge } from "@/components/install-banner";
+import { PushNotificationPrompt, useNewMoviesBadge } from "@/components/install-banner";
 const NotFound = lazy(() => import("@/pages/not-found"));
 const Home = lazy(() => import("@/pages/home"));
 const MovieDetail = lazy(() => import("@/pages/movie"));
@@ -379,7 +380,9 @@ function ClerkProviderWithRoutes() {
           <ReferralCapture />
           <UserSyncOnSignIn />
           <PresenceHeartbeat />
-          <Router />
+          <AppInstallAccessGate>
+            <Router />
+          </AppInstallAccessGate>
           <Toaster />
         </TooltipProvider>
       </QueryClientProvider>
@@ -428,7 +431,6 @@ function App() {
       <WouterRouter base={basePath}>
         <PwaBootstrap />
         <ClerkProviderWithRoutes />
-        <InstallBanner />
         <PushNotificationPrompt />
       </WouterRouter>
     </ThemeProvider>

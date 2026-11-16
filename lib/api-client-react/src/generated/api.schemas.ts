@@ -692,6 +692,7 @@ export interface User {
   /** @nullable */
   moderationUpdatedAt: string | null;
   canEnforceModeration: boolean;
+  requiresAndroidAppInstall: boolean;
   createdAt: string;
   /** @nullable */
   lastSeenAt: string | null;

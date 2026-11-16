@@ -2585,6 +2585,87 @@ export function useGetCurrentUser<
 }
 
 /**
+ * @summary Verify the user signed in from the Vitu Android app
+ */
+export const getVerifyAndroidAppInstallUrl = () => {
+  return `/api/users/me/app-install/verify`;
+};
+
+export const verifyAndroidAppInstall = async (
+  options?: RequestInit,
+): Promise<User> => {
+  return customFetch<User>(getVerifyAndroidAppInstallUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getVerifyAndroidAppInstallMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof verifyAndroidAppInstall>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof verifyAndroidAppInstall>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["verifyAndroidAppInstall"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof verifyAndroidAppInstall>>,
+    void
+  > = () => {
+    return verifyAndroidAppInstall(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type VerifyAndroidAppInstallMutationResult = NonNullable<
+  Awaited<ReturnType<typeof verifyAndroidAppInstall>>
+>;
+
+export type VerifyAndroidAppInstallMutationError = ErrorType<void>;
+
+/**
+ * @summary Verify the user signed in from the Vitu Android app
+ */
+export const useVerifyAndroidAppInstall = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof verifyAndroidAppInstall>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof verifyAndroidAppInstall>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getVerifyAndroidAppInstallMutationOptions(options));
+};
+
+/**
  * @summary Submit a help request from the signed-in user
  */
 export const getCreateHelpRequestUrl = () => {
