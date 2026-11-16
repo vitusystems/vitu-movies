@@ -37,9 +37,13 @@ export type LegacyStreamingPreparation = StreamingPreparation & {
   sourceId: string;
 };
 
-export interface MarzPayCheckoutInput {
+export interface NylonPayCheckoutInput {
   /** @minimum 1 */
   planId: number;
+}
+
+export interface NylonDeveloperApiCheckoutInput {
+  [key: string]: unknown;
 }
 
 export interface PaymentHistoryItem {
@@ -1197,7 +1201,7 @@ export interface MovieMetadataLookupResult {
 
 export type ListMyPaymentsParams = {
   /**
-   * Force a MarzPay status check for recent locally expired requests
+   * Force a Nylon Pay status check for recent locally expired requests
    */
   refresh?: boolean;
 };
@@ -1216,7 +1220,7 @@ export const GetPaymentAnalyticsRange = {
   year: "year",
 } as const;
 
-export type CreateMarzPayCheckout201 = {
+export type CreateNylonPayCheckout201 = {
   success: boolean;
   reference: string;
   status: string;
@@ -1227,7 +1231,14 @@ export type CreateMarzPayCheckout201 = {
   message: string;
 };
 
-export type ReceiveMarzPayWebhookBody = { [key: string]: unknown };
+export type CreateNylonDeveloperApiCheckout201 = {
+  success: boolean;
+  reference: string;
+  expiresAt: string;
+  message: string;
+};
+
+export type ReceiveNylonPayWebhookBody = { [key: string]: unknown };
 
 export type ListMoviesParams = {
   genre?: string;

@@ -18,7 +18,6 @@ await build({
     "subscription-entitlements.test": path.resolve(artifactDir, "test/subscription-entitlements.test.ts"),
     "related-movies.test": path.resolve(artifactDir, "test/related-movies.test.ts"),
     "payment-expiry.test": path.resolve(artifactDir, "test/payment-expiry.test.ts"),
-    "payment-mode.test": path.resolve(artifactDir, "test/payment-mode.test.ts"),
     "moderation-access.test": path.resolve(artifactDir, "test/moderation-access.test.ts"),
     "stored-video-key.test": path.resolve(artifactDir, "test/stored-video-key.test.ts"),
     "vj-earnings.test": path.resolve(artifactDir, "test/vj-earnings.test.ts"),

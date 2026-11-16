@@ -43,7 +43,7 @@ export const ListMyPaymentsQueryParams = zod.object({
     .boolean()
     .optional()
     .describe(
-      "Force a MarzPay status check for recent locally expired requests",
+      "Force a Nylon Pay status check for recent locally expired requests",
     ),
 });
 
@@ -100,22 +100,26 @@ export const GetPaymentAnalyticsResponse = zod.object({
 });
 
 /**
- * @summary Start a user-specific MarzPay mobile-money collection
+ * @summary Start a user-specific Nylon Pay mobile-money collection
  */
 
-export const CreateMarzPayCheckoutBody = zod.object({
+export const CreateNylonPayCheckoutBody = zod.object({
   planId: zod.number().min(1),
 });
 
 /**
- * @summary Receive a signed MarzPay payment callback
+ * @summary Start a Nylon Pay collection for developer API access
  */
-export const ReceiveMarzPayWebhookHeader = zod.object({
-  "X-MarzPay-Timestamp": zod.string(),
-  "X-MarzPay-Signature": zod.string(),
+export const CreateNylonDeveloperApiCheckoutBody = zod.object({});
+
+/**
+ * @summary Receive a signed Nylon Pay payment callback
+ */
+export const ReceiveNylonPayWebhookHeader = zod.object({
+  "X-Nylon-Signature": zod.string(),
 });
 
-export const ReceiveMarzPayWebhookBody = zod.record(
+export const ReceiveNylonPayWebhookBody = zod.record(
   zod.string(),
   zod.unknown(),
 );

@@ -1,6 +1,7 @@
 import { Router, type Request } from "express";
 import { getAuth } from "@clerk/express";
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
+import { createNylonPay, verifyWebhookSignature, type WebhookPayload } from "@nile-squad/nylonpay-ts";
 import { db } from "@workspace/db";
 import { paymentRequestsTable, usersTable, subscriptionPlansTable, developerApiAccessTable } from "@workspace/db";
 import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
@@ -11,53 +12,18 @@ import { getPlanDurationDays, isSubscriptionActive, normalizePlanDuration, subsc
 import { sendPushToUser } from "../lib/push-helpers";
 
 const router = Router();
-const MARZPAY_SIGNATURE_MAX_AGE_SECONDS = 5 * 60;
 const PROVIDER_RECHECK_COOLDOWN_MS = 60_000;
 const PAYMENT_CONFIRMATION_TIMEOUT_MS = 2 * 60_000;
 const PAYMENT_EXPIRY_SCAN_INTERVAL_MS = 5_000;
-const PAYMENT_TIMEOUT_REASON = "Vitu stopped waiting after 2 minutes without MarzPay confirmation. The mobile-money prompt may still complete, so check this status before starting another payment.";
-const PAYMENT_WAITING_REASON = "Waiting for MarzPay confirmation. Approve the mobile-money prompt on your phone.";
+const PAYMENT_TIMEOUT_REASON = "Vitu stopped waiting after 2 minutes without payment confirmation. The mobile-money prompt may still complete, so check this status before starting another payment.";
+const PAYMENT_WAITING_REASON = "Waiting for Nylon Pay confirmation. Approve the mobile-money prompt on your phone.";
 const providerRecheckAt = new Map<string, number>();
 
-interface MarzPayWebhookBody {
-  event_type?: string;
-  message?: string;
-  error?: string;
-  transaction?: {
-    uuid?: string;
-    reference?: string;
-    status?: string;
-    reason?: string;
-    failure_reason?: string;
-    error_message?: string;
-    message?: string;
-    amount?: {
-      raw?: number | string;
-      currency?: string;
-    };
-  };
-}
-
-interface MarzPayCollectionResponse {
-  status?: string;
-  success?: boolean;
-  message?: string;
-  data?: {
-    transaction?: {
-      uuid?: string;
-      reference?: string;
-      status?: string;
-    };
-    collection?: {
-      provider?: string;
-      mode?: string;
-    };
-    redirect_url?: string;
-  };
-}
-
-export function isSandboxMarzPayMode(mode: string | null | undefined): boolean {
-  return mode?.trim().toLowerCase() === "sandbox";
+function getNylonPay() {
+  const apiKey = process.env.NYLONPAY_API_KEY;
+  const apiSecret = process.env.NYLONPAY_API_SECRET;
+  if (!apiKey || !apiSecret) return null;
+  return createNylonPay({ apiKey, apiSecret, onDelayed: "return" });
 }
 
 async function activateConfirmedPayment(transactionRef: string, paidAmountUgx: number) {
@@ -75,7 +41,7 @@ async function activateConfirmedPayment(transactionRef: string, paidAmountUgx: n
     if (payment.status === "paid" || payment.status === "approved") {
       return { outcome: "already_paid" as const };
     }
-    // A delayed, signed MarzPay success must still grant access if Vitu's
+    // A delayed, signed provider success must still grant access if Vitu's
     // two-minute local timeout already expired the request.
     if (payment.status !== "pending" && payment.status !== "expired") {
       return { outcome: "not_pending" as const };
@@ -182,16 +148,8 @@ function cleanReason(value: unknown, fallback: string): string {
   return cleaned ? cleaned.slice(0, 500) : fallback;
 }
 
-function providerFailureReason(body: MarzPayWebhookBody, fallback: string): string {
-  return cleanReason(
-    body.transaction?.failure_reason
-      ?? body.transaction?.error_message
-      ?? body.transaction?.reason
-      ?? body.transaction?.message
-      ?? body.message
-      ?? body.error,
-    fallback,
-  );
+function nylonFailureReason(reason: string | null | undefined, fallback: string): string {
+  return cleanReason(reason, fallback);
 }
 
 function sendPaymentPush(
@@ -313,61 +271,50 @@ async function recheckPendingPayment(
     }
   }
 
-  const apiKey = process.env.MARZPAY_API_KEY;
-  const apiSecret = process.env.MARZPAY_API_SECRET;
-  if (!apiKey || !apiSecret) return "unavailable";
+  const nylonPay = getNylonPay();
+  if (!nylonPay || payment.paymentMethod !== "Nylon Pay mobile money") return "unavailable";
 
   try {
-    const identifier = encodeURIComponent(payment.transactionRef);
-    const response = await fetch(`https://wallet.wearemarz.com/api/v1/transactions/${identifier}`, {
-      headers: {
-        Authorization: `Basic ${Buffer.from(`${apiKey}:${apiSecret}`).toString("base64")}`,
-        Accept: "application/json",
-      },
-      signal: AbortSignal.timeout(8_000),
-    });
-    if (!response.ok) return "unavailable";
-    const details = await response.json().catch(() => null) as MarzPayWebhookBody | null;
-    const transaction = details?.transaction;
-    if (!transaction || transaction.reference !== payment.transactionRef) return "unavailable";
-    const status = transaction.status?.toLowerCase();
-    if (details?.event_type === "collection.failed" || status === "failed") {
+    const result = await nylonPay.getStatus({ reference: payment.transactionRef });
+    if (!result.isOk) return "unavailable";
+    const transaction = result.value;
+    const status = transaction.status;
+    if (status === "failed") {
       const updated = await updatePendingPaymentStatus(
         payment.transactionRef,
         "failed",
-        providerFailureReason(details, "MarzPay reported that the payment failed. Check your mobile-money balance and try again."),
+        nylonFailureReason(transaction.failureReason, "Nylon Pay reported that the payment failed. Check your mobile-money balance and try again."),
       );
       if (updated) sendPaymentPush(updated, "Payment failed", updated.statusReason ?? "Please try the payment again.");
       return updated ? "failed" : "pending";
     }
-    if (details?.event_type === "collection.cancelled" || status === "cancelled") {
+    if (status === "cancelled") {
       const updated = await updatePendingPaymentStatus(
         payment.transactionRef,
         "cancelled",
-        providerFailureReason(details, "MarzPay cancelled the payment request."),
+        nylonFailureReason(transaction.failureReason, "Nylon Pay cancelled the payment request."),
       );
       if (updated) sendPaymentPush(updated, "Payment cancelled", updated.statusReason ?? "Start a new payment when you are ready.");
       return updated ? "cancelled" : "pending";
     }
 
-    const paidAmount = Number(transaction?.amount?.raw);
+    const paidAmount = transaction.amount;
     if (
-      !["collection.completed", "collection.successful"].includes(details?.event_type ?? "")
-      || !["completed", "successful"].includes(status ?? "")
-      || transaction.amount?.currency?.toUpperCase() !== "UGX"
+      status !== "successful"
+      || transaction.currency?.toUpperCase() !== "UGX"
       || !Number.isSafeInteger(paidAmount)
       || paidAmount < payment.priceUgx
     ) return "pending";
 
-    const result = await activateConfirmedPayment(payment.transactionRef, paidAmount);
-    if (result.outcome === "activated") {
-      await sendPaymentConfirmation(result.payment, payment.transactionRef);
-      logger.info({ transactionRef: payment.transactionRef }, "Activated subscription after MarzPay status recheck");
+    const activation = await activateConfirmedPayment(payment.transactionRef, paidAmount);
+    if (activation.outcome === "activated") {
+      await sendPaymentConfirmation(activation.payment, payment.transactionRef);
+      logger.info({ transactionRef: payment.transactionRef }, "Activated subscription after Nylon Pay status recheck");
       return "activated";
     }
     return "pending";
   } catch (err) {
-    logger.warn({ err, transactionRef: payment.transactionRef }, "Could not recheck pending MarzPay payment");
+    logger.warn({ err, transactionRef: payment.transactionRef }, "Could not recheck pending Nylon Pay payment");
     return "unavailable";
   }
 }
@@ -488,97 +435,62 @@ function normalizeUgandaPhone(phone: string | null): string | null {
   return /^\+256\d{9}$/.test(normalized) ? normalized : null;
 }
 
-function requestOrigin(req: Request): string {
-  const forwardedProto = req.get("x-forwarded-proto")?.split(",")[0]?.trim();
-  const protocol = forwardedProto === "https" || forwardedProto === "http"
-    ? forwardedProto
-    : req.protocol;
-  return `${protocol}://${req.get("host")}`;
+function verifyNylonWebhook(req: Request & { rawBody?: Buffer }): boolean {
+  const secret = process.env.NYLONPAY_WEBHOOK_SECRET;
+  const signature = req.get("x-nylon-signature") ?? "";
+  const rawBody = req.rawBody;
+  if (!secret || !rawBody || !signature) return false;
+  return verifyWebhookSignature({ payload: rawBody, signature, secret });
 }
 
-function verifyMarzPaySignature(req: Request & { rawBody?: Buffer }): boolean {
-  const secret = process.env.MARZPAY_WEBHOOK_SIGNING_SECRET;
-  const timestampHeader = req.get("x-marzpay-timestamp") ?? "";
-  const signatureHeader = req.get("x-marzpay-signature") ?? "";
-  const rawBody = req.rawBody as Buffer | undefined;
-  if (!secret || !rawBody || !/^\d+$/.test(timestampHeader)) return false;
-
-  const timestamp = Number(timestampHeader);
-  const age = Math.abs(Math.floor(Date.now() / 1000) - timestamp);
-  if (!Number.isSafeInteger(timestamp) || age > MARZPAY_SIGNATURE_MAX_AGE_SECONDS) return false;
-
-  const headerTimestamp = signatureHeader.match(/(?:^|,)t=(\d+)(?:,|$)/)?.[1];
-  const receivedHex = signatureHeader.match(/(?:^|,)v1=([a-f0-9]{64})(?:,|$)/i)?.[1];
-  if (headerTimestamp !== timestampHeader || !receivedHex) return false;
-
-  const expectedHex = createHmac("sha256", secret)
-    .update(`${timestampHeader}.${rawBody.toString("utf8")}`)
-    .digest("hex");
-  const expected = Buffer.from(expectedHex, "hex");
-  const received = Buffer.from(receivedHex, "hex");
-  return expected.length === received.length && timingSafeEqual(expected, received);
-}
-
-router.post("/marzpay/developer-api-checkout", async (req, res) => {
+router.post("/nylon/developer-api-checkout", async (req, res) => {
   const auth = getAuth(req);
   if (!auth?.userId) return res.status(401).json({ error: "Unauthorized" });
-  const apiKey = process.env.MARZPAY_API_KEY;
-  const apiSecret = process.env.MARZPAY_API_SECRET;
-  if (!apiKey || !apiSecret) return res.status(503).json({ error: "Payments are temporarily unavailable" });
+  const nylonPay = getNylonPay();
+  if (!nylonPay) return res.status(503).json({ error: "Payments are temporarily unavailable" });
   const [user] = await db.select().from(usersTable).where(eq(usersTable.clerkUserId, auth.userId)).limit(1);
   const phone = normalizeUgandaPhone(user?.phone ?? null);
   if (!user?.email || !phone) {
     return res.status(400).json({ error: "Add your email and a valid Uganda mobile-money number to your profile before paying" });
   }
   const transactionRef = randomUUID();
+  const expiresAt = new Date(Date.now() + PAYMENT_CONFIRMATION_TIMEOUT_MS);
   const [payment] = await db.insert(paymentRequestsTable).values({
     clerkUserId: auth.userId, userEmail: user.email, userName: user.name || "Vitu Developer",
     planId: 0, planLabel: "Developer API monthly access", productType: "developer_api",
-    priceUgx: 70_000, transactionRef, paymentMethod: "MarzPay mobile money", status: "pending",
+    priceUgx: 70_000, transactionRef, paymentMethod: "Nylon Pay mobile money", status: "pending",
+    expiresAt, statusReason: PAYMENT_WAITING_REASON,
   }).returning();
-  const form = new FormData();
-  form.set("phone_number", phone);
-  form.set("amount", "70000"); form.set("country", "UG"); form.set("reference", transactionRef);
-  form.set("description", "Vitu Movies Developer API - Monthly access");
-  form.set("callback_url", `${requestOrigin(req)}/api/payments/marzpay/webhook`);
-  form.set("metadata", JSON.stringify([
-    { vituPaymentRequestId: String(payment.id) },
-    { vituUserId: String(user.id), isPII: true },
-    { productType: "developer_api" },
-  ]));
   try {
-    const response = await fetch("https://wallet.wearemarz.com/api/v1/collect-money", {
-      method: "POST",
-      headers: {
-        Authorization: `Basic ${Buffer.from(`${apiKey}:${apiSecret}`).toString("base64")}`,
-        Accept: "application/json",
-      },
-      body: form,
+    const checkout = await nylonPay.collectPayment({
+      amount: 70_000,
+      currency: "UGX",
+      customer: { name: user.name || "Vitu Developer", phoneNumber: phone, email: user.email },
+      description: "Vitu Movies Developer API - Monthly access",
+      method: "mobileMoney",
+      reference: transactionRef,
+      metadata: { vituPaymentRequestId: String(payment.id), productType: "developer_api" },
     });
-    const result = await response.json().catch(() => null) as MarzPayCollectionResponse | null;
-    if (!response.ok || (!result?.success && result?.status !== "success")) {
-      const reason = cleanReason(result?.message, "MarzPay could not start the payment. Please try again.");
-      await db.update(paymentRequestsTable).set({ status: "failed", statusReason: reason, updatedAt: new Date() }).where(eq(paymentRequestsTable.id, payment.id));
-      logger.error({ statusCode: response.status, paymentId: payment.id, message: result?.message }, "MarzPay developer API collection request failed");
+    if (checkout.status === "failed" || checkout.status === "cancelled") {
+      const reason = `Nylon Pay ${checkout.status} the payment request.`;
+      await updatePendingPaymentStatus(transactionRef, checkout.status, reason);
       return res.status(502).json({ error: reason });
     }
-    if (isSandboxMarzPayMode(result.data?.collection?.mode)) {
-      const reason = "MarzPay accepted this request in sandbox mode, so no live mobile-money prompt was sent. Please try again after live collections are enabled.";
-      await db.update(paymentRequestsTable).set({ status: "failed", statusReason: reason, updatedAt: new Date() }).where(eq(paymentRequestsTable.id, payment.id));
-      logger.error({ paymentId: payment.id, collectionMode: result.data?.collection?.mode }, "MarzPay developer API request was accepted in sandbox mode");
-      return res.status(503).json({ error: reason });
-    }
-    const expiresAt = new Date(Date.now() + PAYMENT_CONFIRMATION_TIMEOUT_MS);
-    await db.update(paymentRequestsTable).set({ expiresAt, statusReason: PAYMENT_WAITING_REASON, updatedAt: new Date() }).where(eq(paymentRequestsTable.id, payment.id));
-    return res.status(201).json({ success: true, reference: transactionRef, expiresAt: expiresAt.toISOString(), message: "Approve the mobile-money prompt on your phone." });
+    return res.status(201).json({
+      success: true,
+      reference: transactionRef,
+      expiresAt: expiresAt.toISOString(),
+      message: "Approve the Nylon Pay mobile-money prompt on your phone.",
+    });
   } catch (err) {
-    await db.update(paymentRequestsTable).set({ status: "failed", statusReason: "Could not reach MarzPay.", updatedAt: new Date() }).where(eq(paymentRequestsTable.id, payment.id));
-    logger.error({ err, paymentId: payment.id }, "Developer API payment initiation failed");
-    return res.status(502).json({ error: "Could not reach MarzPay. Please try again." });
+    const reason = "Nylon Pay did not confirm that the payment started. Check payment history before trying again.";
+    await updatePendingPaymentReason(transactionRef, reason);
+    logger.error({ err, paymentId: payment.id }, "Nylon Pay developer API collection request failed");
+    return res.status(502).json({ error: reason });
   }
 });
 
-router.post("/marzpay/checkout", async (req, res) => {
+router.post("/nylon/checkout", async (req, res) => {
   const auth = getAuth(req);
   if (!auth?.userId) return res.status(401).json({ error: "Unauthorized" });
 
@@ -586,12 +498,8 @@ router.post("/marzpay/checkout", async (req, res) => {
   if (!Number.isSafeInteger(planId) || planId <= 0) {
     return res.status(400).json({ error: "Invalid plan" });
   }
-  const apiKey = process.env.MARZPAY_API_KEY;
-  const apiSecret = process.env.MARZPAY_API_SECRET;
-  if (!apiKey || !apiSecret) {
-    logger.error("MarzPay API credentials are not configured");
-    return res.status(503).json({ error: "Payments are temporarily unavailable" });
-  }
+  const nylonPay = getNylonPay();
+  if (!nylonPay) return res.status(503).json({ error: "Payments are temporarily unavailable" });
 
   const [[user], [plan]] = await Promise.all([
     db.select().from(usersTable).where(eq(usersTable.clerkUserId, auth.userId)).limit(1),
@@ -606,6 +514,7 @@ router.post("/marzpay/checkout", async (req, res) => {
   if (!plan) return res.status(404).json({ error: "Plan not found" });
 
   const transactionRef = randomUUID();
+  const expiresAt = new Date(Date.now() + PAYMENT_CONFIRMATION_TIMEOUT_MS);
   const [payment] = await db
     .insert(paymentRequestsTable)
     .values({
@@ -616,134 +525,76 @@ router.post("/marzpay/checkout", async (req, res) => {
       planLabel: plan.label,
       priceUgx: plan.priceUgx,
       transactionRef,
-      paymentMethod: "MarzPay mobile money",
+      paymentMethod: "Nylon Pay mobile money",
       status: "pending",
+      statusReason: PAYMENT_WAITING_REASON,
+      expiresAt,
     })
     .returning();
 
-  const form = new FormData();
-  form.set("phone_number", phone);
-  form.set("amount", String(plan.priceUgx));
-  form.set("country", "UG");
-  form.set("reference", transactionRef);
-  form.set("description", `Vitu Movies - ${plan.label}`);
-  form.set("callback_url", `${requestOrigin(req)}/api/payments/marzpay/webhook`);
-  form.set("metadata", JSON.stringify([
-    { vituPaymentRequestId: String(payment.id) },
-    { vituUserId: String(user.id), isPII: true },
-    { vituPlanId: String(plan.id) },
-  ]));
-
-  let response: Response;
-  let result: MarzPayCollectionResponse | null;
   try {
-    const authorization = Buffer.from(`${apiKey}:${apiSecret}`).toString("base64");
-    response = await fetch("https://wallet.wearemarz.com/api/v1/collect-money", {
-      method: "POST",
-      headers: {
-        Authorization: `Basic ${authorization}`,
-        Accept: "application/json",
-      },
-      body: form,
+    const checkout = await nylonPay.collectPayment({
+      amount: plan.priceUgx,
+      currency: "UGX",
+      customer: { name: user.name || "Vitu User", phoneNumber: phone, email: user.email },
+      description: `Vitu Movies - ${plan.label}`,
+      method: "mobileMoney",
+      reference: transactionRef,
+      metadata: { vituPaymentRequestId: String(payment.id), vituUserId: String(user.id), vituPlanId: String(plan.id) },
     });
-    result = await response.json().catch(() => null) as MarzPayCollectionResponse | null;
+    if (checkout.status === "failed" || checkout.status === "cancelled") {
+      const reason = `Nylon Pay ${checkout.status} the payment request.`;
+      const updated = await updatePendingPaymentStatus(transactionRef, checkout.status, reason);
+      if (updated) sendPaymentPush(updated, checkout.status === "cancelled" ? "Payment cancelled" : "Payment failed", reason);
+      return res.status(502).json({ error: reason });
+    }
+
+    const statusReason = PAYMENT_WAITING_REASON;
+    const timeoutNotice = "Vitu will mark this request expired after 2 minutes without confirmation. Check payment history before starting another payment.";
+    const message = `Approve the Nylon Pay mobile-money prompt on your phone. ${timeoutNotice}`;
+    sendPaymentPush(payment, "Payment awaiting confirmation", `${statusReason} ${timeoutNotice}`);
+    return res.status(201).json({
+      success: true,
+      reference: transactionRef,
+      status: checkout.status,
+      statusReason,
+      expiresAt: expiresAt.toISOString(),
+      redirectUrl: null,
+      message,
+    });
   } catch (err) {
-    const reason = "Could not reach MarzPay to start the payment. Please try again.";
-    await db
-      .update(paymentRequestsTable)
-      .set({ status: "failed", statusReason: reason, updatedAt: new Date() })
-      .where(eq(paymentRequestsTable.id, payment.id));
-    logger.error({ err, paymentId: payment.id }, "Failed to reach MarzPay");
-    sendPaymentPush(payment, "Payment failed", reason);
+    const reason = "Nylon Pay did not confirm that the payment started. Check payment history before trying again.";
+    await updatePendingPaymentReason(transactionRef, reason);
+    logger.error({ err, paymentId: payment.id }, "Nylon Pay collection request failed");
     return res.status(502).json({ error: reason });
   }
-
-  if (!response.ok || (!result?.success && result?.status !== "success")) {
-    const reason = cleanReason(result?.message, "MarzPay could not start the payment. Please try again.");
-    await db
-      .update(paymentRequestsTable)
-      .set({ status: "failed", statusReason: reason, updatedAt: new Date() })
-      .where(eq(paymentRequestsTable.id, payment.id));
-    logger.error(
-      { statusCode: response.status, paymentId: payment.id, message: result?.message },
-      "MarzPay collection request failed",
-    );
-    sendPaymentPush(payment, "Payment failed", reason);
-    return res.status(502).json({ error: reason });
-  }
-
-  const collectionMode = result.data?.collection?.mode?.trim().toLowerCase() ?? null;
-  logger.info({
-    paymentId: payment.id,
-    provider: result.data?.collection?.provider?.trim().toLowerCase() ?? null,
-    collectionMode,
-    transactionStatus: result.data?.transaction?.status?.trim().toLowerCase() ?? null,
-  }, "MarzPay collection accepted");
-  if (isSandboxMarzPayMode(collectionMode)) {
-    const reason = "MarzPay accepted this request in sandbox mode, so no live mobile-money prompt was sent. Please try again after live collections are enabled.";
-    await db
-      .update(paymentRequestsTable)
-      .set({ status: "failed", statusReason: reason, updatedAt: new Date() })
-      .where(eq(paymentRequestsTable.id, payment.id));
-    sendPaymentPush(payment, "Payment could not start", reason);
-    return res.status(503).json({ error: reason });
-  }
-
-  const expiresAt = new Date(Date.now() + PAYMENT_CONFIRMATION_TIMEOUT_MS);
-  const statusReason = PAYMENT_WAITING_REASON;
-  const [awaitingPayment] = await db
-    .update(paymentRequestsTable)
-    .set({ statusReason, expiresAt, updatedAt: new Date() })
-    .where(and(
-      eq(paymentRequestsTable.id, payment.id),
-      eq(paymentRequestsTable.status, "pending"),
-    ))
-    .returning();
-  if (!awaitingPayment) {
-    logger.error({ paymentId: payment.id }, "Could not save initiated MarzPay collection deadline");
-    return res.status(500).json({
-      error: "Payment was started but its status could not be saved. Check payment history before trying again.",
-    });
-  }
-  const timeoutNotice = "Vitu will mark this request expired after 2 minutes without confirmation. The MarzPay mobile-money prompt may still complete, so check payment history before starting another payment.";
-  const message = `${result.message ?? "Approve the mobile-money prompt on your phone."} ${timeoutNotice}`;
-  sendPaymentPush(awaitingPayment, "Payment awaiting confirmation", `${statusReason} ${timeoutNotice}`);
-
-  return res.status(201).json({
-    success: true,
-    reference: transactionRef,
-    status: result.data?.transaction?.status ?? "pending",
-    statusReason,
-    expiresAt: expiresAt.toISOString(),
-    redirectUrl: result.data?.redirect_url ?? null,
-    message,
-  });
 });
 
-router.post("/marzpay/webhook", async (req, res) => {
-  if (!process.env.MARZPAY_WEBHOOK_SIGNING_SECRET) {
-    logger.error("MARZPAY_WEBHOOK_SIGNING_SECRET is not configured");
+router.post("/nylon/webhook", async (req, res) => {
+  if (!process.env.NYLONPAY_WEBHOOK_SECRET) {
+    logger.error("NYLONPAY_WEBHOOK_SECRET is not configured");
     return res.status(503).json({ error: "Webhook is not configured" });
   }
-  if (!verifyMarzPaySignature(req)) {
-    req.log.warn("Rejected MarzPay callback without a valid signature; enable signed outgoing webhooks in MarzPay");
+  if (!verifyNylonWebhook(req)) {
+    req.log.warn("Rejected Nylon Pay callback with an invalid signature");
     return res.status(401).json({ error: "Invalid webhook signature" });
   }
 
-  const body = req.body as MarzPayWebhookBody;
-  const transaction = body.transaction;
+  const body = req.body as WebhookPayload;
+  const transaction = body?.payload;
   const transactionRef = transaction?.reference?.trim();
-  const providerStatus = transaction?.status?.toLowerCase();
-  const isFailure = body.event_type === "collection.failed" || providerStatus === "failed";
-  const isCancelled = body.event_type === "collection.cancelled" || providerStatus === "cancelled";
+  if (!transactionRef || (
+    transaction.type !== null
+    && transaction.type !== "collection"
+    && transaction.legacyType !== "charge"
+  )) return res.status(400).json({ error: "Invalid payment webhook payload" });
 
-  if (isFailure || isCancelled) {
-    if (!transactionRef) return res.status(400).json({ error: "Invalid final transaction payload" });
-    const status = isCancelled ? "cancelled" : "failed";
-    const fallback = isCancelled
-      ? "MarzPay cancelled the payment request."
-      : "MarzPay reported that the payment failed. Check your mobile-money balance and try again.";
-    const reason = providerFailureReason(body, fallback);
+  if (body.event === "transaction.failed" || body.event === "transaction.cancelled") {
+    const status = body.event === "transaction.cancelled" ? "cancelled" : "failed";
+    const reason = nylonFailureReason(
+      transaction.failureReason,
+      status === "cancelled" ? "Nylon Pay cancelled the payment request." : "Nylon Pay reported that the payment failed.",
+    );
     try {
       const updated = await updatePendingPaymentStatus(transactionRef, status, reason);
       if (updated) {
@@ -751,17 +602,27 @@ router.post("/marzpay/webhook", async (req, res) => {
       }
       return res.json({ success: true, ignored: !updated });
     } catch (err) {
-      logger.error({ err, transactionRef }, "Failed to process MarzPay failure callback");
+      logger.error({ err, transactionRef }, "Failed to process Nylon Pay failure callback");
       return res.status(500).json({ error: "Failed to process webhook" });
     }
   }
 
-  if (body.event_type !== "collection.completed" || providerStatus !== "completed") {
+  if (body.event !== "transaction.successful") {
     return res.json({ success: true, ignored: true });
   }
 
-  const currency = transaction?.amount?.currency?.toUpperCase();
-  const paidAmount = Number(transaction?.amount?.raw);
+  let currency = transaction.currency?.toUpperCase() ?? "";
+  let paidAmount = Number(transaction.amount);
+  if (transaction.amount === null || !currency) {
+    const nylonPay = getNylonPay();
+    if (nylonPay) {
+      const status = await nylonPay.getStatus({ reference: transactionRef });
+      if (status.isOk && status.value.status === "successful") {
+        currency = status.value.currency.toUpperCase();
+        paidAmount = status.value.amount;
+      }
+    }
+  }
   if (!transactionRef || currency !== "UGX" || !Number.isSafeInteger(paidAmount) || paidAmount <= 0) {
     return res.status(400).json({ error: "Invalid completed transaction payload" });
   }
@@ -770,16 +631,16 @@ router.post("/marzpay/webhook", async (req, res) => {
     const result = await activateConfirmedPayment(transactionRef, paidAmount);
 
     if (result.outcome === "unmatched") {
-      logger.warn({ transactionRef }, "MarzPay webhook did not match exactly one payment request");
+      logger.warn({ transactionRef }, "Nylon Pay webhook did not match exactly one payment request");
       return res.status(202).json({ success: true, pendingMatch: true });
     }
     if (result.outcome === "amount_mismatch") {
-      const reason = "The amount confirmed by MarzPay does not match the selected plan. Your payment is awaiting review.";
+      const reason = "The amount confirmed by Nylon Pay does not match the selected plan. Your payment is awaiting review.";
       const updated = await updatePendingPaymentReason(transactionRef, reason);
       if (updated) sendPaymentPush(updated, "Payment needs review", reason);
       logger.warn(
         { transactionRef, paidAmount, requestedAmount: result.payment.priceUgx },
-        "MarzPay webhook amount was below the requested plan price or the stored plan price changed",
+        "Nylon Pay webhook amount was below the requested plan price or the stored plan price changed",
       );
       return res.status(202).json({ success: true, pendingReview: true });
     }
@@ -791,7 +652,7 @@ router.post("/marzpay/webhook", async (req, res) => {
 
     return res.json({ success: true });
   } catch (err) {
-    logger.error({ err, transactionRef }, "Failed to process MarzPay webhook");
+    logger.error({ err, transactionRef }, "Failed to process Nylon Pay webhook");
     return res.status(500).json({ error: "Failed to process webhook" });
   }
 });

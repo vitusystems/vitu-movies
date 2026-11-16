@@ -14,5 +14,5 @@ test("restricted users can read their account status and log out only", () => {
   assert.equal(canAccessWhileRestricted("POST", "/users/me/devices/current/logout"), true);
   assert.equal(canAccessWhileRestricted("PUT", "/users/me"), false);
   assert.equal(canAccessWhileRestricted("GET", "/movies"), false);
-  assert.equal(canAccessWhileRestricted("POST", "/payments/marzpay/webhook"), false);
+  assert.equal(canAccessWhileRestricted("POST", "/payments/nylon/webhook"), false);
 });

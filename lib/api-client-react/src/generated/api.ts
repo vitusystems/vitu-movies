@@ -33,8 +33,9 @@ import type {
   AnonymousPresenceInput,
   ChangePasswordBody,
   CreateHelpRequestInput,
-  CreateMarzPayCheckout201,
   CreateMovieBody,
+  CreateNylonDeveloperApiCheckout201,
+  CreateNylonPayCheckout201,
   CreateSubAdminBody,
   CreateUserBody,
   CreateVjMovieBody,
@@ -56,7 +57,6 @@ import type {
   ListMovies200,
   ListMoviesParams,
   ListMyPaymentsParams,
-  MarzPayCheckoutInput,
   Movie,
   MovieDownloadInput,
   MovieDownloadResponse,
@@ -74,12 +74,14 @@ import type {
   MultipartUploadPartUrlResponse,
   MultipartUploadStartBody,
   MultipartUploadStartResponse,
+  NylonDeveloperApiCheckoutInput,
+  NylonPayCheckoutInput,
   OnlineUsersResponse,
   PaymentAnalytics,
   PaymentHistoryItem,
   PresignUploadBody,
   PresignUploadResponse,
-  ReceiveMarzPayWebhookBody,
+  ReceiveNylonPayWebhookBody,
   StreamDeveloperMoviesParams,
   StreamingPreparation,
   StreamingRetryInput,
@@ -394,42 +396,45 @@ export function useGetPaymentAnalytics<
 }
 
 /**
- * @summary Start a user-specific MarzPay mobile-money collection
+ * @summary Start a user-specific Nylon Pay mobile-money collection
  */
-export const getCreateMarzPayCheckoutUrl = () => {
-  return `/api/payments/marzpay/checkout`;
+export const getCreateNylonPayCheckoutUrl = () => {
+  return `/api/payments/nylon/checkout`;
 };
 
-export const createMarzPayCheckout = async (
-  marzPayCheckoutInput: MarzPayCheckoutInput,
+export const createNylonPayCheckout = async (
+  nylonPayCheckoutInput: NylonPayCheckoutInput,
   options?: RequestInit,
-): Promise<CreateMarzPayCheckout201> => {
-  return customFetch<CreateMarzPayCheckout201>(getCreateMarzPayCheckoutUrl(), {
-    ...options,
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(marzPayCheckoutInput),
-  });
+): Promise<CreateNylonPayCheckout201> => {
+  return customFetch<CreateNylonPayCheckout201>(
+    getCreateNylonPayCheckoutUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(nylonPayCheckoutInput),
+    },
+  );
 };
 
-export const getCreateMarzPayCheckoutMutationOptions = <
+export const getCreateNylonPayCheckoutMutationOptions = <
   TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof createMarzPayCheckout>>,
+    Awaited<ReturnType<typeof createNylonPayCheckout>>,
     TError,
-    { data: BodyType<MarzPayCheckoutInput> },
+    { data: BodyType<NylonPayCheckoutInput> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
-  Awaited<ReturnType<typeof createMarzPayCheckout>>,
+  Awaited<ReturnType<typeof createNylonPayCheckout>>,
   TError,
-  { data: BodyType<MarzPayCheckoutInput> },
+  { data: BodyType<NylonPayCheckoutInput> },
   TContext
 > => {
-  const mutationKey = ["createMarzPayCheckout"];
+  const mutationKey = ["createNylonPayCheckout"];
   const { mutation: mutationOptions, request: requestOptions } = options
     ? options.mutation &&
       "mutationKey" in options.mutation &&
@@ -439,83 +444,176 @@ export const getCreateMarzPayCheckoutMutationOptions = <
     : { mutation: { mutationKey }, request: undefined };
 
   const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof createMarzPayCheckout>>,
-    { data: BodyType<MarzPayCheckoutInput> }
+    Awaited<ReturnType<typeof createNylonPayCheckout>>,
+    { data: BodyType<NylonPayCheckoutInput> }
   > = (props) => {
     const { data } = props ?? {};
 
-    return createMarzPayCheckout(data, requestOptions);
+    return createNylonPayCheckout(data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
 };
 
-export type CreateMarzPayCheckoutMutationResult = NonNullable<
-  Awaited<ReturnType<typeof createMarzPayCheckout>>
+export type CreateNylonPayCheckoutMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createNylonPayCheckout>>
 >;
-export type CreateMarzPayCheckoutMutationBody = BodyType<MarzPayCheckoutInput>;
-export type CreateMarzPayCheckoutMutationError = ErrorType<void>;
+export type CreateNylonPayCheckoutMutationBody =
+  BodyType<NylonPayCheckoutInput>;
+export type CreateNylonPayCheckoutMutationError = ErrorType<void>;
 
 /**
- * @summary Start a user-specific MarzPay mobile-money collection
+ * @summary Start a user-specific Nylon Pay mobile-money collection
  */
-export const useCreateMarzPayCheckout = <
+export const useCreateNylonPayCheckout = <
   TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof createMarzPayCheckout>>,
+    Awaited<ReturnType<typeof createNylonPayCheckout>>,
     TError,
-    { data: BodyType<MarzPayCheckoutInput> },
+    { data: BodyType<NylonPayCheckoutInput> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
-  Awaited<ReturnType<typeof createMarzPayCheckout>>,
+  Awaited<ReturnType<typeof createNylonPayCheckout>>,
   TError,
-  { data: BodyType<MarzPayCheckoutInput> },
+  { data: BodyType<NylonPayCheckoutInput> },
   TContext
 > => {
-  return useMutation(getCreateMarzPayCheckoutMutationOptions(options));
+  return useMutation(getCreateNylonPayCheckoutMutationOptions(options));
 };
 
 /**
- * @summary Receive a signed MarzPay payment callback
+ * @summary Start a Nylon Pay collection for developer API access
  */
-export const getReceiveMarzPayWebhookUrl = () => {
-  return `/api/payments/marzpay/webhook`;
+export const getCreateNylonDeveloperApiCheckoutUrl = () => {
+  return `/api/payments/nylon/developer-api-checkout`;
 };
 
-export const receiveMarzPayWebhook = async (
-  receiveMarzPayWebhookBody: ReceiveMarzPayWebhookBody,
+export const createNylonDeveloperApiCheckout = async (
+  nylonDeveloperApiCheckoutInput: NylonDeveloperApiCheckoutInput,
+  options?: RequestInit,
+): Promise<CreateNylonDeveloperApiCheckout201> => {
+  return customFetch<CreateNylonDeveloperApiCheckout201>(
+    getCreateNylonDeveloperApiCheckoutUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(nylonDeveloperApiCheckoutInput),
+    },
+  );
+};
+
+export const getCreateNylonDeveloperApiCheckoutMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createNylonDeveloperApiCheckout>>,
+    TError,
+    { data: BodyType<NylonDeveloperApiCheckoutInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createNylonDeveloperApiCheckout>>,
+  TError,
+  { data: BodyType<NylonDeveloperApiCheckoutInput> },
+  TContext
+> => {
+  const mutationKey = ["createNylonDeveloperApiCheckout"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createNylonDeveloperApiCheckout>>,
+    { data: BodyType<NylonDeveloperApiCheckoutInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createNylonDeveloperApiCheckout(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateNylonDeveloperApiCheckoutMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createNylonDeveloperApiCheckout>>
+>;
+export type CreateNylonDeveloperApiCheckoutMutationBody =
+  BodyType<NylonDeveloperApiCheckoutInput>;
+export type CreateNylonDeveloperApiCheckoutMutationError = ErrorType<void>;
+
+/**
+ * @summary Start a Nylon Pay collection for developer API access
+ */
+export const useCreateNylonDeveloperApiCheckout = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createNylonDeveloperApiCheckout>>,
+    TError,
+    { data: BodyType<NylonDeveloperApiCheckoutInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createNylonDeveloperApiCheckout>>,
+  TError,
+  { data: BodyType<NylonDeveloperApiCheckoutInput> },
+  TContext
+> => {
+  return useMutation(
+    getCreateNylonDeveloperApiCheckoutMutationOptions(options),
+  );
+};
+
+/**
+ * @summary Receive a signed Nylon Pay payment callback
+ */
+export const getReceiveNylonPayWebhookUrl = () => {
+  return `/api/payments/nylon/webhook`;
+};
+
+export const receiveNylonPayWebhook = async (
+  receiveNylonPayWebhookBody: ReceiveNylonPayWebhookBody,
   options?: RequestInit,
 ): Promise<void> => {
-  return customFetch<void>(getReceiveMarzPayWebhookUrl(), {
+  return customFetch<void>(getReceiveNylonPayWebhookUrl(), {
     ...options,
     method: "POST",
     headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(receiveMarzPayWebhookBody),
+    body: JSON.stringify(receiveNylonPayWebhookBody),
   });
 };
 
-export const getReceiveMarzPayWebhookMutationOptions = <
+export const getReceiveNylonPayWebhookMutationOptions = <
   TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof receiveMarzPayWebhook>>,
+    Awaited<ReturnType<typeof receiveNylonPayWebhook>>,
     TError,
-    { data: BodyType<ReceiveMarzPayWebhookBody> },
+    { data: BodyType<ReceiveNylonPayWebhookBody> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
-  Awaited<ReturnType<typeof receiveMarzPayWebhook>>,
+  Awaited<ReturnType<typeof receiveNylonPayWebhook>>,
   TError,
-  { data: BodyType<ReceiveMarzPayWebhookBody> },
+  { data: BodyType<ReceiveNylonPayWebhookBody> },
   TContext
 > => {
-  const mutationKey = ["receiveMarzPayWebhook"];
+  const mutationKey = ["receiveNylonPayWebhook"];
   const { mutation: mutationOptions, request: requestOptions } = options
     ? options.mutation &&
       "mutationKey" in options.mutation &&
@@ -525,45 +623,45 @@ export const getReceiveMarzPayWebhookMutationOptions = <
     : { mutation: { mutationKey }, request: undefined };
 
   const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof receiveMarzPayWebhook>>,
-    { data: BodyType<ReceiveMarzPayWebhookBody> }
+    Awaited<ReturnType<typeof receiveNylonPayWebhook>>,
+    { data: BodyType<ReceiveNylonPayWebhookBody> }
   > = (props) => {
     const { data } = props ?? {};
 
-    return receiveMarzPayWebhook(data, requestOptions);
+    return receiveNylonPayWebhook(data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
 };
 
-export type ReceiveMarzPayWebhookMutationResult = NonNullable<
-  Awaited<ReturnType<typeof receiveMarzPayWebhook>>
+export type ReceiveNylonPayWebhookMutationResult = NonNullable<
+  Awaited<ReturnType<typeof receiveNylonPayWebhook>>
 >;
-export type ReceiveMarzPayWebhookMutationBody =
-  BodyType<ReceiveMarzPayWebhookBody>;
-export type ReceiveMarzPayWebhookMutationError = ErrorType<void>;
+export type ReceiveNylonPayWebhookMutationBody =
+  BodyType<ReceiveNylonPayWebhookBody>;
+export type ReceiveNylonPayWebhookMutationError = ErrorType<void>;
 
 /**
- * @summary Receive a signed MarzPay payment callback
+ * @summary Receive a signed Nylon Pay payment callback
  */
-export const useReceiveMarzPayWebhook = <
+export const useReceiveNylonPayWebhook = <
   TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof receiveMarzPayWebhook>>,
+    Awaited<ReturnType<typeof receiveNylonPayWebhook>>,
     TError,
-    { data: BodyType<ReceiveMarzPayWebhookBody> },
+    { data: BodyType<ReceiveNylonPayWebhookBody> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
-  Awaited<ReturnType<typeof receiveMarzPayWebhook>>,
+  Awaited<ReturnType<typeof receiveNylonPayWebhook>>,
   TError,
-  { data: BodyType<ReceiveMarzPayWebhookBody> },
+  { data: BodyType<ReceiveNylonPayWebhookBody> },
   TContext
 > => {
-  return useMutation(getReceiveMarzPayWebhookMutationOptions(options));
+  return useMutation(getReceiveNylonPayWebhookMutationOptions(options));
 };
 
 /**

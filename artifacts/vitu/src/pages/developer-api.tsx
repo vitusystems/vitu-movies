@@ -148,7 +148,7 @@ export default function DeveloperApiPage() {
             setBusy(true); setError("");
             try {
               const token = await getToken();
-              const response = await fetch(`${basePath}/api/payments/marzpay/developer-api-checkout`, {
+              const response = await fetch(`${basePath}/api/payments/nylon/developer-api-checkout`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
                 body: JSON.stringify({}),

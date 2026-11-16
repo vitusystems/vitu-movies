@@ -58,7 +58,7 @@ paths:
         - in: query
           name: refresh
           required: false
-          description: Force a MarzPay status check for recent locally expired requests
+          description: Force a Nylon Pay status check for recent locally expired requests
           schema:
             type: boolean
       responses:
@@ -96,17 +96,17 @@ paths:
         "401":
           description: Admin authentication required
 
-  /payments/marzpay/checkout:
+  /payments/nylon/checkout:
     post:
-      operationId: createMarzPayCheckout
+      operationId: createNylonPayCheckout
       tags: [payments]
-      summary: Start a user-specific MarzPay mobile-money collection
+      summary: Start a user-specific Nylon Pay mobile-money collection
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/MarzPayCheckoutInput"
+              $ref: "#/components/schemas/NylonPayCheckoutInput"
       responses:
         "201":
           description: Collection initiated
@@ -136,21 +136,47 @@ paths:
         "401":
           description: Authentication required
         "502":
-          description: MarzPay rejected or could not receive the collection
+          description: Nylon Pay rejected or could not receive the collection
 
-  /payments/marzpay/webhook:
+  /payments/nylon/developer-api-checkout:
     post:
-      operationId: receiveMarzPayWebhook
+      operationId: createNylonDeveloperApiCheckout
       tags: [payments]
-      summary: Receive a signed MarzPay payment callback
+      summary: Start a Nylon Pay collection for developer API access
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NylonDeveloperApiCheckoutInput"
+      responses:
+        "201":
+          description: Collection initiated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, reference, expiresAt, message]
+                properties:
+                  success: { type: boolean }
+                  reference: { type: string }
+                  expiresAt: { type: string, format: date-time }
+                  message: { type: string }
+        "400":
+          description: The profile is invalid
+        "401":
+          description: Authentication required
+        "502":
+          description: Nylon Pay rejected or could not receive the collection
+
+  /payments/nylon/webhook:
+    post:
+      operationId: receiveNylonPayWebhook
+      tags: [payments]
+      summary: Receive a signed Nylon Pay payment callback
       parameters:
         - in: header
-          name: X-MarzPay-Timestamp
-          required: true
-          schema:
-            type: string
-        - in: header
-          name: X-MarzPay-Signature
+          name: X-Nylon-Signature
           required: true
           schema:
             type: string
@@ -2049,13 +2075,16 @@ components:
         stage: { type: string }
         error: { type: [string, "null"] }
         playbackUrl: { type: [string, "null"] }
-    MarzPayCheckoutInput:
+    NylonPayCheckoutInput:
       type: object
       properties:
         planId:
           type: integer
           minimum: 1
       required: [planId]
+    NylonDeveloperApiCheckoutInput:
+      type: object
+      additionalProperties: false
 
     PaymentHistoryItem:
       type: object

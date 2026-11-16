@@ -62,7 +62,7 @@ export default function SubscribeScreen() {
       const result = await customFetch<{
         message: string;
         redirectUrl: string | null;
-      }>("/api/payments/marzpay/checkout", {
+      }>("/api/payments/nylon/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ planId }),

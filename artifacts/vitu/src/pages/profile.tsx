@@ -90,7 +90,7 @@ function paymentStatusLabel(status: string): string {
   if (isPaidPayment(status)) return "Paid";
   if (status === "pending") return "Awaiting confirmation";
   if (status === "expired") return "Expired";
-  if (status === "cancelled") return "Cancelled by MarzPay";
+  if (status === "cancelled") return "Cancelled";
   return "Failed";
 }
 
@@ -324,10 +324,10 @@ function ProfileContent() {
             </p>
             <p className="text-sm text-muted-foreground">
               {payment.statusReason ?? (pending
-                ? "Waiting for MarzPay to confirm. Approve the mobile-money prompt on your phone."
+                ? "Waiting for Nylon Pay to confirm. Approve the mobile-money prompt on your phone."
                 : paid
                   ? "Payment confirmed and subscription active."
-                  : "MarzPay could not confirm this payment. You can start a new payment.")}
+                  : "Nylon Pay could not confirm this payment. You can start a new payment.")}
             </p>
             {pending && countdown && (
               <p className="flex items-center gap-1.5 text-xs font-medium text-amber-300">
@@ -362,7 +362,7 @@ function ProfileContent() {
                 onClick={() => void paymentRefreshRef.current(true)}
               >
                 <RefreshCw size={14} className={paymentRefreshing ? "animate-spin" : ""} />
-                {pending ? "Check status" : "Check with MarzPay"}
+                {pending ? "Check status" : "Check with Nylon Pay"}
               </Button>
             ) : (
               <a href="/subscribe">

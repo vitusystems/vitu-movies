@@ -86,7 +86,7 @@ export default function Subscribe() {
       const token = await getToken();
       if (!token) throw new Error("Sign in again to continue.");
       const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
-      const response = await fetch(`${basePath}/api/payments/marzpay/checkout`, {
+      const response = await fetch(`${basePath}/api/payments/nylon/checkout`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -108,7 +108,7 @@ export default function Subscribe() {
       paymentWindow?.close();
       toast({
         title: "Payment request sent",
-        description: result.message ?? "Approve the mobile-money prompt. Your plan will update automatically when MarzPay confirms payment.",
+        description: result.message ?? "Approve the mobile-money prompt. Your plan will update automatically when Nylon Pay confirms payment.",
       });
     } catch (error) {
       paymentWindow?.close();

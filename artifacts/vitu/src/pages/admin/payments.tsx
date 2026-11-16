@@ -191,7 +191,7 @@ export default function AdminPayments() {
 
         {pendingCount > 0 && (
           <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 px-4 py-3 text-sm text-amber-300">
-            {pendingCount} payment{pendingCount === 1 ? "" : "s"} waiting for MarzPay confirmation. Access is activated automatically after a verified successful callback; admins cannot approve payments manually.
+            {pendingCount} payment{pendingCount === 1 ? "" : "s"} waiting for Nylon Pay confirmation. Access is activated automatically after a verified successful callback; admins cannot approve payments manually.
           </div>
         )}
 
@@ -320,7 +320,7 @@ export default function AdminPayments() {
           <CardHeader>
             <CardTitle>Payment records</CardTitle>
             <CardDescription>
-              {confirmedRows.length} confirmed record{confirmedRows.length === 1 ? "" : "s"} with receipts available. Pending records update automatically after MarzPay confirms payment.
+              {confirmedRows.length} confirmed record{confirmedRows.length === 1 ? "" : "s"} with receipts available. Pending records update automatically after Nylon Pay confirms payment.
             </CardDescription>
           </CardHeader>
           <CardContent className="p-0">
@@ -370,7 +370,7 @@ export default function AdminPayments() {
                             : isFailed
                               ? "border-none bg-destructive/15 text-destructive"
                               : "border-none bg-amber-500/15 text-amber-400"}>
-                            {isPaid ? "Paid" : isExpired ? "Expired" : isCancelled ? "Cancelled by MarzPay" : isFailed ? "Failed" : "Awaiting confirmation"}
+                            {isPaid ? "Paid" : isExpired ? "Expired" : isCancelled ? "Cancelled" : isFailed ? "Failed" : "Awaiting confirmation"}
                           </Badge>
                           {payment.statusReason && (
                             <p className="mt-1 max-w-56 text-xs text-muted-foreground">{payment.statusReason}</p>
