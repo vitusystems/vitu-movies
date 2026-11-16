@@ -8,7 +8,7 @@ const playStoreUrl =
   "https://play.google.com/store/apps/details?id=com.movies.vitusystems";
 
 export function AppInstallAccessGate({ children }: { children: ReactNode }) {
-  const { isLoaded, isSignedIn, userId, getToken } = useAuth();
+  const { isLoaded, isSignedIn, userId } = useAuth();
   const [installRequired, setInstallRequired] = useState(false);
 
   const checkInstallStatus = useCallback(async () => {
@@ -18,27 +18,31 @@ export function AppInstallAccessGate({ children }: { children: ReactNode }) {
     }
 
     try {
-      const token = await getToken();
-      if (!token) return;
       const response = await fetch(`${basePath}/api/users/me`, {
-        headers: { Authorization: `Bearer ${token}` },
         cache: "no-store",
+        credentials: "same-origin",
       });
       if (!response.ok) return;
 
       const user = (await response.json()) as {
         requiresAndroidAppInstall?: boolean;
       };
-      setInstallRequired(user.requiresAndroidAppInstall === true);
+      const required = user.requiresAndroidAppInstall === true;
+      setInstallRequired(required);
     } catch {
       // Keep sign-in and normal browsing available if the account check is offline.
     }
-  }, [getToken, isLoaded, isSignedIn, userId]);
+  }, [isLoaded, isSignedIn, userId]);
 
   useEffect(() => {
     if (!isLoaded) return;
+    if (!isSignedIn) {
+      setInstallRequired(false);
+      return;
+    }
+    setInstallRequired(true);
     void checkInstallStatus();
-  }, [checkInstallStatus, isLoaded]);
+  }, [checkInstallStatus, isLoaded, isSignedIn, userId]);
 
   useEffect(() => {
     if (!installRequired) return;
@@ -59,7 +63,7 @@ export function AppInstallAccessGate({ children }: { children: ReactNode }) {
         <aside
           role="region"
           aria-label="Get the Vitu Movies Android app"
-          className="fixed inset-x-0 bottom-0 z-[60] border-t border-primary/40 bg-background/95 px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] shadow-[0_-8px_30px_rgba(0,0,0,0.22)] backdrop-blur md:hidden"
+          className="fixed inset-x-0 bottom-0 z-[60] min-h-[calc(4rem+env(safe-area-inset-bottom))] border-t border-primary/40 bg-background/95 px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] shadow-[0_-8px_30px_rgba(0,0,0,0.22)] backdrop-blur md:hidden"
           data-testid="get-android-app-banner"
         >
           <div className="mx-auto flex max-w-screen-sm items-center gap-3">

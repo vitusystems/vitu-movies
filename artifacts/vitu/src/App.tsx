@@ -3,7 +3,7 @@ import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ClerkProvider, SignIn, useClerk, useUser, useAuth } from "@clerk/react";
+import { ClerkProvider, SignIn, useClerk, useUser } from "@clerk/react";
 import { ThemeProvider } from "next-themes";
 import { setAdminTokenGetter } from "@workspace/api-client-react";
 import { UploadWindowManager } from "@/components/upload-window-manager";
@@ -180,7 +180,6 @@ function ReferralCapture() {
 
 function UserSyncOnSignIn() {
   const { user, isLoaded, isSignedIn } = useUser();
-  const { getToken } = useAuth();
   const syncedRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -190,9 +189,6 @@ function UserSyncOnSignIn() {
     async function sync() {
       if (!user) return;
       try {
-        const token = await getToken();
-        if (!token) return;
-
         // Pick up referral code (captured on landing in ReferralCapture, even pre-signup)
         let refCode: string | null = null;
         try {
@@ -203,9 +199,7 @@ function UserSyncOnSignIn() {
           ? `${basePath}/api/users/me?ref=${encodeURIComponent(refCode)}`
           : `${basePath}/api/users/me`;
 
-        const meRes = await fetch(meUrl, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const meRes = await fetch(meUrl, { credentials: "same-origin" });
 
         // Only clear pending ref on a successful response so transient errors don't lose attribution
         if (meRes.ok && refCode) {
@@ -223,10 +217,8 @@ function UserSyncOnSignIn() {
 
         await fetch(`${basePath}/api/users/me`, {
           method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
           body: JSON.stringify(updates),
         });
 
@@ -235,7 +227,7 @@ function UserSyncOnSignIn() {
         if (!sessionStorage.getItem(sessionKey)) {
           await fetch(`${basePath}/api/users/signin-event`, {
             method: "POST",
-            headers: { Authorization: `Bearer ${token}` },
+            credentials: "same-origin",
           }).catch(() => {});
           try { sessionStorage.setItem(sessionKey, "1"); } catch {}
         }
@@ -245,14 +237,13 @@ function UserSyncOnSignIn() {
     }
 
     sync();
-  }, [isLoaded, isSignedIn, user, getToken]);
+  }, [isLoaded, isSignedIn, user]);
 
   return null;
 }
 
 function PresenceHeartbeat() {
   const { isSignedIn, isLoaded } = useUser();
-  const { getToken } = useAuth();
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -262,19 +253,17 @@ function PresenceHeartbeat() {
     if (!visitorId) return;
     const ping = async () => {
       try {
-        const token = isSignedIn ? await getToken() : null;
-        if (cancelled || (isSignedIn && !token)) return;
-        const headers: Record<string, string> = { "Content-Type": "application/json" };
-        if (token) headers.Authorization = `Bearer ${token}`;
+        if (cancelled) return;
         await fetch(`${basePath}/api/users/anonymous-heartbeat`, {
           method: "POST",
-          headers,
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
           body: JSON.stringify({ visitorId }),
         });
-        if (token) {
+        if (isSignedIn) {
           await fetch(`${basePath}/api/users/heartbeat`, {
             method: "POST",
-            headers: { Authorization: `Bearer ${token}` },
+            credentials: "same-origin",
           });
         }
       } catch {}
@@ -290,7 +279,7 @@ function PresenceHeartbeat() {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [isSignedIn, isLoaded, getToken]);
+  }, [isSignedIn, isLoaded]);
 
   return null;
 }
