@@ -1,106 +1,85 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { useAuth, useClerk } from "@clerk/react";
+import { useAuth } from "@clerk/react";
+import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 const playStoreUrl =
   "https://play.google.com/store/apps/details?id=com.movies.vitusystems";
 
-type AccessState = "checking" | "allowed" | "required" | "error";
-
 export function AppInstallAccessGate({ children }: { children: ReactNode }) {
   const { isLoaded, isSignedIn, userId, getToken } = useAuth();
-  const { signOut } = useClerk();
-  const [state, setState] = useState<AccessState>("checking");
+  const [installRequired, setInstallRequired] = useState(false);
 
-  const checkAccess = useCallback(async () => {
+  const checkInstallStatus = useCallback(async () => {
     if (!isLoaded || !isSignedIn || !userId) {
-      setState("allowed");
+      setInstallRequired(false);
       return;
     }
 
     try {
       const token = await getToken();
-      if (!token) throw new Error("Sign-in token is unavailable.");
-
+      if (!token) return;
       const response = await fetch(`${basePath}/api/users/me`, {
         headers: { Authorization: `Bearer ${token}` },
         cache: "no-store",
       });
-      if (!response.ok) throw new Error("Could not verify your app sign-in.");
+      if (!response.ok) return;
 
       const user = (await response.json()) as {
         requiresAndroidAppInstall?: boolean;
       };
-      setState(user.requiresAndroidAppInstall ? "required" : "allowed");
+      setInstallRequired(user.requiresAndroidAppInstall === true);
     } catch {
-      setState("error");
+      // Keep sign-in and normal browsing available if the account check is offline.
     }
   }, [getToken, isLoaded, isSignedIn, userId]);
 
   useEffect(() => {
     if (!isLoaded) return;
-    setState(isSignedIn ? "checking" : "allowed");
-    void checkAccess();
-  }, [checkAccess, isLoaded, isSignedIn, userId]);
+    void checkInstallStatus();
+  }, [checkInstallStatus, isLoaded]);
 
   useEffect(() => {
-    if (state !== "required") return;
+    if (!installRequired) return;
 
-    const interval = window.setInterval(() => void checkAccess(), 5000);
-    const onFocus = () => void checkAccess();
+    const interval = window.setInterval(() => void checkInstallStatus(), 5000);
+    const onFocus = () => void checkInstallStatus();
     window.addEventListener("focus", onFocus);
     return () => {
       window.clearInterval(interval);
       window.removeEventListener("focus", onFocus);
     };
-  }, [checkAccess, state]);
-
-  if (!isLoaded || !isSignedIn || state === "allowed") return <>{children}</>;
+  }, [checkInstallStatus, installRequired]);
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
-      <section
-        className="w-full max-w-md rounded-2xl border border-border bg-card p-7 text-center shadow-2xl"
-        aria-labelledby="app-install-title"
-      >
-        <div className="mb-5 text-xl font-black tracking-tight text-primary">VITU</div>
-        <h1 id="app-install-title" className="text-2xl font-bold text-foreground">
-          {state === "checking"
-            ? "Checking your app access"
-            : state === "error"
-              ? "Could not verify app sign-in"
-              : "Install Vitu Movies to continue"}
-        </h1>
-        <p className="mt-3 text-sm leading-6 text-muted-foreground">
-          {state === "checking"
-            ? "Please wait while we check your account."
-            : state === "error"
-              ? "Check your connection and try again."
-              : "Install the Android app, then sign in with this same account. This page will unlock automatically."}
-        </p>
-        {state === "required" && (
-          <Button asChild className="mt-6 w-full">
-            <a href={playStoreUrl} target="_blank" rel="noopener noreferrer">
-              Install from Google Play
-            </a>
-          </Button>
-        )}
-        {state === "error" && (
-          <Button className="mt-6 w-full" onClick={() => void checkAccess()}>
-            Try again
-          </Button>
-        )}
-        {state !== "checking" && (
-          <Button
-            variant="ghost"
-            className="mt-3 w-full"
-            onClick={() => void signOut()}
-          >
-            Sign out
-          </Button>
-        )}
-      </section>
-    </main>
+    <>
+      {children}
+      {isLoaded && isSignedIn && installRequired && (
+        <aside
+          role="region"
+          aria-label="Get the Vitu Movies Android app"
+          className="fixed inset-x-0 bottom-0 z-[60] border-t border-primary/40 bg-background/95 px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] shadow-[0_-8px_30px_rgba(0,0,0,0.22)] backdrop-blur md:hidden"
+          data-testid="get-android-app-banner"
+        >
+          <div className="mx-auto flex max-w-screen-sm items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+              <Download size={18} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold">Get the Vitu Movies app</p>
+              <p className="text-xs text-muted-foreground">
+                Install from Google Play and sign in to your account.
+              </p>
+            </div>
+            <Button asChild size="sm" className="shrink-0">
+              <a href={playStoreUrl} target="_blank" rel="noopener noreferrer">
+                Get app
+              </a>
+            </Button>
+          </div>
+        </aside>
+      )}
+    </>
   );
 }
