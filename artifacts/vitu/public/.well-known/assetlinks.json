@@ -1,13 +1,16 @@
 [
   {
     "relation": [
-      "delegate_permission/common.handle_all_urls"
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
     ],
     "target": {
       "namespace": "android_app",
       "package_name": "com.movies.vitusystems",
       "sha256_cert_fingerprints": [
-        "44:53:31:FE:E9:C2:D3:87:7E:9A:81:E4:F4:75:7D:01:08:2B:5E:39:03:42:62:29:4A:11:1F:13:35:5D:C5:8A"
+        "44:53:31:FE:E9:C2:D3:87:7E:9A:81:E4:F4:75:7D:01:08:2B:5E:39:03:42:62:29:4A:11:1F:13:35:5D:C5:8A",
+        "74:37:7D:E0:B9:8E:38:AE:23:99:35:DF:F2:F6:C2:BE:38:93:09:17:3B:FA:3D:7A:59:F7:23:09:1C:2A:AC:CD",
+        "82:FE:7F:6A:F6:43:8C:6D:87:B7:A3:D3:1C:C8:01:25:3F:12:D6:48:29:15:54:DC:08:68:76:D1:0B:6F:97:CA"
       ]
     }
   }
