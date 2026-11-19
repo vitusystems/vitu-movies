@@ -794,15 +794,21 @@ router.put("/:id", requireAdmin, async (req, res) => {
   const [movie] = await db.update(moviesTable)
     .set({
       ...movieValues,
-      isPublished: videosReady || (existing.isPublished
-        && updatedVideoUrl === existing.videoUrl
-        && JSON.stringify(episodeVideoUrls(updatedSeasons)) === JSON.stringify(episodeVideoUrls(existing.seasons))),
+      isPublished: existing.isPublished && (
+        videosReady
+        || (updatedVideoUrl === existing.videoUrl
+          && JSON.stringify(episodeVideoUrls(updatedSeasons)) === JSON.stringify(episodeVideoUrls(existing.seasons)))
+      ),
     } as any)
     .where(eq(moviesTable.id, params.data.id))
     .returning();
   if (!movie) return res.status(404).json({ error: "Movie not found" });
+  if (!existing.isPublished && videosReady) {
+    await publishMovieWhenReady(movie.id);
+  }
+  const [currentMovie] = await db.select().from(moviesTable).where(eq(moviesTable.id, movie.id)).limit(1);
   const likeCounts = await getLikeCounts([movie.id]);
-  return res.json(await formatMovie(movie, req, likeCounts.get(movie.id) ?? 0));
+  return res.json(await formatMovie(currentMovie ?? movie, req, likeCounts.get(movie.id) ?? 0));
 });
 
 router.delete("/:id", requireAdmin, async (req, res) => {

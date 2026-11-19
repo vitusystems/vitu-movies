@@ -1,7 +1,8 @@
-import { and, eq } from "drizzle-orm";
-import { db, moviesTable, seasonsSchema } from "@workspace/db";
+import { and, eq, isNotNull } from "drizzle-orm";
+import { db, movieSearchesTable, moviesTable, seasonsSchema, usersTable } from "@workspace/db";
 import { headObject, keyFromPublicUrl, isValidStoredVideoKey } from "./wasabi";
-import { sendPushToAll } from "./push-helpers";
+import { normalizeMovieSearchText } from "./movie-search-normalization";
+import { sendPushToAllExcept, sendPushToUser } from "./push-helpers";
 import { logger } from "./logger";
 
 export class InvalidMovieVideoSourceError extends Error {}
@@ -80,7 +81,7 @@ export async function notifyPublishedMovie(movie: typeof moviesTable.$inferSelec
     : tagline;
   const image = movie.imageUrl.startsWith("https://") ? movie.imageUrl : undefined;
 
-  await sendPushToAll({
+  const broadcast = {
     title: `🎬 New Movie: ${movie.title}`,
     body,
     url: `/movie/${movie.id}`,
@@ -91,7 +92,60 @@ export async function notifyPublishedMovie(movie: typeof moviesTable.$inferSelec
       { action: "watch", title: "Watch Now" },
       { action: "dismiss", title: "Dismiss" },
     ],
-  });
+  };
+
+  let personalizedRecipients: string[] = [];
+  try {
+    personalizedRecipients = await notifySearchersOfPublishedMovie(movie, image);
+  } catch (error) {
+    logger.error({ err: error, movieId: movie.id }, "Failed to notify viewers who searched for this movie");
+  }
+  await sendPushToAllExcept(personalizedRecipients, broadcast);
+}
+
+async function notifySearchersOfPublishedMovie(
+  movie: typeof moviesTable.$inferSelect,
+  image: string | undefined,
+): Promise<string[]> {
+  const searches = await db
+    .selectDistinct({
+      normalizedQuery: movieSearchesTable.normalizedQuery,
+      clerkUserId: usersTable.clerkUserId,
+    })
+    .from(movieSearchesTable)
+    .innerJoin(usersTable, eq(movieSearchesTable.userId, usersTable.id))
+    .where(and(
+      eq(movieSearchesTable.isFound, false),
+      isNotNull(usersTable.clerkUserId),
+    ));
+
+  const searchableFields = [
+    movie.title,
+    movie.actors ?? "",
+    movie.vj ?? "",
+    movie.description,
+    String(movie.year),
+  ].map(normalizeMovieSearchText);
+  const matchingUsers = Array.from(new Set(
+    searches
+      .filter((search) => searchableFields.some((field) => field.includes(search.normalizedQuery)))
+      .map((search) => search.clerkUserId)
+      .filter((clerkUserId): clerkUserId is string => Boolean(clerkUserId)),
+  ));
+
+  const results = await Promise.all(matchingUsers.map(async (clerkUserId) => {
+    const result = await sendPushToUser(clerkUserId, {
+      title: `Available now: ${movie.title}`,
+      body: "A movie you searched for is now available on Vitu Movies.",
+      url: `/movie/${movie.id}`,
+      image,
+      tag: `movie-availability-${movie.id}`,
+      data: { movieId: movie.id, kind: "search-availability" },
+    });
+    return result.sent > 0 ? clerkUserId : null;
+  }));
+
+  return results.filter((clerkUserId): clerkUserId is string => clerkUserId !== null);
 }
 
 export async function publishMovieWhenReady(movieId: number): Promise<"not-found" | "not-ready" | "already-published" | "published"> {

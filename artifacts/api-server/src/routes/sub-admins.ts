@@ -608,8 +608,10 @@ router.put("/me/movies/:id", requireSubAdmin, async (req: SubAdminAuthedRequest,
     externalMovieUrl: b.externalMovieUrl === undefined ? existing.externalMovieUrl : b.externalMovieUrl,
     streamingDetails: b.streamingDetails === undefined ? existing.streamingDetails : b.streamingDetails,
     vj: isClearCopy ? null : req.subAdmin!.displayName,
-    isPublished: videosReady || (existing.isPublished && updatedVideoUrl === existing.videoUrl
-      && JSON.stringify(episodeVideoUrls(isSeries ? updatedSeasons : null)) === JSON.stringify(episodeVideoUrls(existing.seasons))),
+    isPublished: existing.isPublished && (
+      videosReady || (updatedVideoUrl === existing.videoUrl
+        && JSON.stringify(episodeVideoUrls(isSeries ? updatedSeasons : null)) === JSON.stringify(episodeVideoUrls(existing.seasons)))
+    ),
   }).where(eq(moviesTable.id, existing.id)).returning({ id: moviesTable.id });
   if (videosReady) await publishMovieWhenReady(existing.id);
   res.json({ id: updated.id });

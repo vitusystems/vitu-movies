@@ -78,6 +78,17 @@ export async function sendPushToAll(payload: PushPayload) {
   return sendPushToSubscriptions(subscriptions, payload);
 }
 
+export async function sendPushToAllExcept(clerkUserIds: string[], payload: PushPayload) {
+  const excludedUsers = new Set(clerkUserIds);
+  const subscriptions = await db.select().from(pushSubscriptionsTable);
+  return sendPushToSubscriptions(
+    subscriptions.filter((subscription) =>
+      !subscription.clerkUserId || !excludedUsers.has(subscription.clerkUserId),
+    ),
+    payload,
+  );
+}
+
 export async function sendPushToUser(clerkUserId: string, payload: PushPayload) {
   const subscriptions = await db
     .select()

@@ -30,6 +30,7 @@ import {
 import { getAnalytics, type Range } from "../lib/analytics";
 import { issueAdminToken, revokeAdminToken, requireAdmin } from "../lib/admin-auth";
 import { randomUUID, timingSafeEqual } from "crypto";
+import { normalizeMovieSearchText } from "../lib/movie-search-normalization";
 
 const ONLINE_WINDOW_MINUTES = 2;
 
@@ -185,7 +186,7 @@ router.get("/searches", async (_req, res): Promise<void> => {
       movie.vj ?? "",
       movie.description,
       String(movie.year),
-    ].map((field) => field.toLowerCase()),
+    ].map(normalizeMovieSearchText),
   }));
   const matchedMovieTitles = new Map<string, string>();
   for (const group of groups.values()) {

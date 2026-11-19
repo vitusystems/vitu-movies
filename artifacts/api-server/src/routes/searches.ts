@@ -3,12 +3,9 @@ import { getAuth } from "@clerk/express";
 import { and, eq, or, sql } from "drizzle-orm";
 import { db, movieSearchesTable, moviesTable, usersTable } from "@workspace/db";
 import { RecordMovieSearchBody, RecordMovieSearchResponse } from "@workspace/api-zod";
+import { normalizeMovieSearchText } from "../lib/movie-search-normalization";
 
 const router = Router();
-
-function normalizeQuery(query: string): string {
-  return query.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().replace(/\s+/g, " ").trim();
-}
 
 router.post("/", async (req, res): Promise<void> => {
   const parsed = RecordMovieSearchBody.safeParse(req.body);
@@ -18,7 +15,7 @@ router.post("/", async (req, res): Promise<void> => {
   }
 
   const query = parsed.data.query.trim().slice(0, 120);
-  const normalizedQuery = normalizeQuery(query);
+  const normalizedQuery = normalizeMovieSearchText(query);
   if (normalizedQuery.length < 2) {
     res.status(400).json({ error: "Search query is too short" });
     return;
