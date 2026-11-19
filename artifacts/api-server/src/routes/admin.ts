@@ -54,6 +54,7 @@ function safeStrEq(a: string, b: string): boolean {
 
 // Protect every /admin/* route except /login and /logout.
 router.use((req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
   if (req.path === "/login" || req.path === "/logout") return next();
   return requireAdmin(req, res, next);
 });

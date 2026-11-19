@@ -38,7 +38,7 @@ export async function adminJson<T = any>(path: string, opts: RequestInit = {}): 
     if (tok) headers.set("x-admin-token", tok);
   } catch {}
   if (opts.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  const res = await fetch(`${basePath}${path}`, { ...opts, headers });
+  const res = await fetch(`${basePath}${path}`, { ...opts, headers, cache: opts.cache ?? "no-store" });
   const text = await res.text();
   let data: any = null;
   try { data = text ? JSON.parse(text) : null; } catch {}
