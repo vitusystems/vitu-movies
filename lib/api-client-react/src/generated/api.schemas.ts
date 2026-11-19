@@ -1226,6 +1226,8 @@ export interface AdminMovieSearchUser {
 export interface AdminMovieSearchGroup {
   query: string;
   isFound: boolean;
+  /** @nullable */
+  matchedMovieTitle: string | null;
   searchCount: number;
   lastSearchedAt: string;
   users: AdminMovieSearchUser[];

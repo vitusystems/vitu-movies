@@ -993,6 +993,7 @@ export const ListAdminMovieSearchesResponse = zod.object({
     zod.object({
       query: zod.string(),
       isFound: zod.boolean(),
+      matchedMovieTitle: zod.string().nullable(),
       searchCount: zod.number(),
       lastSearchedAt: zod.coerce.date(),
       users: zod.array(
@@ -1010,6 +1011,7 @@ export const ListAdminMovieSearchesResponse = zod.object({
     zod.object({
       query: zod.string(),
       isFound: zod.boolean(),
+      matchedMovieTitle: zod.string().nullable(),
       searchCount: zod.number(),
       lastSearchedAt: zod.coerce.date(),
       users: zod.array(

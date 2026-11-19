@@ -3953,12 +3953,14 @@ components:
           format: date-time
     AdminMovieSearchGroup:
       type: object
-      required: [query, isFound, searchCount, lastSearchedAt, users]
+      required: [query, isFound, matchedMovieTitle, searchCount, lastSearchedAt, users]
       properties:
         query:
           type: string
         isFound:
           type: boolean
+        matchedMovieTitle:
+          type: ["string", "null"]
         searchCount:
           type: integer
         lastSearchedAt:

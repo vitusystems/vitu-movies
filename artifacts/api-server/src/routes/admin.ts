@@ -116,23 +116,21 @@ router.get("/searches", async (_req, res): Promise<void> => {
   };
   type SearchGroup = {
     query: string;
-    isFound: boolean;
+    normalizedQuery: string;
     searchCount: number;
     lastSearchedAt: string;
     users: Map<string, SearchUser>;
   };
   const groups = new Map<string, SearchGroup>();
-  const [aggregates, userAggregates] = await Promise.all([
+  const [aggregates, userAggregates, publishedMovies] = await Promise.all([
     db.select({
       query: max(movieSearchesTable.query),
       normalizedQuery: movieSearchesTable.normalizedQuery,
-      isFound: movieSearchesTable.isFound,
       searchCount: count(),
       lastSearchedAt: max(movieSearchesTable.createdAt),
-    }).from(movieSearchesTable).groupBy(movieSearchesTable.normalizedQuery, movieSearchesTable.isFound),
+    }).from(movieSearchesTable).groupBy(movieSearchesTable.normalizedQuery),
     db.select({
       normalizedQuery: movieSearchesTable.normalizedQuery,
-      isFound: movieSearchesTable.isFound,
       userId: usersTable.id,
       name: usersTable.name,
       email: usersTable.email,
@@ -142,26 +140,32 @@ router.get("/searches", async (_req, res): Promise<void> => {
       .leftJoin(usersTable, eq(movieSearchesTable.userId, usersTable.id))
       .groupBy(
         movieSearchesTable.normalizedQuery,
-        movieSearchesTable.isFound,
         usersTable.id,
         usersTable.name,
         usersTable.email,
       ),
+    db.select({
+      title: moviesTable.title,
+      actors: moviesTable.actors,
+      vj: moviesTable.vj,
+      description: moviesTable.description,
+      year: moviesTable.year,
+    }).from(moviesTable)
+      .where(eq(moviesTable.isPublished, true))
+      .orderBy(moviesTable.title),
   ]);
 
   for (const row of aggregates) {
-    const key = `${row.isFound ? "found" : "missing"}:${row.normalizedQuery}`;
-    groups.set(key, {
+    groups.set(row.normalizedQuery, {
       query: row.query ?? row.normalizedQuery,
-      isFound: row.isFound,
+      normalizedQuery: row.normalizedQuery,
       searchCount: Number(row.searchCount),
       lastSearchedAt: row.lastSearchedAt?.toISOString() ?? new Date(0).toISOString(),
       users: new Map(),
     });
   }
   for (const row of userAggregates) {
-    const key = `${row.isFound ? "found" : "missing"}:${row.normalizedQuery}`;
-    const group = groups.get(key);
+    const group = groups.get(row.normalizedQuery);
     if (!group) continue;
     const user: SearchUser = {
       userId: row.userId,
@@ -173,9 +177,28 @@ router.get("/searches", async (_req, res): Promise<void> => {
     group.users.set(row.userId === null ? "anonymous" : String(row.userId), user);
   }
 
+  const searchableMovies = publishedMovies.map((movie) => ({
+    title: movie.title,
+    fields: [
+      movie.title,
+      movie.actors ?? "",
+      movie.vj ?? "",
+      movie.description,
+      String(movie.year),
+    ].map((field) => field.toLowerCase()),
+  }));
+  const matchedMovieTitles = new Map<string, string>();
+  for (const group of groups.values()) {
+    const match = searchableMovies.find((movie) =>
+      movie.fields.some((field) => field.includes(group.normalizedQuery)),
+    );
+    if (match) matchedMovieTitles.set(group.normalizedQuery, match.title);
+  }
+
   const toResponse = (group: SearchGroup) => ({
     query: group.query,
-    isFound: group.isFound,
+    isFound: matchedMovieTitles.has(group.normalizedQuery),
+    matchedMovieTitle: matchedMovieTitles.get(group.normalizedQuery) ?? null,
     searchCount: group.searchCount,
     lastSearchedAt: group.lastSearchedAt,
     users: Array.from(group.users.values()).sort((a, b) => b.searchCount - a.searchCount),
@@ -186,8 +209,8 @@ router.get("/searches", async (_req, res): Promise<void> => {
   );
 
   res.json(ListAdminMovieSearchesResponse.parse({
-    found: sorted.filter((group) => group.isFound).map(toResponse),
-    missing: sorted.filter((group) => !group.isFound).map(toResponse),
+    found: sorted.filter((group) => matchedMovieTitles.has(group.normalizedQuery)).map(toResponse),
+    missing: sorted.filter((group) => !matchedMovieTitles.has(group.normalizedQuery)).map(toResponse),
   }));
 });
 

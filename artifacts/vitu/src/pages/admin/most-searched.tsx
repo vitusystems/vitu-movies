@@ -47,7 +47,13 @@ export default function AdminMostSearched() {
               See which movie searches match the library and which titles may need uploading.
             </p>
           </div>
-          <Button variant="outline" onClick={() => void loadSearches(true)} disabled={isRefreshing} className="gap-2 self-start">
+          <Button
+            variant="outline"
+            onClick={() => void loadSearches(true)}
+            disabled={isRefreshing}
+            className="gap-2 self-start"
+            data-testid="button-refresh-searches"
+          >
             <RefreshCw size={15} className={isRefreshing ? "animate-spin" : ""} />
             Refresh
           </Button>
@@ -59,10 +65,10 @@ export default function AdminMostSearched() {
         </div>
 
         <div className="flex gap-2 border-b border-border">
-          <StatusTab active={status === "missing"} onClick={() => setStatus("missing")} icon={X}>
+          <StatusTab active={status === "missing"} onClick={() => setStatus("missing")} icon={X} data-testid="tab-missing-searches">
             Missing searches ({data?.missing.length ?? 0})
           </StatusTab>
-          <StatusTab active={status === "found"} onClick={() => setStatus("found")} icon={Check}>
+          <StatusTab active={status === "found"} onClick={() => setStatus("found")} icon={Check} data-testid="tab-available-searches">
             Found searches ({data?.found.length ?? 0})
           </StatusTab>
         </div>
@@ -116,16 +122,18 @@ function SummaryCard({ title, count, icon: Icon }: { title: string; count: numbe
   );
 }
 
-function StatusTab({ active, onClick, icon: Icon, children }: {
+function StatusTab({ active, onClick, icon: Icon, children, "data-testid": testId }: {
   active: boolean;
   onClick: () => void;
   icon: typeof Check;
   children: ReactNode;
+  "data-testid": string;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      data-testid={testId}
       className={`inline-flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-medium transition-colors ${
         active ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"
       }`}
@@ -139,19 +147,32 @@ function StatusTab({ active, onClick, icon: Icon, children }: {
 
 function SearchGroupCard({ group }: { group: AdminMovieSearchGroup }) {
   return (
-    <Card className="border-border/60">
+    <Card className="border-border/60" data-testid={`card-search-group-${group.query}`}>
       <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0 pb-3">
         <div className="min-w-0">
-          <CardTitle className="break-words text-lg">{group.query}</CardTitle>
+          <CardTitle className="break-words text-lg" data-testid={`text-search-query-${group.query}`}>{group.query}</CardTitle>
           <time className="mt-1 block text-xs text-muted-foreground" dateTime={group.lastSearchedAt}>
             Last searched {new Date(group.lastSearchedAt).toLocaleString()}
           </time>
         </div>
-        <Badge variant={group.isFound ? "secondary" : "destructive"} className="shrink-0">
-          {group.searchCount} search{group.searchCount === 1 ? "" : "es"}
-        </Badge>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+          <Badge
+            variant={group.isFound ? "secondary" : "destructive"}
+            data-testid={`status-search-group-${group.query}`}
+          >
+            {group.isFound ? "Available now" : "Still missing"}
+          </Badge>
+          <Badge variant="outline">
+            {group.searchCount} search{group.searchCount === 1 ? "" : "es"}
+          </Badge>
+        </div>
       </CardHeader>
       <CardContent className="space-y-3 pt-0">
+        {group.matchedMovieTitle && (
+          <p className="text-sm text-muted-foreground" data-testid={`text-matched-movie-${group.query}`}>
+            Available movie: <span className="font-medium text-foreground">{group.matchedMovieTitle}</span>
+          </p>
+        )}
         <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           <Users size={14} /> Searchers
         </div>
