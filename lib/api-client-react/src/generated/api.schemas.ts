@@ -832,6 +832,16 @@ export interface AdminStats {
   onlineAnonymousUsers: number;
 }
 
+export interface AdminNavigationCounts {
+  users: number;
+  searches: number;
+  referrals: number;
+  subAdmins: number;
+  withdrawals: number;
+  helpRequests: number;
+  payments: number;
+}
+
 export interface AnonymousPresenceInput {
   visitorId: string;
 }

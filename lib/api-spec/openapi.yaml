@@ -956,6 +956,41 @@ paths:
               schema:
                 $ref: "#/components/schemas/AdminStats"
 
+  /admin/navigation-counts:
+    get:
+      operationId: getAdminNavigationCounts
+      tags: [admin]
+      summary: Get unread counts for admin sections
+      responses:
+        "200":
+          description: Counts of new records since each section was last opened
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminNavigationCounts"
+        "401":
+          description: Admin authentication required
+
+  /admin/navigation-reads/{section}:
+    post:
+      operationId: markAdminNavigationSectionRead
+      tags: [admin]
+      summary: Mark an admin section as read
+      parameters:
+        - name: section
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [users, searches, referrals, subAdmins, withdrawals, helpRequests, payments]
+      responses:
+        "204":
+          description: Section marked as read
+        "400":
+          description: Invalid section
+        "401":
+          description: Admin authentication required
+
   /admin/searches:
     get:
       operationId: listAdminMovieSearches
@@ -3367,6 +3402,25 @@ components:
         onlineAnonymousUsers:
           type: integer
       required: [totalMovies, totalUsers, subscribedUsers, freeMovies, featuredMovies, totalViews, topMovies, onlineUsers, onlineAnonymousUsers]
+
+    AdminNavigationCounts:
+      type: object
+      required: [users, searches, referrals, subAdmins, withdrawals, helpRequests, payments]
+      properties:
+        users:
+          type: integer
+        searches:
+          type: integer
+        referrals:
+          type: integer
+        subAdmins:
+          type: integer
+        withdrawals:
+          type: integer
+        helpRequests:
+          type: integer
+        payments:
+          type: integer
 
     AnonymousPresenceInput:
       type: object

@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import {
   commentsTable,
   anonymousPresenceTable,
+  adminNavigationReadStatesTable,
   downloadsTable,
   helpRequestsTable,
   likesTable,
@@ -12,13 +13,17 @@ import {
   paymentRequestsTable,
   pushSubscriptionsTable,
   signinEventsTable,
+  subAdminsTable,
   twoFactorCodesTable,
   usersTable,
+  withdrawalsTable,
 } from "@workspace/db";
-import { count, desc, eq, gte, inArray, max, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, inArray, isNotNull, max, or, sql } from "drizzle-orm";
 import { clerkClient } from "@clerk/express";
 import {
   AdminLoginBody,
+  GetAdminNavigationCountsResponse,
+  MarkAdminNavigationSectionReadParams,
   ListAdminMovieSearchesResponse,
   DeleteUserParams,
   DeleteUserResponse,
@@ -33,6 +38,7 @@ import { randomUUID, timingSafeEqual } from "crypto";
 import { normalizeMovieSearchText } from "../lib/movie-search-normalization";
 
 const ONLINE_WINDOW_MINUTES = 2;
+const ADMIN_NAV_SECTIONS = ["users", "searches", "referrals", "subAdmins", "withdrawals", "helpRequests", "payments"] as const;
 
 const router = Router();
 
@@ -105,6 +111,51 @@ router.get("/stats", async (_req, res) => {
     onlineUsers: Number(onlineUsers[0]?.count ?? 0),
     onlineAnonymousUsers: Number(onlineAnonymousUsers[0]?.count ?? 0),
   });
+});
+
+router.get("/navigation-counts", async (_req, res): Promise<void> => {
+  await db.insert(adminNavigationReadStatesTable)
+    .values(ADMIN_NAV_SECTIONS.map((section) => ({ section })))
+    .onConflictDoNothing();
+  const readRows = await db.select().from(adminNavigationReadStatesTable);
+  const lastRead = new Map(readRows.map((row) => [row.section, row.lastReadAt]));
+  const since = (key: typeof ADMIN_NAV_SECTIONS[number]) => lastRead.get(key) ?? new Date();
+  const [users, searches, referrals, subAdmins, withdrawals, helpRequests, payments] = await Promise.all([
+    db.select({ count: count() }).from(usersTable).where(gt(usersTable.createdAt, since("users"))),
+    db.select({ count: count() }).from(movieSearchesTable).where(gt(movieSearchesTable.createdAt, since("searches"))),
+    db.select({ count: count() }).from(usersTable).where(and(
+      gt(usersTable.createdAt, since("referrals")),
+      isNotNull(usersTable.referredBy),
+    )),
+    db.select({ count: count() }).from(subAdminsTable).where(gt(subAdminsTable.createdAt, since("subAdmins"))),
+    db.select({ count: count() }).from(withdrawalsTable).where(gt(withdrawalsTable.requestedAt, since("withdrawals"))),
+    db.select({ count: count() }).from(helpRequestsTable).where(gt(helpRequestsTable.createdAt, since("helpRequests"))),
+    db.select({ count: count() }).from(paymentRequestsTable).where(gt(paymentRequestsTable.createdAt, since("payments"))),
+  ]);
+  res.json(GetAdminNavigationCountsResponse.parse({
+    users: Number(users[0]?.count ?? 0),
+    searches: Number(searches[0]?.count ?? 0),
+    referrals: Number(referrals[0]?.count ?? 0),
+    subAdmins: Number(subAdmins[0]?.count ?? 0),
+    withdrawals: Number(withdrawals[0]?.count ?? 0),
+    helpRequests: Number(helpRequests[0]?.count ?? 0),
+    payments: Number(payments[0]?.count ?? 0),
+  }));
+});
+
+router.post("/navigation-reads/:section", async (req, res): Promise<void> => {
+  const params = MarkAdminNavigationSectionReadParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Invalid section" });
+    return;
+  }
+  await db.insert(adminNavigationReadStatesTable)
+    .values({ section: params.data.section, lastReadAt: new Date() })
+    .onConflictDoUpdate({
+      target: adminNavigationReadStatesTable.section,
+      set: { lastReadAt: new Date() },
+    });
+  res.sendStatus(204);
 });
 
 router.get("/searches", async (_req, res): Promise<void> => {

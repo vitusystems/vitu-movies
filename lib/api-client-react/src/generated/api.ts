@@ -22,6 +22,7 @@ import type {
   AdminLoginResponse,
   AdminMovieListResponse,
   AdminMovieSearchGroups,
+  AdminNavigationCounts,
   AdminPaymentRecord,
   AdminStats,
   AdminWithdrawal,
@@ -3562,6 +3563,227 @@ export function useGetAdminStats<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Get unread counts for admin sections
+ */
+export const getGetAdminNavigationCountsUrl = () => {
+  return `/api/admin/navigation-counts`;
+};
+
+export const getAdminNavigationCounts = async (
+  options?: RequestInit,
+): Promise<AdminNavigationCounts> => {
+  return customFetch<AdminNavigationCounts>(getGetAdminNavigationCountsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetAdminNavigationCountsQueryKey = () => {
+  return [`/api/admin/navigation-counts`] as const;
+};
+
+export const getGetAdminNavigationCountsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAdminNavigationCounts>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminNavigationCounts>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetAdminNavigationCountsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAdminNavigationCounts>>
+  > = ({ signal }) => getAdminNavigationCounts({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminNavigationCounts>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetAdminNavigationCountsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAdminNavigationCounts>>
+>;
+export type GetAdminNavigationCountsQueryError = ErrorType<void>;
+
+/**
+ * @summary Get unread counts for admin sections
+ */
+
+export function useGetAdminNavigationCounts<
+  TData = Awaited<ReturnType<typeof getAdminNavigationCounts>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminNavigationCounts>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAdminNavigationCountsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Mark an admin section as read
+ */
+export const getMarkAdminNavigationSectionReadUrl = (
+  section:
+    | "users"
+    | "searches"
+    | "referrals"
+    | "subAdmins"
+    | "withdrawals"
+    | "helpRequests"
+    | "payments",
+) => {
+  return `/api/admin/navigation-reads/${section}`;
+};
+
+export const markAdminNavigationSectionRead = async (
+  section:
+    | "users"
+    | "searches"
+    | "referrals"
+    | "subAdmins"
+    | "withdrawals"
+    | "helpRequests"
+    | "payments",
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getMarkAdminNavigationSectionReadUrl(section), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getMarkAdminNavigationSectionReadMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof markAdminNavigationSectionRead>>,
+    TError,
+    {
+      section:
+        | "users"
+        | "searches"
+        | "referrals"
+        | "subAdmins"
+        | "withdrawals"
+        | "helpRequests"
+        | "payments";
+    },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof markAdminNavigationSectionRead>>,
+  TError,
+  {
+    section:
+      | "users"
+      | "searches"
+      | "referrals"
+      | "subAdmins"
+      | "withdrawals"
+      | "helpRequests"
+      | "payments";
+  },
+  TContext
+> => {
+  const mutationKey = ["markAdminNavigationSectionRead"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof markAdminNavigationSectionRead>>,
+    {
+      section:
+        | "users"
+        | "searches"
+        | "referrals"
+        | "subAdmins"
+        | "withdrawals"
+        | "helpRequests"
+        | "payments";
+    }
+  > = (props) => {
+    const { section } = props ?? {};
+
+    return markAdminNavigationSectionRead(section, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type MarkAdminNavigationSectionReadMutationResult = NonNullable<
+  Awaited<ReturnType<typeof markAdminNavigationSectionRead>>
+>;
+
+export type MarkAdminNavigationSectionReadMutationError = ErrorType<void>;
+
+/**
+ * @summary Mark an admin section as read
+ */
+export const useMarkAdminNavigationSectionRead = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof markAdminNavigationSectionRead>>,
+    TError,
+    {
+      section:
+        | "users"
+        | "searches"
+        | "referrals"
+        | "subAdmins"
+        | "withdrawals"
+        | "helpRequests"
+        | "payments";
+    },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof markAdminNavigationSectionRead>>,
+  TError,
+  {
+    section:
+      | "users"
+      | "searches"
+      | "referrals"
+      | "subAdmins"
+      | "withdrawals"
+      | "helpRequests"
+      | "payments";
+  },
+  TContext
+> => {
+  return useMutation(getMarkAdminNavigationSectionReadMutationOptions(options));
+};
 
 /**
  * @summary List searched movie titles grouped by catalog matches

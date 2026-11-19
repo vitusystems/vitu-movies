@@ -986,6 +986,34 @@ export const GetAdminStatsResponse = zod.object({
 });
 
 /**
+ * @summary Get unread counts for admin sections
+ */
+export const GetAdminNavigationCountsResponse = zod.object({
+  users: zod.number(),
+  searches: zod.number(),
+  referrals: zod.number(),
+  subAdmins: zod.number(),
+  withdrawals: zod.number(),
+  helpRequests: zod.number(),
+  payments: zod.number(),
+});
+
+/**
+ * @summary Mark an admin section as read
+ */
+export const MarkAdminNavigationSectionReadParams = zod.object({
+  section: zod.enum([
+    "users",
+    "searches",
+    "referrals",
+    "subAdmins",
+    "withdrawals",
+    "helpRequests",
+    "payments",
+  ]),
+});
+
+/**
  * @summary List searched movie titles grouped by catalog matches
  */
 export const ListAdminMovieSearchesResponse = zod.object({

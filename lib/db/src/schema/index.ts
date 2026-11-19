@@ -20,6 +20,7 @@ export * from "./vj_daily_views";
 export * from "./movie_watch_sessions";
 export * from "./movie_device_views";
 export * from "./admin_auth_sessions";
+export * from "./admin_navigation_read_states";
 export * from "./media_transcode_jobs";
 export * from "./help_requests";
 export * from "./developer_api";
