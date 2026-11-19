@@ -35,6 +35,7 @@ export default function Home() {
 
   const [searchInput, setSearchInput] = useState(sharedQuery);
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const lastReportedSearchRef = useRef("");
   const [page, setPage] = useState(1);
   const [heroIndex, setHeroIndex] = useState(0);
   const heroTimerRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
@@ -113,6 +114,23 @@ export default function Home() {
     const t = setTimeout(() => setDebouncedSearch(searchInput), 400);
     return () => clearTimeout(t);
   }, [searchInput]);
+
+  useEffect(() => {
+    const query = searchInput.trim();
+    const normalized = query.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().replace(/\s+/g, " ");
+    if (query.length < 2 || query !== debouncedSearch.trim() || normalized === lastReportedSearchRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      lastReportedSearchRef.current = normalized;
+      void fetch(`${basePath}/api/searches`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query }),
+      }).catch(() => {});
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [searchInput, debouncedSearch]);
 
   const goToPage = (p: number) => {
     const next = Math.min(Math.max(1, p), totalPages);

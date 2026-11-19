@@ -41,6 +41,7 @@ const LegalPage = lazy(() => import("@/pages/legal"));
 const SignUpPage = lazy(() => import("@/pages/sign-up"));
 const HelpPage = lazy(() => import("@/pages/help"));
 const AdminHelpRequests = lazy(() => import("@/pages/admin/help-requests"));
+const AdminMostSearched = lazy(() => import("@/pages/admin/most-searched"));
 const DeveloperApiPage = lazy(() => import("@/pages/developer-api"));
 const AdminDeveloperApiPage = lazy(async () => {
   const module = await import("@/pages/developer-api");
@@ -319,6 +320,7 @@ function Router() {
       <Route path="/admin/sub-admins" component={AdminSubAdmins} />
       <Route path="/admin/withdrawals" component={AdminWithdrawals} />
       <Route path="/admin/help-requests" component={AdminHelpRequests} />
+      <Route path="/admin/most-searched" component={AdminMostSearched} />
       <Route path="/admin/developer-api" component={AdminDeveloperApiPage} />
 
       <Route path="/vj" component={VjLogin} />

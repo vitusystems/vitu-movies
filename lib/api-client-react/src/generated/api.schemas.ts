@@ -1200,6 +1200,42 @@ export interface MovieMetadataLookupResult {
   externalMovieId: string;
 }
 
+export interface MovieSearchInput {
+  /**
+   * @minLength 2
+   * @maxLength 120
+   */
+  query: string;
+}
+
+export interface MovieSearchResult {
+  recorded: boolean;
+  isFound: boolean;
+}
+
+export interface AdminMovieSearchUser {
+  /** @nullable */
+  userId: number | null;
+  name: string;
+  /** @nullable */
+  email: string | null;
+  searchCount: number;
+  lastSearchedAt: string;
+}
+
+export interface AdminMovieSearchGroup {
+  query: string;
+  isFound: boolean;
+  searchCount: number;
+  lastSearchedAt: string;
+  users: AdminMovieSearchUser[];
+}
+
+export interface AdminMovieSearchGroups {
+  found: AdminMovieSearchGroup[];
+  missing: AdminMovieSearchGroup[];
+}
+
 export type ListMyPaymentsParams = {
   /**
    * Force a Nylon Pay status check for recent locally expired requests

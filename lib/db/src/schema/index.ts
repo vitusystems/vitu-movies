@@ -1,4 +1,5 @@
 export * from "./movies";
+export * from "./movie_searches";
 export * from "./subscription_plans";
 export * from "./users";
 export * from "./payment_requests";

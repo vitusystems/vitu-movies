@@ -956,6 +956,42 @@ paths:
               schema:
                 $ref: "#/components/schemas/AdminStats"
 
+  /admin/searches:
+    get:
+      operationId: listAdminMovieSearches
+      tags: [admin]
+      summary: List searched movie titles grouped by catalog matches
+      responses:
+        "200":
+          description: Found and missing movie searches with their searchers
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminMovieSearchGroups"
+        "401":
+          description: Admin authentication required
+
+  /searches:
+    post:
+      operationId: recordMovieSearch
+      tags: [movies]
+      summary: Record a settled Browse Library movie search
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MovieSearchInput"
+      responses:
+        "200":
+          description: Search recorded and matched against the published catalog
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MovieSearchResult"
+        "400":
+          description: Invalid search query
+
   /admin/users:
     get:
       operationId: listUsers
@@ -3884,3 +3920,63 @@ components:
           type: string
         externalMovieId:
           type: string
+    MovieSearchInput:
+      type: object
+      required: [query]
+      properties:
+        query:
+          type: string
+          minLength: 2
+          maxLength: 120
+    MovieSearchResult:
+      type: object
+      required: [recorded, isFound]
+      properties:
+        recorded:
+          type: boolean
+        isFound:
+          type: boolean
+    AdminMovieSearchUser:
+      type: object
+      required: [userId, name, email, searchCount, lastSearchedAt]
+      properties:
+        userId:
+          type: ["integer", "null"]
+        name:
+          type: string
+        email:
+          type: ["string", "null"]
+        searchCount:
+          type: integer
+        lastSearchedAt:
+          type: string
+          format: date-time
+    AdminMovieSearchGroup:
+      type: object
+      required: [query, isFound, searchCount, lastSearchedAt, users]
+      properties:
+        query:
+          type: string
+        isFound:
+          type: boolean
+        searchCount:
+          type: integer
+        lastSearchedAt:
+          type: string
+          format: date-time
+        users:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminMovieSearchUser"
+    AdminMovieSearchGroups:
+      type: object
+      required: [found, missing]
+      properties:
+        found:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminMovieSearchGroup"
+        missing:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminMovieSearchGroup"

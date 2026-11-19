@@ -21,6 +21,7 @@ import type {
   AdminLoginBody,
   AdminLoginResponse,
   AdminMovieListResponse,
+  AdminMovieSearchGroups,
   AdminPaymentRecord,
   AdminStats,
   AdminWithdrawal,
@@ -64,6 +65,8 @@ import type {
   MovieMetadataLookupInput,
   MovieMetadataLookupResult,
   MoviePublishResponse,
+  MovieSearchInput,
+  MovieSearchResult,
   MovieStats,
   MovieViewBody,
   MultipartUploadAbortBody,
@@ -3559,6 +3562,168 @@ export function useGetAdminStats<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary List searched movie titles grouped by catalog matches
+ */
+export const getListAdminMovieSearchesUrl = () => {
+  return `/api/admin/searches`;
+};
+
+export const listAdminMovieSearches = async (
+  options?: RequestInit,
+): Promise<AdminMovieSearchGroups> => {
+  return customFetch<AdminMovieSearchGroups>(getListAdminMovieSearchesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListAdminMovieSearchesQueryKey = () => {
+  return [`/api/admin/searches`] as const;
+};
+
+export const getListAdminMovieSearchesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAdminMovieSearches>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listAdminMovieSearches>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListAdminMovieSearchesQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listAdminMovieSearches>>
+  > = ({ signal }) => listAdminMovieSearches({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAdminMovieSearches>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListAdminMovieSearchesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAdminMovieSearches>>
+>;
+export type ListAdminMovieSearchesQueryError = ErrorType<void>;
+
+/**
+ * @summary List searched movie titles grouped by catalog matches
+ */
+
+export function useListAdminMovieSearches<
+  TData = Awaited<ReturnType<typeof listAdminMovieSearches>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listAdminMovieSearches>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListAdminMovieSearchesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Record a settled Browse Library movie search
+ */
+export const getRecordMovieSearchUrl = () => {
+  return `/api/searches`;
+};
+
+export const recordMovieSearch = async (
+  movieSearchInput: MovieSearchInput,
+  options?: RequestInit,
+): Promise<MovieSearchResult> => {
+  return customFetch<MovieSearchResult>(getRecordMovieSearchUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(movieSearchInput),
+  });
+};
+
+export const getRecordMovieSearchMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof recordMovieSearch>>,
+    TError,
+    { data: BodyType<MovieSearchInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof recordMovieSearch>>,
+  TError,
+  { data: BodyType<MovieSearchInput> },
+  TContext
+> => {
+  const mutationKey = ["recordMovieSearch"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof recordMovieSearch>>,
+    { data: BodyType<MovieSearchInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return recordMovieSearch(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RecordMovieSearchMutationResult = NonNullable<
+  Awaited<ReturnType<typeof recordMovieSearch>>
+>;
+export type RecordMovieSearchMutationBody = BodyType<MovieSearchInput>;
+export type RecordMovieSearchMutationError = ErrorType<void>;
+
+/**
+ * @summary Record a settled Browse Library movie search
+ */
+export const useRecordMovieSearch = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof recordMovieSearch>>,
+    TError,
+    { data: BodyType<MovieSearchInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof recordMovieSearch>>,
+  TError,
+  { data: BodyType<MovieSearchInput> },
+  TContext
+> => {
+  return useMutation(getRecordMovieSearchMutationOptions(options));
+};
 
 /**
  * @summary List all users (admin)

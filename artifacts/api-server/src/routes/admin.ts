@@ -6,6 +6,7 @@ import {
   downloadsTable,
   helpRequestsTable,
   likesTable,
+  movieSearchesTable,
   movieWatchSessionsTable,
   moviesTable,
   paymentRequestsTable,
@@ -14,10 +15,11 @@ import {
   twoFactorCodesTable,
   usersTable,
 } from "@workspace/db";
-import { desc, eq, gte, inArray, or, sql } from "drizzle-orm";
+import { count, desc, eq, gte, inArray, max, or, sql } from "drizzle-orm";
 import { clerkClient } from "@clerk/express";
 import {
   AdminLoginBody,
+  ListAdminMovieSearchesResponse,
   DeleteUserParams,
   DeleteUserResponse,
   ListAdminHelpRequestsResponseItem,
@@ -102,6 +104,91 @@ router.get("/stats", async (_req, res) => {
     onlineUsers: Number(onlineUsers[0]?.count ?? 0),
     onlineAnonymousUsers: Number(onlineAnonymousUsers[0]?.count ?? 0),
   });
+});
+
+router.get("/searches", async (_req, res): Promise<void> => {
+  type SearchUser = {
+    userId: number | null;
+    name: string;
+    email: string | null;
+    searchCount: number;
+    lastSearchedAt: string;
+  };
+  type SearchGroup = {
+    query: string;
+    isFound: boolean;
+    searchCount: number;
+    lastSearchedAt: string;
+    users: Map<string, SearchUser>;
+  };
+  const groups = new Map<string, SearchGroup>();
+  const [aggregates, userAggregates] = await Promise.all([
+    db.select({
+      query: max(movieSearchesTable.query),
+      normalizedQuery: movieSearchesTable.normalizedQuery,
+      isFound: movieSearchesTable.isFound,
+      searchCount: count(),
+      lastSearchedAt: max(movieSearchesTable.createdAt),
+    }).from(movieSearchesTable).groupBy(movieSearchesTable.normalizedQuery, movieSearchesTable.isFound),
+    db.select({
+      normalizedQuery: movieSearchesTable.normalizedQuery,
+      isFound: movieSearchesTable.isFound,
+      userId: usersTable.id,
+      name: usersTable.name,
+      email: usersTable.email,
+      searchCount: count(),
+      lastSearchedAt: max(movieSearchesTable.createdAt),
+    }).from(movieSearchesTable)
+      .leftJoin(usersTable, eq(movieSearchesTable.userId, usersTable.id))
+      .groupBy(
+        movieSearchesTable.normalizedQuery,
+        movieSearchesTable.isFound,
+        usersTable.id,
+        usersTable.name,
+        usersTable.email,
+      ),
+  ]);
+
+  for (const row of aggregates) {
+    const key = `${row.isFound ? "found" : "missing"}:${row.normalizedQuery}`;
+    groups.set(key, {
+      query: row.query ?? row.normalizedQuery,
+      isFound: row.isFound,
+      searchCount: Number(row.searchCount),
+      lastSearchedAt: row.lastSearchedAt?.toISOString() ?? new Date(0).toISOString(),
+      users: new Map(),
+    });
+  }
+  for (const row of userAggregates) {
+    const key = `${row.isFound ? "found" : "missing"}:${row.normalizedQuery}`;
+    const group = groups.get(key);
+    if (!group) continue;
+    const user: SearchUser = {
+      userId: row.userId,
+      name: row.name ?? "Anonymous visitor",
+      email: row.email ?? null,
+      searchCount: Number(row.searchCount),
+      lastSearchedAt: row.lastSearchedAt?.toISOString() ?? new Date(0).toISOString(),
+    };
+    group.users.set(row.userId === null ? "anonymous" : String(row.userId), user);
+  }
+
+  const toResponse = (group: SearchGroup) => ({
+    query: group.query,
+    isFound: group.isFound,
+    searchCount: group.searchCount,
+    lastSearchedAt: group.lastSearchedAt,
+    users: Array.from(group.users.values()).sort((a, b) => b.searchCount - a.searchCount),
+  });
+  const sorted = Array.from(groups.values()).sort((a, b) =>
+    b.searchCount - a.searchCount
+    || new Date(b.lastSearchedAt).getTime() - new Date(a.lastSearchedAt).getTime(),
+  );
+
+  res.json(ListAdminMovieSearchesResponse.parse({
+    found: sorted.filter((group) => group.isFound).map(toResponse),
+    missing: sorted.filter((group) => !group.isFound).map(toResponse),
+  }));
 });
 
 router.get("/help-requests", async (_req, res): Promise<void> => {

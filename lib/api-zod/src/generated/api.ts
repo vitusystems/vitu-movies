@@ -986,6 +986,64 @@ export const GetAdminStatsResponse = zod.object({
 });
 
 /**
+ * @summary List searched movie titles grouped by catalog matches
+ */
+export const ListAdminMovieSearchesResponse = zod.object({
+  found: zod.array(
+    zod.object({
+      query: zod.string(),
+      isFound: zod.boolean(),
+      searchCount: zod.number(),
+      lastSearchedAt: zod.coerce.date(),
+      users: zod.array(
+        zod.object({
+          userId: zod.number().nullable(),
+          name: zod.string(),
+          email: zod.string().nullable(),
+          searchCount: zod.number(),
+          lastSearchedAt: zod.coerce.date(),
+        }),
+      ),
+    }),
+  ),
+  missing: zod.array(
+    zod.object({
+      query: zod.string(),
+      isFound: zod.boolean(),
+      searchCount: zod.number(),
+      lastSearchedAt: zod.coerce.date(),
+      users: zod.array(
+        zod.object({
+          userId: zod.number().nullable(),
+          name: zod.string(),
+          email: zod.string().nullable(),
+          searchCount: zod.number(),
+          lastSearchedAt: zod.coerce.date(),
+        }),
+      ),
+    }),
+  ),
+});
+
+/**
+ * @summary Record a settled Browse Library movie search
+ */
+export const recordMovieSearchBodyQueryMin = 2;
+export const recordMovieSearchBodyQueryMax = 120;
+
+export const RecordMovieSearchBody = zod.object({
+  query: zod
+    .string()
+    .min(recordMovieSearchBodyQueryMin)
+    .max(recordMovieSearchBodyQueryMax),
+});
+
+export const RecordMovieSearchResponse = zod.object({
+  recorded: zod.boolean(),
+  isFound: zod.boolean(),
+});
+
+/**
  * @summary List all users (admin)
  */
 export const ListUsersResponseItem = zod.object({
