@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { adminJson } from "@/lib/vj-fetch";
-import { Check, Film, RefreshCw, Search, Users, X } from "lucide-react";
+import { useLocation } from "wouter";
+import { ArrowUpRight, Check, Film, RefreshCw, Search, Upload, Users, X } from "lucide-react";
 
 type SearchStatus = "missing" | "found";
 
@@ -146,48 +147,67 @@ function StatusTab({ active, onClick, icon: Icon, children, "data-testid": testI
 }
 
 function SearchGroupCard({ group }: { group: AdminMovieSearchGroup }) {
+  const [, setLocation] = useLocation();
+  const handleAction = () => {
+    if (group.isFound) {
+      const params = new URLSearchParams({ search: group.matchedMovieTitle ?? group.query });
+      setLocation(`/admin/movies?${params.toString()}`);
+      return;
+    }
+    const params = new URLSearchParams({ newUpload: "1", title: group.query });
+    setLocation(`/admin/movies?${params.toString()}`);
+  };
+
   return (
-    <Card className="border-border/60" data-testid={`card-search-group-${group.query}`}>
-      <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0 pb-3">
-        <div className="min-w-0">
-          <CardTitle className="break-words text-lg" data-testid={`text-search-query-${group.query}`}>{group.query}</CardTitle>
-          <time className="mt-1 block text-xs text-muted-foreground" dateTime={group.lastSearchedAt}>
-            Last searched {new Date(group.lastSearchedAt).toLocaleString()}
-          </time>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-          <Badge
-            variant={group.isFound ? "secondary" : "destructive"}
-            data-testid={`status-search-group-${group.query}`}
-          >
-            {group.isFound ? "Available now" : "Still missing"}
-          </Badge>
-          <Badge variant="outline">
-            {group.searchCount} search{group.searchCount === 1 ? "" : "es"}
-          </Badge>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-3 pt-0">
+    <div
+      className="grid gap-3 rounded-xl border border-border/60 bg-card p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] sm:items-center lg:grid-cols-[minmax(180px,1fr)_minmax(240px,1.5fr)_auto_auto]"
+      data-testid={`card-search-group-${group.query}`}
+    >
+      <div className="min-w-0">
+        <p className="truncate font-semibold" data-testid={`text-search-query-${group.query}`}>{group.query}</p>
+        <time className="mt-1 block text-xs text-muted-foreground" dateTime={group.lastSearchedAt}>
+          Last searched {new Date(group.lastSearchedAt).toLocaleString()}
+        </time>
         {group.matchedMovieTitle && (
-          <p className="text-sm text-muted-foreground" data-testid={`text-matched-movie-${group.query}`}>
-            Available movie: <span className="font-medium text-foreground">{group.matchedMovieTitle}</span>
+          <p className="mt-1 truncate text-xs text-muted-foreground" data-testid={`text-matched-movie-${group.query}`}>
+            Match: <span className="font-medium text-foreground">{group.matchedMovieTitle}</span>
           </p>
         )}
-        <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          <Users size={14} /> Searchers
-        </div>
-        <div className="flex flex-wrap gap-2">
+      </div>
+
+      <div className="flex min-w-0 items-start gap-2">
+        <Users size={14} className="mt-1 shrink-0 text-muted-foreground" />
+        <div className="flex min-w-0 flex-wrap gap-1.5">
           {group.users.map((user, index) => (
-            <div key={`${user.userId ?? "guest"}-${index}`} className="rounded-lg border border-border/60 bg-muted/30 px-3 py-2">
-              <p className="text-sm font-medium">{user.name}</p>
-              {user.email && <p className="max-w-64 truncate text-xs text-muted-foreground">{user.email}</p>}
-              <p className="mt-1 text-xs text-muted-foreground">
-                {user.searchCount} search{user.searchCount === 1 ? "" : "es"}
-              </p>
-            </div>
+            <span
+              key={`${user.userId ?? "guest"}-${index}`}
+              title={user.email ?? undefined}
+              className="max-w-full truncate rounded-md border border-border/60 bg-muted/30 px-2 py-1 text-xs"
+            >
+              {user.name} <span className="text-muted-foreground">· {user.searchCount}</span>
+            </span>
           ))}
         </div>
-      </CardContent>
-    </Card>
+      </div>
+
+      <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
+        <Badge
+          variant={group.isFound ? "secondary" : "destructive"}
+          data-testid={`status-search-group-${group.query}`}
+        >
+          {group.isFound ? "Available" : "Missing"}
+        </Badge>
+        <Badge variant="outline">
+          {group.searchCount} search{group.searchCount === 1 ? "" : "es"}
+        </Badge>
+      </div>
+
+      <div className="sm:col-span-2 lg:col-span-1 lg:justify-self-end">
+        <Button size="sm" variant={group.isFound ? "outline" : "default"} onClick={handleAction} className="gap-2">
+          {group.isFound ? <ArrowUpRight size={14} /> : <Upload size={14} />}
+          {group.isFound ? "View movie" : "Upload movie"}
+        </Button>
+      </div>
+    </div>
   );
 }

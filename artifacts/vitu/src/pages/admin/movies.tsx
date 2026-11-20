@@ -37,7 +37,7 @@ const hasCompleteSeriesEpisodes = (seasons: Season[]) =>
 
 export default function AdminMovies() {
   const isUploadWindow = new URLSearchParams(window.location.search).has("windowMode");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("search") ?? "");
   const [isCreateOpen, setIsCreateOpen] = useState(() => new URLSearchParams(window.location.search).get("newUpload") === "1");
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -95,7 +95,7 @@ export default function AdminMovies() {
     const params = new URLSearchParams(window.location.search);
     return params.get("series") === "1"
       ? { ...defaultMovieForm, isSeries: true, seasons: [defaultSeason(1)], duration: "" }
-      : defaultMovieForm;
+      : { ...defaultMovieForm, title: params.get("title") ?? "" };
   });
   useEffect(() => {
     const title = formData.title.trim();
