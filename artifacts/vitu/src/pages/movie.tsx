@@ -32,6 +32,19 @@ const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 interface Episode { ep: number; title: string; url: string; playbackUrl?: string | null; }
 interface Season { season: number; episodes: Episode[]; }
 
+function getDownloadErrorMessage(error: unknown): string {
+  if (error && typeof error === "object" && "data" in error) {
+    const data = (error as { data?: unknown }).data;
+    if (data && typeof data === "object" && "error" in data && typeof data.error === "string") {
+      return data.error;
+    }
+  }
+  if (error instanceof Error) {
+    return error.message.replace(/^HTTP \d{3} [^:]+:\s*/, "") || "Check your connection and try again.";
+  }
+  return "Check your connection and try again.";
+}
+
 function useLikes(movieId: number) {
   const { getToken, isSignedIn } = useAuth();
   const queryClient = useQueryClient();
@@ -224,10 +237,10 @@ export default function MovieDetail() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-    } catch {
+    } catch (error) {
       toast({
-        title: "Download failed",
-        description: "Vitu couldn't prepare this video. Please try again.",
+        title: "Download unavailable",
+        description: getDownloadErrorMessage(error),
         variant: "destructive",
       });
     } finally {
