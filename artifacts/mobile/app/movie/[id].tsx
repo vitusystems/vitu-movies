@@ -20,6 +20,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import CastingControls from "@/components/CastingControls";
 import { useColors } from "@/hooks/useColors";
 import { MovieCard } from "@/components/MovieCard";
 import { RemotePressable } from "@/components/RemotePressable";
@@ -254,6 +255,8 @@ export default function MovieDetailsScreen() {
             <PlayerView
               key={episode ? `${id}:s${episode.season}:e${episode.episode}` : `${id}:movie`}
               url={episode?.playbackUrl || episode?.url || playableUri!}
+              title={episode ? `${m.title} — S${episode.season} E${episode.episode}` : m.title}
+              poster={m.imageUrl}
               movieId={id}
               viewerId={userId ?? null}
               episode={episode ? { season: episode.season, episode: episode.episode } : undefined}
@@ -447,6 +450,8 @@ function resolvePlaybackUrl(url: string): string {
 
 function PlayerView({
   url,
+  title,
+  poster,
   movieId,
   viewerId,
   episode,
@@ -456,6 +461,8 @@ function PlayerView({
   onClose,
 }: {
   url: string;
+  title: string;
+  poster?: string;
   movieId: number;
   viewerId: string | null;
   episode?: { season: number; episode: number };
@@ -495,6 +502,7 @@ function PlayerView({
       preferredForwardBufferDuration: 10,
       waitsToMinimizeStalling: false,
     };
+    p.allowsExternalPlayback = true;
     p.timeUpdateEventInterval = 0.25;
   });
   const activePlaybackUrlRef = useRef(url);
@@ -503,6 +511,7 @@ function PlayerView({
   const sessionId = useRef<string | null>(null);
   const heartbeat = useRef<ReturnType<typeof setInterval> | null>(null);
   const playingRef = useRef(false);
+  const castingRef = useRef(false);
   const playbackAttempted = useRef(false);
   const autoplayRetry = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resumeLoadedRef = useRef(false);
@@ -766,16 +775,22 @@ function PlayerView({
     }
   }, [entitled, streamed, movieId, episode, startSession, updateSession]);
 
+  const handleCastingChange = React.useCallback((isCasting: boolean) => {
+    castingRef.current = isCasting;
+    if (isCasting) void sendPlaying(true);
+  }, [sendPlaying]);
+
   useEffect(() => {
     const subscription = player.addListener("playingChange", ({ isPlaying }) => {
-      playingRef.current = isPlaying;
-      void sendPlaying(isPlaying);
+      const isActivelyPlaying = isPlaying || castingRef.current;
+      playingRef.current = isActivelyPlaying;
+      void sendPlaying(isActivelyPlaying);
       if (!isPlaying && resumeAppliedRef.current) {
         lastPositionSaveAtRef.current = Date.now();
         void persistResumePosition();
       }
       if (heartbeat.current) clearInterval(heartbeat.current);
-      if (isPlaying) {
+      if (isActivelyPlaying) {
         heartbeat.current = setInterval(() => void sendPlaying(true), 15000);
       }
     });
@@ -805,6 +820,13 @@ function PlayerView({
         nativeControls
         allowsFullscreen
         allowsPictureInPicture
+      />
+      <CastingControls
+        player={player}
+        sourceUrl={resolvePlaybackUrl(url)}
+        title={title}
+        poster={poster ? resolvePlaybackUrl(poster) : undefined}
+        onCastingChange={handleCastingChange}
       />
       {downloadPercent !== null ? (
         <View

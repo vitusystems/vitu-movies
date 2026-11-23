@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import Hls from "hls.js";
 import { useAuth } from "@clerk/react";
-import { Play, Pause, Volume2, VolumeX, Maximize, Minimize, SkipForward, SkipBack, Download, RotateCcw, RotateCw } from "lucide-react";
+import { Play, Pause, Volume2, VolumeX, Maximize, Minimize, SkipForward, SkipBack, Download, RotateCcw, RotateCw, Cast } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
 
@@ -48,6 +48,15 @@ function clearSavedPosition(key: string): void {
 
 interface Episode { ep: number; title: string; url: string; playbackUrl?: string | null; }
 interface Season { season: number; episodes: Episode[]; }
+interface RemotePlaybackController extends EventTarget {
+  state: "connecting" | "connected" | "disconnected";
+  prompt: () => Promise<void>;
+}
+type CastableVideoElement = HTMLVideoElement & {
+  remote?: RemotePlaybackController;
+  webkitShowPlaybackTargetPicker?: () => void;
+  webkitCurrentPlaybackTargetIsWireless?: boolean;
+};
 
 interface VideoPlayerProps {
   src: string;
@@ -89,6 +98,8 @@ export function VideoPlayer({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [isTouching, setIsTouching] = useState(false);
+  const [canCast, setCanCast] = useState(false);
+  const [isCasting, setIsCasting] = useState(false);
   const controlsTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const playbackAttemptedRef = useRef(false);
   const resumeAppliedRef = useRef(false);
@@ -376,6 +387,22 @@ export function VideoPlayer({
     setIsMuted(!isMuted);
   };
 
+  const openCastPicker = async () => {
+    const video = videoRef.current as CastableVideoElement | null;
+    if (!video) return;
+    if (typeof video.remote?.prompt === "function") {
+      try {
+        await video.remote.prompt();
+      } catch (error) {
+        if (error instanceof Error && error.name !== "NotAllowedError" && error.name !== "AbortError") {
+          console.warn("Could not open the device picker:", error);
+        }
+      }
+      return;
+    }
+    video.webkitShowPlaybackTargetPicker?.();
+  };
+
   const handleVolumeChange = (value: number[]) => {
     const newVolume = value[0] / 100;
     if (videoRef.current) {
@@ -415,6 +442,27 @@ export function VideoPlayer({
     document.addEventListener("fullscreenchange", handleFullscreenChange);
     return () => document.removeEventListener("fullscreenchange", handleFullscreenChange);
   }, []);
+
+  useEffect(() => {
+    const video = videoRef.current as CastableVideoElement | null;
+    if (!video) return;
+    const remote = video.remote;
+    const updateCastingState = () => {
+      setIsCasting(remote?.state === "connected" || video.webkitCurrentPlaybackTargetIsWireless === true);
+    };
+    setCanCast(typeof remote?.prompt === "function" || typeof video.webkitShowPlaybackTargetPicker === "function");
+    updateCastingState();
+    remote?.addEventListener("connecting", updateCastingState);
+    remote?.addEventListener("connect", updateCastingState);
+    remote?.addEventListener("disconnect", updateCastingState);
+    video.addEventListener("webkitcurrentplaybacktargetiswirelesschanged", updateCastingState);
+    return () => {
+      remote?.removeEventListener("connecting", updateCastingState);
+      remote?.removeEventListener("connect", updateCastingState);
+      remote?.removeEventListener("disconnect", updateCastingState);
+      video.removeEventListener("webkitcurrentplaybacktargetiswirelesschanged", updateCastingState);
+    };
+  }, [playbackSrc]);
 
   const handleMouseMove = () => {
     setShowControls(true);
@@ -669,6 +717,22 @@ export function VideoPlayer({
           </div>
 
           <div className="flex items-center gap-3">
+            {canCast && (
+              <button
+                type="button"
+                onClick={(event) => { event.stopPropagation(); void openCastPicker(); }}
+                aria-label={isCasting ? "Choose another playback device" : "Cast movie to a device"}
+                title={isCasting ? "Choose playback device" : "Cast"}
+                data-testid="button-video-cast"
+                className={cn(
+                  "text-white transition-colors outline-none",
+                  isCasting ? "text-primary" : "text-white/70 hover:text-primary",
+                )}
+              >
+                <Cast size={19} />
+              </button>
+            )}
+
             {/* Download */}
             {downloadable && src && (
               <button

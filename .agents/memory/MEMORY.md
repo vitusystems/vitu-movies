@@ -8,6 +8,7 @@
 - [Browser video compatibility](progressive-video-buffering.md) — copy compatible H.264 4:2:0 into fast-start MP4/AAC; verify container and browser codec support together.
 - [Monorepo package installs](pnpm-package-installs.md) — target the owning workspace package when the package helper attempts to add dependencies at the root.
 - [Smart-TV native targets](tv-native-targets.md) — native TV delivery is platform-specific; choose the target ecosystem before implementation.
+- [Casting platform support](casting-platform-support.md) — web uses browser remote-playback APIs; native Google Cast needs a custom Expo build, while AirPlay uses Expo Video.
 - [VJ views and payout rules](vj-view-payout-rules.md) — preserve lifetime device-per-movie views and pool only qualified paid-title watch time per VJ.
 - [Wasabi public vs. server access](wasabi-public-vs-api-access.md) — a public object URL returning 403 does not prove credentialed API reads will fail.
 - [Vitu preview forwarding](vitu-preview-forwarding.md) — Vite can bind successfully while the managed artifact preview intermittently returns 502.

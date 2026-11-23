@@ -33,6 +33,12 @@
       "expo-font",
       "expo-web-browser",
       "expo-video",
+      [
+        "react-native-google-cast",
+        {
+          "receiverAppId": "CC1AD845"
+        }
+      ],
       "@react-native-tvos/config-tv"
     ],
     "experiments": {
