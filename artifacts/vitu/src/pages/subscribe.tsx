@@ -47,7 +47,6 @@ function normalizePaymentStatus(status: string): ActivePayment["status"] | null 
   return null;
 }
 
-const DOWNLOAD_PLANS = new Set(["3days", "1week", "3weeks", "1month", "1year", "lifetime"]);
 const UNLIMITED_DEVICE_PLANS = new Set(["1month", "1year", "lifetime"]);
 const FOUR_DEVICE_PLANS = new Set(["1week", "3weeks"]);
 
@@ -367,7 +366,7 @@ export default function Subscribe() {
                           <li className="flex items-start gap-3">
                             <CheckCircle2 className="text-primary mt-0.5" size={18} />
                             <span className="text-sm text-gray-300">
-                              {DOWNLOAD_PLANS.has(plan.duration) ? "Offline downloads included" : "Downloads on 3-day plans and longer"}
+                              Unlimited offline downloads included
                             </span>
                           </li>
                         </ul>

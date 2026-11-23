@@ -182,19 +182,8 @@ export default function MovieDetailsScreen() {
     }
     if (!isDownloadEligible(sub.data.plan)) {
       Alert.alert(
-        "Upgrade required",
-        "Downloads are available on the 3-day pass and longer plans. Upgrade to download.",
-        [
-          { text: "Cancel", style: "cancel" },
-          { text: "View plans", onPress: () => router.push("/subscribe") },
-        ],
-      );
-      return;
-    }
-    if (sub.data.downloadsRemaining === 0) {
-      Alert.alert(
-        "Download limit reached",
-        "You’ve used all downloads available on this pass. Upgrade or wait until your pass expires for a new allowance.",
+        "Download unavailable",
+        "Downloads are included with every active subscription plan. Check that your subscription is active.",
         [
           { text: "Cancel", style: "cancel" },
           { text: "View plans", onPress: () => router.push("/subscribe") },

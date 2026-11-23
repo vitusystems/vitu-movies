@@ -62,7 +62,7 @@ export default function AppGuidePage() {
           </GuideSection>
 
           <GuideSection id="plans" title="Plans and payments" icon={CreditCard}>
-            <p>Open <Link href="/subscribe" className="text-primary underline">Plans</Link> to see currently available subscription options, prices, access periods, device limits, and download eligibility. Select a plan to start payment.</p>
+            <p>Open <Link href="/subscribe" className="text-primary underline">Plans</Link> to see currently available subscription options, prices, access periods, and device limits. Every active plan, including granted plans, includes unlimited downloads.</p>
             <p>Follow the secure payment instructions and approve the mobile-money prompt if one is sent. Vitu updates your subscription after the payment provider confirms it. You can check active access and payment history from your profile. Do not share payment PINs or passwords with anyone.</p>
             <p>Access may end when its plan expires. Choose a new plan from the Plans page to continue watching premium titles.</p>
           </GuideSection>
@@ -80,7 +80,7 @@ export default function AppGuidePage() {
           </GuideSection>
 
           <GuideSection id="downloads-help" title="Downloads and getting help" icon={CircleHelp}>
-            <p>Downloads are available only on eligible plans. On an eligible movie or episode page, use the download control in the player. You can review recorded downloads from your profile. Download availability may depend on your device and connection.</p>
+            <p>Every active subscription plan, including a plan granted by an admin, includes unlimited downloads. On a movie or episode page, use the download control in the player. You can review recorded downloads from your profile. Download availability may depend on your device and connection.</p>
             <p>For an account-specific issue, open <Link href="/help" className="text-primary underline">Help</Link> while signed in and send the team a subject and description. Never include your password, payment PIN, or full card/mobile-money credentials in a support message.</p>
             <p>For developers integrating the movie catalog, use the <Link href="/developer/api" className="text-primary underline">Developer API page</Link> and its <Link href="/docs/api" className="text-primary underline">full API documentation</Link>.</p>
           </GuideSection>

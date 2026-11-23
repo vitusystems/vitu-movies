@@ -912,13 +912,15 @@ export const GetUserSubscriptionResponse = zod.object({
     .number()
     .nullable()
     .describe(
-      "Maximum unique movie titles downloadable during the current pass; null means unlimited.",
+      "Maximum unique movie titles downloadable during the current pass; null means unlimited. All valid active plans, including granted plans, are unlimited.",
     ),
   downloadsUsed: zod.number(),
   downloadsRemaining: zod
     .number()
     .nullable()
-    .describe("Remaining unique movie titles; null means unlimited."),
+    .describe(
+      "Remaining unique movie titles; null means unlimited for every valid active plan.",
+    ),
 });
 
 /**

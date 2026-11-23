@@ -534,7 +534,7 @@ export default function MovieDetail() {
                 )}
               </section>
 
-              {/* Download badge (if subscribed 3days+) */}
+              {/* Download badge for active subscriptions */}
               <div className="flex items-center gap-3">
                 {subscription.canDownload && (
                   <button

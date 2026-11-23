@@ -6,7 +6,7 @@ import { and, desc, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
 import { CreateUserBody, GetMyDownloadHistoryResponse, GetUserSubscriptionParams, GrantUserSubscriptionParams, GrantUserSubscriptionBody, HeartbeatAnonymousPresenceBody } from "@workspace/api-zod";
 import { requireAdmin } from "../lib/admin-auth";
 import { touchDeviceSession } from "../lib/device-sessions";
-import { deviceLimitForUser, downloadLimitForUser, effectiveSubscriptionSource, getPlanDurationDays, normalizePlanDuration, isSubscriptionActive, subscriptionPeriodStartedAt } from "../lib/subscription-entitlements";
+import { deviceLimitForUser, downloadLimitForUser, getPlanDurationDays, normalizePlanDuration, isSubscriptionActive, subscriptionPeriodStartedAt } from "../lib/subscription-entitlements";
 import { sendPushToUser } from "../lib/push-helpers";
 
 const router = Router();
@@ -522,8 +522,7 @@ router.get("/:id/subscription", async (req, res) => {
   const normalizedPlan = normalizePlanDuration(user.subscriptionPlan);
   const isLifetime = normalizedPlan === "lifetime";
   const isSubscribed = isSubscriptionActive(user);
-  const subscriptionSource = await effectiveSubscriptionSource(user);
-  const downloadLimit = downloadLimitForUser({ ...user, subscriptionSource });
+  const downloadLimit = downloadLimitForUser(user);
   const periodStartedAt = subscriptionPeriodStartedAt(user);
   const [usage] = await db.select({
     count: sql<number>`count(distinct ${downloadsTable.movieId})`,

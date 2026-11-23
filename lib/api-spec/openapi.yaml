@@ -3284,13 +3284,13 @@ components:
         downloadLimit:
           type: integer
           nullable: true
-          description: Maximum unique movie titles downloadable during the current pass; null means unlimited.
+          description: Maximum unique movie titles downloadable during the current pass; null means unlimited. All valid active plans, including granted plans, are unlimited.
         downloadsUsed:
           type: integer
         downloadsRemaining:
           type: integer
           nullable: true
-          description: Remaining unique movie titles; null means unlimited.
+          description: Remaining unique movie titles; null means unlimited for every valid active plan.
       required: [isSubscribed, plan, expiresAt, isLifetime, downloadLimit, downloadsUsed, downloadsRemaining]
 
     DeviceSession:

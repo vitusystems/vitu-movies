@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useAuth, useUser } from "@clerk/react";
 
 const DOWNLOAD_ELIGIBLE_PLANS = new Set([
-  "3days", "1week", "3weeks", "1month", "1year", "lifetime",
+  "4hours", "1day", "3days", "1week", "3weeks", "1month", "1year", "lifetime",
 ]);
 
 function normalizePlan(plan: string): string | null {
