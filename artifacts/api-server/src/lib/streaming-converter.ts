@@ -20,11 +20,11 @@ export function streamingArguments(probe: Parameters<typeof conversionArguments>
   const mp4Args = conversionArguments(probe, input, join(directory, "index.m3u8"));
   const args = mp4Args.slice(0, mp4Args.indexOf("-movflags"));
   const codec = args.indexOf("-c:v");
-  // Fixed keyframe spacing prevents a long source GOP from making the first chunk huge.
+  // Short independent chunks keep native HLS players close to the requested buffer window.
   if (args[codec + 1] === "copy") args.splice(codec, 2,
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-threads", "2");
-  args.push("-force_key_frames", "expr:gte(t,n_forced*4)", "-progress", "pipe:1",
-    "-stats_period", "1", "-f", "hls", "-hls_time", "4", "-hls_list_size", "0",
+  args.push("-force_key_frames", "expr:gte(t,n_forced*2)", "-progress", "pipe:1",
+    "-stats_period", "1", "-f", "hls", "-hls_time", "2", "-hls_list_size", "0",
     "-hls_playlist_type", "vod", "-hls_flags", "independent_segments",
     "-hls_segment_filename", join(directory, "segment-%05d.ts"), "-y", join(directory, "index.m3u8"));
   return args;

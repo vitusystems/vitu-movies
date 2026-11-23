@@ -35,7 +35,7 @@ function movieVideoKeys(movie: typeof moviesTable.$inferSelect): string[] {
   return videoKeysFromUrls([movie.videoUrl, ...episodeUrls]);
 }
 
-/** Verify uploaded source objects; movie playback uses signed original files directly. */
+/** Verify uploaded source objects; HLS copies are prepared only when a TV requests them. */
 export async function verifyUploadedVideoUrls(videoUrls: string[], _ownerSubAdminId?: number): Promise<boolean> {
   const keys = videoKeysFromUrls(videoUrls);
   await Promise.all(keys.map((key) => headObject(key)));

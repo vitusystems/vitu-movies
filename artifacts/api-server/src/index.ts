@@ -1,5 +1,6 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { startStreamingPlaybackWorker, stopStreamingPlaybackWorker } from "./lib/mp4-worker";
 import { startPaymentExpiryScheduler, startSubscriptionExpiryScheduler } from "./routes/payments";
 
 const rawPort = process.env["PORT"];
@@ -24,11 +25,14 @@ const server = app.listen(port, (err) => {
 
   startPaymentExpiryScheduler();
   startSubscriptionExpiryScheduler();
+  startStreamingPlaybackWorker();
   logger.info({ port }, "Server listening");
 });
 
 const shutdown = () => {
-  server.close(() => process.exit(0));
+  void stopStreamingPlaybackWorker().finally(() => {
+    server.close(() => process.exit(0));
+  });
 };
 process.once("SIGTERM", shutdown);
 process.once("SIGINT", shutdown);

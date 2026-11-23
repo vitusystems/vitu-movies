@@ -6,11 +6,22 @@ const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 const playStoreUrl =
   "https://play.google.com/store/apps/details?id=com.movies.vitusystems";
 
+function isAppleMobileDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /iPad|iPhone|iPod/i.test(navigator.userAgent)
+    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
 export function AppInstallAccessGate({ children }: { children: ReactNode }) {
   const { isLoaded, isSignedIn, userId } = useAuth();
   const [installRequired, setInstallRequired] = useState(false);
+  const isAppleMobile = isAppleMobileDevice();
 
   const checkInstallStatus = useCallback(async () => {
+    if (isAppleMobile) {
+      setInstallRequired(false);
+      return;
+    }
     if (!isLoaded || !isSignedIn || !userId) {
       setInstallRequired(false);
       return;
@@ -31,9 +42,13 @@ export function AppInstallAccessGate({ children }: { children: ReactNode }) {
     } catch {
       // Keep sign-in and normal browsing available if the account check is offline.
     }
-  }, [isLoaded, isSignedIn, userId]);
+  }, [isAppleMobile, isLoaded, isSignedIn, userId]);
 
   useEffect(() => {
+    if (isAppleMobile) {
+      setInstallRequired(false);
+      return;
+    }
     if (!isLoaded) return;
     if (!isSignedIn) {
       setInstallRequired(false);
@@ -41,7 +56,7 @@ export function AppInstallAccessGate({ children }: { children: ReactNode }) {
     }
     setInstallRequired(true);
     void checkInstallStatus();
-  }, [checkInstallStatus, isLoaded, isSignedIn, userId]);
+  }, [checkInstallStatus, isAppleMobile, isLoaded, isSignedIn, userId]);
 
   useEffect(() => {
     if (!installRequired) return;
@@ -58,7 +73,7 @@ export function AppInstallAccessGate({ children }: { children: ReactNode }) {
   return (
     <>
       {children}
-      {isLoaded && isSignedIn && installRequired && (
+      {!isAppleMobile && isLoaded && isSignedIn && installRequired && (
         <aside
           role="region"
           aria-label="Get the Vitu Movies Android app"

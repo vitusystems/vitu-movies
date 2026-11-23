@@ -12,7 +12,7 @@
 - [VJ views and payout rules](vj-view-payout-rules.md) — preserve lifetime device-per-movie views and pool only qualified paid-title watch time per VJ.
 - [Wasabi public vs. server access](wasabi-public-vs-api-access.md) — a public object URL returning 403 does not prove credentialed API reads will fail.
 - [Vitu preview forwarding](vitu-preview-forwarding.md) — Vite can bind successfully while the managed artifact preview intermittently returns 502.
-- [Direct Wasabi movie playback](streaming-publication-readiness.md) — publish original uploads with fresh signed playback URLs; do not generate HLS chunks or MP4 copies.
+- [Direct Wasabi movie playback](streaming-publication-readiness.md) — browser/iPhone playback stays MP4; only detected TVs request on-demand HLS, with no MP4 copies.
 - [Route merge safety](merge-route-safety.md) — automatic merges can move code between similar handlers without markers; verify merged routes and permissions.
 - [PWA push subscription recovery](pwa-push-sync.md) — app permission and browser subscription can survive while the server record goes stale; resync it on installed-app startup.
 - [Developer API catalog access](developer-movie-licensing.md) — Active API accounts can browse all published movies; video URLs remain signed and time-limited.

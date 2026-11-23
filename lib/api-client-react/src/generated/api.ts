@@ -49,6 +49,7 @@ import type {
   DeviceSessionsResponse,
   ErrorResponse,
   GetAnalyticsParams,
+  GetMovieParams,
   GetPaymentAnalyticsParams,
   GetUploadedStreamingParams,
   GrantSubscriptionBody,
@@ -2014,22 +2015,35 @@ export function useGetRelatedMovies<
 /**
  * @summary Get a single movie
  */
-export const getGetMovieUrl = (id: number) => {
-  return `/api/movies/${id}`;
+export const getGetMovieUrl = (id: number, params?: GetMovieParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/movies/${id}?${stringifiedParams}`
+    : `/api/movies/${id}`;
 };
 
 export const getMovie = async (
   id: number,
+  params?: GetMovieParams,
   options?: RequestInit,
 ): Promise<Movie> => {
-  return customFetch<Movie>(getGetMovieUrl(id), {
+  return customFetch<Movie>(getGetMovieUrl(id, params), {
     ...options,
     method: "GET",
   });
 };
 
-export const getGetMovieQueryKey = (id: number) => {
-  return [`/api/movies/${id}`] as const;
+export const getGetMovieQueryKey = (id: number, params?: GetMovieParams) => {
+  return [`/api/movies/${id}`, ...(params ? [params] : [])] as const;
 };
 
 export const getGetMovieQueryOptions = <
@@ -2037,6 +2051,7 @@ export const getGetMovieQueryOptions = <
   TError = ErrorType<ErrorResponse>,
 >(
   id: number,
+  params?: GetMovieParams,
   options?: {
     query?: UseQueryOptions<
       Awaited<ReturnType<typeof getMovie>>,
@@ -2048,11 +2063,11 @@ export const getGetMovieQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getGetMovieQueryKey(id);
+  const queryKey = queryOptions?.queryKey ?? getGetMovieQueryKey(id, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof getMovie>>> = ({
     signal,
-  }) => getMovie(id, { signal, ...requestOptions });
+  }) => getMovie(id, params, { signal, ...requestOptions });
 
   return {
     queryKey,
@@ -2078,6 +2093,7 @@ export function useGetMovie<
   TError = ErrorType<ErrorResponse>,
 >(
   id: number,
+  params?: GetMovieParams,
   options?: {
     query?: UseQueryOptions<
       Awaited<ReturnType<typeof getMovie>>,
@@ -2087,7 +2103,7 @@ export function useGetMovie<
     request?: SecondParameter<typeof customFetch>;
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
-  const queryOptions = getGetMovieQueryOptions(id, options);
+  const queryOptions = getGetMovieQueryOptions(id, params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

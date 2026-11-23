@@ -21,8 +21,8 @@ test("streaming forces short keyframes, compatible codecs and bounded CPU", () =
   assert.equal(args[args.indexOf("-c:v") + 1], "libx264");
   assert.equal(args[args.indexOf("-c:a") + 1], "aac");
   assert.equal(args[args.indexOf("-threads") + 1], "2");
-  assert.equal(args[args.indexOf("-hls_time") + 1], "4");
-  assert.equal(args[args.indexOf("-force_key_frames") + 1], "expr:gte(t,n_forced*4)");
+  assert.equal(args[args.indexOf("-hls_time") + 1], "2");
+  assert.equal(args[args.indexOf("-force_key_frames") + 1], "expr:gte(t,n_forced*2)");
   assert.equal(args.includes("+faststart"), false);
 });
 
@@ -41,9 +41,11 @@ test("a real MKV becomes complete short H.264/AAC chunks with a playable first f
     await runMediaCommand("ffmpeg", streamingArguments(await probeMedia(input, signal), input, directory), signal);
     const playlist = await readFile(join(directory, "index.m3u8"), "utf8");
     const segments = playlistSegments(playlist);
-    assert.equal(segments.length, 3);
+    assert.ok(segments.length >= 5 && segments.length <= 6);
     const durations = [...playlist.matchAll(/#EXTINF:([\d.]+)/g)].map((match) => Number(match[1]));
-    assert.ok(durations.every((duration) => duration <= 4.1));
+    assert.equal(durations.length, segments.length);
+    assert.ok(durations.every((duration) => duration <= 2.1));
+    assert.ok(durations.reduce((total, duration) => total + duration, 0) >= 9.9);
     const probe = await probeMedia(join(directory, segments[0]), signal);
     assert.equal(probe.streams.find((stream) => stream.codec_type === "video")?.codec_name, "h264");
     assert.equal(probe.streams.find((stream) => stream.codec_type === "audio")?.codec_name, "aac");

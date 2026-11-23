@@ -29,6 +29,7 @@ import { useUser } from "@/lib/user";
 import { getOrCreateDeviceId } from "@/lib/device-id";
 import {
   getGetFeaturedMoviesQueryKey,
+  getGetMovieQueryKey,
   getGetUserSubscriptionQueryKey,
   getListMoviesQueryKey,
   useGetMovie,
@@ -93,8 +94,24 @@ export default function MovieDetailsScreen() {
   const dls = useDownloads();
   const dlStatus = dls.statusFor(id);
   const queryClient = useQueryClient();
+  const playbackParams = isTV ? { playbackMode: "tv" as const } : undefined;
 
-  const movie = useGetMovie(id, { query: { enabled: !!id } as never });
+  const movie = useGetMovie(id, playbackParams, {
+    query: {
+      enabled: !!id,
+      queryKey: getGetMovieQueryKey(id, playbackParams),
+      refetchInterval: (query) => {
+        if (!isTV) return false;
+        const current = query.state.data;
+        if (!current) return false;
+        const statuses = [
+          current.streamingStatus,
+          ...(current.seasons ?? []).flatMap((season) => season.episodes.map((item) => item.streamingStatus)),
+        ];
+        return statuses.some((status) => status === "pending" || status === "processing") ? 15_000 : false;
+      },
+    },
+  });
   const relatedMovies = useGetRelatedMovies(id, { query: { enabled: !!id } as never });
   const sub = useGetUserSubscription(user?.id ?? 0, { query: { enabled: !!user?.id } as never });
   const incView = useIncrementMovieView({
@@ -114,14 +131,42 @@ export default function MovieDetailsScreen() {
     url: string;
     playbackUrl?: string | null;
   } | null>(null);
+  const [tvPlayback, setTvPlayback] = useState<{ movieId: number; url: string } | null>(null);
   const viewRecorded = useRef(false);
   const autoPlayHandled = useRef<string | null>(null);
   const scrollRef = useRef<ScrollView | null>(null);
 
+  useEffect(() => {
+    if (!episode || !movie.data?.seasons) return;
+    const latestEpisode = movie.data.seasons
+      .find((season) => season.season === episode.season)
+      ?.episodes.find((item) => item.ep === episode.episode);
+    if (
+      latestEpisode?.streamingStatus !== "ready"
+      || !latestEpisode.playbackUrl
+      || latestEpisode.playbackUrl === episode.playbackUrl
+    ) return;
+    setEpisode((current) => current
+      && current.season === episode.season
+      && current.episode === episode.episode
+      ? { ...current, playbackUrl: latestEpisode.playbackUrl }
+      : current);
+  }, [movie.data?.seasons, episode?.season, episode?.episode, episode?.playbackUrl]);
+
+  useEffect(() => {
+    if (!isTV || movie.data?.id !== id || !movie.data.playbackUrl) return;
+    if (movie.data.streamingStatus === "ready" || tvPlayback?.movieId !== id) {
+      setTvPlayback({ movieId: id, url: movie.data.playbackUrl });
+    }
+  }, [id, isTV, movie.data?.id, movie.data?.playbackUrl, movie.data?.streamingStatus, tvPlayback?.movieId]);
+
   const playableUri =
     dlStatus.state === "done"
       ? dlStatus.localUri
-      : (movie.data as (typeof movie.data & { playbackUrl?: string | null }) | undefined)?.playbackUrl || movie.data?.videoUrl;
+      : (isTV && tvPlayback?.movieId === id
+          ? tvPlayback.url
+          : (movie.data as (typeof movie.data & { playbackUrl?: string | null }) | undefined)?.playbackUrl)
+        || movie.data?.videoUrl;
   const originalUri = dlStatus.state === "done" ? dlStatus.localUri : movie.data?.videoUrl;
 
   const onPlay = () => {

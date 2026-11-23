@@ -1,42 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { db, pool, mediaTranscodeJobsTable, moviesTable, seasonsSchema } from "@workspace/db";
+import { db, pool, mediaTranscodeJobsTable } from "@workspace/db";
 import { logger } from "./logger";
-import { isWasabiConfigured, isValidStoredVideoKey, keyFromPublicUrl, publicUrlFor } from "./wasabi";
-import { hasMp4PlaybackCopy, invalidateMp4Readiness, mp4JobId, mp4ObjectKey, queueMp4PlaybackCopy } from "./mp4-playback";
+import { isWasabiConfigured, isValidStoredVideoKey, publicUrlFor } from "./wasabi";
+import { hasMp4PlaybackCopy, invalidateMp4Readiness, mp4JobId, mp4ObjectKey } from "./mp4-playback";
 import { createMp4PlaybackCopy, safeMediaDiagnostic } from "./mp4-converter";
 import { createStreamingPlayback } from "./streaming-converter";
+import { streamingJobId } from "./streaming-playback";
 
 const owner = randomUUID();
 let busy = false;
 let stopping = false;
 let current: AbortController | null = null;
 let scheduler: ReturnType<typeof setInterval> | null = null;
-let lastDiscoveryAt = 0;
-let ticking = false;
-let currentIsStreaming = false;
-let preempted = false;
 
-export async function discoverMoviePlaybackCopies(): Promise<void> {
-  if (stopping) return;
-  const movies = await db.select({ videoUrl: moviesTable.videoUrl, seasons: moviesTable.seasons }).from(moviesTable);
-  const keys = new Set<string>();
-  for (const movie of movies) {
-    const seasons = seasonsSchema.safeParse(movie.seasons);
-    const urls = [movie.videoUrl, ...(seasons.success ? seasons.data.flatMap((s) => s.episodes.map((e) => e.url)) : [])];
-    for (const url of urls) {
-      const key = keyFromPublicUrl(url);
-      if (key && isValidStoredVideoKey(key) && !key.startsWith("playback-mp4/")) keys.add(key);
-    }
-  }
-  for (const key of keys) {
-    if (stopping) return;
-    await queueMp4PlaybackCopy(key);
-  }
-}
-
-/** Global DB advisory lock bounds preparation to one film across API replicas. */
-export async function runOneMp4Job(sourceKey?: string): Promise<boolean> {
+/** Global DB advisory lock bounds media preparation to one film across API replicas. */
+async function runOnePlaybackJob(kind: "streaming" | "mp4", sourceKey?: string): Promise<boolean> {
   if (sourceKey && (!isValidStoredVideoKey(sourceKey) || sourceKey.startsWith("playback-mp4/"))) {
     throw new Error("Invalid original video source");
   }
@@ -48,40 +27,49 @@ export async function runOneMp4Job(sourceKey?: string): Promise<boolean> {
   try {
     if (stopping) return false;
     const result = await connection.query<{ locked: boolean }>(
-      "SELECT pg_try_advisory_lock(hashtext('vitu-mp4-playback')) AS locked",
+      "SELECT pg_try_advisory_lock(hashtext('vitu-streaming-playback')) AS locked",
     );
     locked = result.rows[0]?.locked ?? false;
     if (!locked || stopping) return false;
+    const jobPrefix = kind === "streaming" ? "stream-tv:%" : "mp4:%";
+    const requestedJobId = sourceKey
+      ? kind === "streaming" ? streamingJobId(sourceKey) : mp4JobId(sourceKey)
+      : null;
     const claimed = await db.execute<{ source_id: string; source_key: string }>(sql`
       UPDATE media_transcode_jobs SET
         status = 'processing', stage = 'starting', progress = 0, error = NULL,
         lease_owner = ${owner}, lease_expires_at = NOW() + INTERVAL '2 minutes', updated_at = NOW()
       WHERE source_id = (
         SELECT source_id FROM media_transcode_jobs
-        WHERE (source_id LIKE 'mp4:%' OR source_id LIKE 'stream:%') AND source_key IS NOT NULL
-          ${sourceKey ? sql`AND source_id = ${mp4JobId(sourceKey)}` : sql``}
+        WHERE source_id LIKE ${jobPrefix} AND source_key IS NOT NULL
+          ${requestedJobId ? sql`AND source_id = ${requestedJobId}` : sql``}
           AND (status = 'pending' OR (status = 'processing' AND (lease_expires_at IS NULL OR lease_expires_at < NOW())))
-        ORDER BY CASE WHEN source_id LIKE 'stream:%' THEN 0 ELSE 1 END, created_at ASC LIMIT 1
+        ORDER BY created_at ASC LIMIT 1
         FOR UPDATE SKIP LOCKED
       )
       RETURNING source_id, source_key
     `);
     const job = claimed.rows[0];
     if (!job) return false;
+    if (!isValidStoredVideoKey(job.source_key) || job.source_key.startsWith("playback-mp4/")) {
+      await db.update(mediaTranscodeJobsTable).set({
+        status: "failed", stage: "failed", error: "Invalid original video source",
+        leaseOwner: null, leaseExpiresAt: null, updatedAt: new Date(),
+      }).where(eq(mediaTranscodeJobsTable.sourceId, job.source_id));
+      return false;
+    }
     const controller = new AbortController();
     current = controller;
     // A signal may have arrived while the claim query was in flight.
     if (stopping) controller.abort();
-    let stage = "starting-mp4";
+    const streaming = kind === "streaming";
+    let stage = streaming ? "starting-streaming" : "starting-mp4";
     let progress = 0;
     let lastActivityAt = Date.now();
     let lastPersistAt = 0;
     let persistenceFailedSince: number | null = null;
     let persistenceInFlight = false;
     let leaseLost = false;
-    const streaming = job.source_id.startsWith("stream:");
-    currentIsStreaming = streaming;
-    preempted = false;
     const ownedJob = and(
       eq(mediaTranscodeJobsTable.sourceId, job.source_id),
       eq(mediaTranscodeJobsTable.leaseOwner, owner),
@@ -91,7 +79,10 @@ export async function runOneMp4Job(sourceKey?: string): Promise<boolean> {
       if (persistenceInFlight) return;
       persistenceInFlight = true;
       lastPersistAt = Date.now();
-      logger.info({ sourceId: job.source_id, stage, progress }, "MP4 playback preparation progress");
+      logger.info(
+        { sourceId: job.source_id, stage, progress },
+        `${kind === "streaming" ? "HLS" : "MP4"} playback preparation progress`,
+      );
       void db.update(mediaTranscodeJobsTable).set({
         stage, progress: sql`GREATEST(progress, ${progress})`, updatedAt: new Date(),
         leaseExpiresAt: new Date(Date.now() + 120_000),
@@ -128,7 +119,10 @@ export async function runOneMp4Job(sourceKey?: string): Promise<boolean> {
       progress = Math.max(progress, percent);
       if (Date.now() - lastPersistAt >= 2000) persistProgress();
     };
-    logger.info({ sourceId: job.source_id }, "MP4 playback preparation started");
+    logger.info(
+      { sourceId: job.source_id },
+      `${streaming ? "HLS" : "MP4"} playback preparation started`,
+    );
     try {
       controller.signal.throwIfAborted();
       let playbackUrl: string;
@@ -148,40 +142,64 @@ export async function runOneMp4Job(sourceKey?: string): Promise<boolean> {
         playbackUrl,
         leaseOwner: null, leaseExpiresAt: null, updatedAt: new Date(),
       }).where(ownedJob);
-      logger.info({ sourceId: job.source_id }, "MP4 playback copy is ready");
+      logger.info({ sourceId: job.source_id }, `${streaming ? "HLS" : "MP4"} playback stream is ready`);
     } catch (error) {
       const reason = controller.signal.reason instanceof Error ? controller.signal.reason : error;
       const message = safeMediaDiagnostic(reason instanceof Error ? reason.message : "Playback preparation failed");
       await db.update(mediaTranscodeJobsTable).set({
-        status: stopping || preempted || leaseLost ? "pending" : "failed",
-        stage: stopping || preempted || leaseLost ? "queued" : "failed",
-        error: stopping || preempted || leaseLost ? null : message,
+        status: stopping || leaseLost ? "pending" : "failed",
+        stage: stopping || leaseLost ? `queued-${streaming ? "streaming" : "mp4"}` : "failed",
+        error: stopping || leaseLost ? null : message,
         leaseOwner: null, leaseExpiresAt: null, updatedAt: new Date(),
       }).where(ownedJob);
-      if (stopping || preempted || leaseLost) {
-        logger.info({ sourceId: job.source_id }, "MP4 preparation interrupted; job requeued");
+      if (stopping || leaseLost) {
+        logger.info({ sourceId: job.source_id }, `${streaming ? "HLS" : "MP4"} preparation interrupted; job requeued`);
       } else {
-        logger.error({ sourceId: job.source_id, message }, "MP4 playback preparation did not complete");
+        logger.error({ sourceId: job.source_id, message }, `${streaming ? "HLS" : "MP4"} playback preparation did not complete`);
       }
     }
     return !stopping;
   } finally {
     if (heartbeat) clearInterval(heartbeat);
     current = null;
-    if (locked) await connection.query("SELECT pg_advisory_unlock(hashtext('vitu-mp4-playback'))").catch(() => {});
+    if (locked) await connection.query("SELECT pg_advisory_unlock(hashtext('vitu-streaming-playback'))").catch(() => {});
     connection.release();
     busy = false;
   }
 }
 
-export function startMp4PlaybackWorker(): void {
-  logger.info("MP4 playback conversion is disabled");
+export function runOneStreamingJob(): Promise<boolean> {
+  return runOnePlaybackJob("streaming");
 }
 
-export async function stopMp4PlaybackWorker(): Promise<void> {
+export function runOneMp4Job(sourceKey?: string): Promise<boolean> {
+  return runOnePlaybackJob("mp4", sourceKey);
+}
+
+export function startStreamingPlaybackWorker(): void {
+  if (scheduler) return;
+  stopping = false;
+  if (!isWasabiConfigured) {
+    logger.warn("HLS streaming preparation is unavailable because storage is not configured");
+    return;
+  }
+
+  logger.info("HLS streaming preparation worker started");
+  const run = () => {
+    void runOneStreamingJob().catch((error: unknown) => {
+      logger.error({ err: error }, "HLS streaming preparation worker failed");
+    });
+  };
+  run();
+  scheduler = setInterval(run, 5_000);
+  scheduler.unref();
+}
+
+export async function stopStreamingPlaybackWorker(): Promise<void> {
   stopping = true;
   current?.abort();
   if (scheduler) clearInterval(scheduler);
+  scheduler = null;
   const deadline = Date.now() + 20_000;
   while (busy && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 100));
 }

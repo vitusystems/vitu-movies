@@ -3,6 +3,7 @@ import Hls from "hls.js";
 import { useAuth } from "@clerk/react";
 import { Play, Pause, Volume2, VolumeX, Maximize, Minimize, SkipForward, SkipBack, Download, RotateCcw, RotateCw, Cast } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
+import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -58,6 +59,92 @@ type CastableVideoElement = HTMLVideoElement & {
   webkitCurrentPlaybackTargetIsWireless?: boolean;
 };
 
+interface WebCastSession {
+  loadMedia: (request: unknown) => Promise<unknown>;
+  getMediaSession?: () => { getEstimatedTime?: () => number } | null;
+}
+
+interface WebCastContext {
+  setOptions: (options: { receiverApplicationId: string; autoJoinPolicy: string }) => void;
+  requestSession: () => Promise<void>;
+  getCurrentSession: () => WebCastSession | null;
+  addEventListener: (type: string, listener: (event: { sessionState?: string }) => void) => void;
+  removeEventListener: (type: string, listener: (event: { sessionState?: string }) => void) => void;
+}
+
+interface GoogleCastRuntime {
+  cast?: {
+    framework?: {
+      CastContext: { getInstance: () => WebCastContext };
+      CastContextEventType?: { SESSION_STATE_CHANGED?: string };
+      SessionState?: { SESSION_STARTED?: string; SESSION_RESUMED?: string; SESSION_ENDED?: string };
+    };
+  };
+  chrome?: {
+    cast?: {
+      AutoJoinPolicy?: { ORIGIN_SCOPED?: string };
+      media?: {
+        DEFAULT_MEDIA_RECEIVER_APP_ID?: string;
+        StreamType?: { BUFFERED?: string };
+        MetadataType?: { MOVIE?: number };
+        MediaInfo: new (contentId: string, contentType: string) => {
+          contentId: string;
+          contentType: string;
+          streamType: string;
+          metadata: unknown;
+        };
+        LoadRequest: new (mediaInfo: unknown) => {
+          currentTime: number;
+          autoplay: boolean;
+          mediaInfo: unknown;
+        };
+        GenericMediaMetadata: new () => { metadataType?: number; title: string; images?: unknown[] };
+        Image?: new (url: string) => unknown;
+      };
+    };
+  };
+  __onGCastApiAvailable?: (available: boolean) => void;
+}
+
+let googleCastSdkPromise: Promise<boolean> | null = null;
+
+function loadGoogleCastSdk(): Promise<boolean> {
+  const runtime = window as unknown as GoogleCastRuntime;
+  if (runtime.cast?.framework && runtime.chrome?.cast?.media) return Promise.resolve(true);
+  if (googleCastSdkPromise) return googleCastSdkPromise;
+
+  googleCastSdkPromise = new Promise((resolve) => {
+    let settled = false;
+    const settle = (available: boolean) => {
+      if (settled) return;
+      settled = true;
+      resolve(available);
+    };
+
+    const previousCallback = runtime.__onGCastApiAvailable;
+    runtime.__onGCastApiAvailable = (available) => {
+      previousCallback?.(available);
+      settle(available && !!runtime.cast?.framework && !!runtime.chrome?.cast?.media);
+    };
+
+    const scriptId = "vitu-google-cast-sdk";
+    let script = document.getElementById(scriptId) as HTMLScriptElement | null;
+    if (!script) {
+      script = document.createElement("script");
+      script.id = scriptId;
+      script.async = true;
+      script.src = "https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1";
+      script.onerror = () => settle(false);
+      document.head.appendChild(script);
+    } else {
+      script.addEventListener("error", () => settle(false), { once: true });
+    }
+
+    window.setTimeout(() => settle(!!runtime.cast?.framework && !!runtime.chrome?.cast?.media), 15_000);
+  });
+  return googleCastSdkPromise;
+}
+
 interface VideoPlayerProps {
   src: string;
   poster?: string;
@@ -100,6 +187,9 @@ export function VideoPlayer({
   const [isTouching, setIsTouching] = useState(false);
   const [canCast, setCanCast] = useState(false);
   const [isCasting, setIsCasting] = useState(false);
+  const [castSdkReady, setCastSdkReady] = useState(false);
+  const castContextRef = useRef<WebCastContext | null>(null);
+  const castPositionRef = useRef(0);
   const controlsTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const playbackAttemptedRef = useRef(false);
   const resumeAppliedRef = useRef(false);
@@ -112,6 +202,15 @@ export function VideoPlayer({
     : null;
 
   useEffect(() => {
+    const oldVideo = videoRef.current;
+    if (
+      playbackSrcRef.current !== src
+      && oldVideo
+      && resumeKey
+      && resumeAppliedRef.current
+    ) {
+      savePosition(resumeKey, oldVideo.currentTime, oldVideo.duration);
+    }
     setPlaybackSrc(src);
     playbackSrcRef.current = src;
     playbackAttemptedRef.current = false;
@@ -290,10 +389,7 @@ export function VideoPlayer({
     const nativeHlsSupported =
       !!video.canPlayType("application/vnd.apple.mpegurl") ||
       !!video.canPlayType("application/x-mpegURL");
-    if (isHls && nativeHlsSupported) {
-      video.src = source;
-      video.load();
-    } else if (isHls && Hls.isSupported()) {
+    if (isHls && Hls.isSupported()) {
       hls = new Hls({
         maxBufferLength: 10,
         maxMaxBufferLength: 10,
@@ -302,6 +398,9 @@ export function VideoPlayer({
       });
       hls.loadSource(source);
       hls.attachMedia(video);
+    } else if (isHls && nativeHlsSupported) {
+      video.src = source;
+      video.load();
     } else {
       video.src = source;
       video.load();
@@ -390,17 +489,79 @@ export function VideoPlayer({
   const openCastPicker = async () => {
     const video = videoRef.current as CastableVideoElement | null;
     if (!video) return;
-    if (typeof video.remote?.prompt === "function") {
+
+    const runtime = window as unknown as GoogleCastRuntime;
+    const castMedia = runtime.chrome?.cast?.media;
+    const castContext = castContextRef.current;
+    if (castSdkReady && castMedia && castContext) {
       try {
-        await video.remote.prompt();
+        // requestSession must be called directly from the click gesture so Chrome
+        // can open its native device picker.
+        const sessionRequest = castContext.requestSession();
+        await sessionRequest;
+        const session = castContext.getCurrentSession();
+        if (!session) throw new Error("No playback device was selected.");
+
+        const contentUrl = video.currentSrc || video.src || playbackSrc;
+        const isHls = /\.m3u8(?:$|[?#])/i.test(contentUrl);
+        const mediaInfo = new castMedia.MediaInfo(
+          contentUrl,
+          isHls ? "application/vnd.apple.mpegurl" : "video/mp4",
+        );
+        mediaInfo.streamType = castMedia.StreamType?.BUFFERED ?? "BUFFERED";
+
+        const metadata = new castMedia.GenericMediaMetadata();
+        metadata.metadataType = castMedia.MetadataType?.MOVIE;
+        metadata.title = downloadTitle || "Vitu movie";
+        if (poster) {
+          metadata.images = [castMedia.Image ? new castMedia.Image(poster) : { url: poster }];
+        }
+        mediaInfo.metadata = metadata;
+
+        const loadRequest = new castMedia.LoadRequest(mediaInfo);
+        loadRequest.currentTime = Math.max(0, video.currentTime);
+        loadRequest.autoplay = true;
+        await session.loadMedia(loadRequest);
+        castPositionRef.current = video.currentTime;
+        video.pause();
+        setIsCasting(true);
       } catch (error) {
-        if (error instanceof Error && error.name !== "NotAllowedError" && error.name !== "AbortError") {
-          console.warn("Could not open the device picker:", error);
+        const errorName = error instanceof Error ? error.name : "";
+        if (errorName !== "AbortError" && errorName !== "cancel") {
+          toast({
+            title: "Could not start casting",
+            description: "Make sure your TV or Chromecast is on the same Wi-Fi network, then try again.",
+            variant: "destructive",
+          });
         }
       }
       return;
     }
-    video.webkitShowPlaybackTargetPicker?.();
+
+    if (typeof video.remote?.prompt === "function") {
+      try {
+        await video.remote.prompt();
+      } catch (error) {
+        if (!(error instanceof Error) || error.name !== "AbortError") {
+          toast({
+            title: "Could not open the device picker",
+            description: "Check that this browser supports casting and that a device is available on your network.",
+            variant: "destructive",
+          });
+        }
+      }
+      return;
+    }
+    if (typeof video.webkitShowPlaybackTargetPicker === "function") {
+      video.webkitShowPlaybackTargetPicker();
+      return;
+    }
+    if (!castSdkReady) {
+      toast({
+        title: "Casting is still loading",
+        description: "Wait a moment and try again. Chromecast works in Chrome and supported Chromium browsers.",
+      });
+    }
   };
 
   const handleVolumeChange = (value: number[]) => {
@@ -447,22 +608,98 @@ export function VideoPlayer({
     const video = videoRef.current as CastableVideoElement | null;
     if (!video) return;
     const remote = video.remote;
+    const runtime = window as unknown as GoogleCastRuntime;
+    const userAgent = navigator.userAgent;
+    const canUseGoogleCastSdk = /(?:Chrome|Chromium|Edg)\//i.test(userAgent)
+      && !/(?:CriOS|FxiOS|EdgiOS)\//i.test(userAgent);
+    const canUseRemotePlayback = typeof remote?.prompt === "function";
+    const canUseAirPlay = typeof video.webkitShowPlaybackTargetPicker === "function";
     const updateCastingState = () => {
       setIsCasting(remote?.state === "connected" || video.webkitCurrentPlaybackTargetIsWireless === true);
     };
-    setCanCast(typeof remote?.prompt === "function" || typeof video.webkitShowPlaybackTargetPicker === "function");
+    setCanCast(canUseGoogleCastSdk || canUseRemotePlayback || canUseAirPlay);
     updateCastingState();
     remote?.addEventListener("connecting", updateCastingState);
     remote?.addEventListener("connect", updateCastingState);
     remote?.addEventListener("disconnect", updateCastingState);
     video.addEventListener("webkitcurrentplaybacktargetiswirelesschanged", updateCastingState);
+
+    let disposed = false;
+    let context: WebCastContext | null = null;
+    let onCastSessionState: ((event: { sessionState?: string }) => void) | null = null;
+    if (canUseGoogleCastSdk) {
+      void loadGoogleCastSdk().then((available) => {
+        if (disposed || !available) return;
+        const framework = runtime.cast?.framework;
+        const castApi = runtime.chrome?.cast;
+        if (!framework || !castApi?.media) return;
+
+        context = framework.CastContext.getInstance();
+        context.setOptions({
+          receiverApplicationId: castApi.media.DEFAULT_MEDIA_RECEIVER_APP_ID ?? "CC1AD845",
+          autoJoinPolicy: castApi.AutoJoinPolicy?.ORIGIN_SCOPED ?? "origin_scoped",
+        });
+        castContextRef.current = context;
+        setCastSdkReady(true);
+        setCanCast(true);
+
+        const eventType = framework.CastContextEventType?.SESSION_STATE_CHANGED ?? "SESSION_STATE_CHANGED";
+        const states = framework.SessionState;
+        onCastSessionState = (event) => {
+          const state = event.sessionState;
+          if (
+            state === states?.SESSION_STARTED
+            || state === states?.SESSION_RESUMED
+            || state === "SESSION_STARTED"
+            || state === "SESSION_RESUMED"
+          ) {
+            setIsCasting(true);
+          } else if (state === states?.SESSION_ENDED || state === "SESSION_ENDED") {
+            setIsCasting(false);
+            const activeVideo = videoRef.current;
+            const resumeAt = castPositionRef.current;
+            if (activeVideo && resumeAt > 0) {
+              activeVideo.currentTime = Math.min(resumeAt, Number.isFinite(activeVideo.duration) ? activeVideo.duration : resumeAt);
+              void activeVideo.play().catch(() => undefined);
+            }
+            castPositionRef.current = 0;
+          }
+        };
+        context.addEventListener(eventType, onCastSessionState);
+      }).catch(() => {
+        if (!disposed) setCastSdkReady(false);
+      });
+    } else {
+      setCastSdkReady(false);
+    }
+
     return () => {
+      disposed = true;
+      if (context && onCastSessionState) {
+        const eventType = runtime.cast?.framework?.CastContextEventType?.SESSION_STATE_CHANGED ?? "SESSION_STATE_CHANGED";
+        context.removeEventListener(eventType, onCastSessionState);
+      }
+      if (castContextRef.current === context) castContextRef.current = null;
       remote?.removeEventListener("connecting", updateCastingState);
       remote?.removeEventListener("connect", updateCastingState);
       remote?.removeEventListener("disconnect", updateCastingState);
       video.removeEventListener("webkitcurrentplaybacktargetiswirelesschanged", updateCastingState);
     };
   }, [playbackSrc]);
+
+  useEffect(() => {
+    if (!isCasting) return;
+    const timer = window.setInterval(() => {
+      const estimatedTime = castContextRef.current
+        ?.getCurrentSession()
+        ?.getMediaSession?.()
+        ?.getEstimatedTime?.();
+      if (typeof estimatedTime === "number" && Number.isFinite(estimatedTime) && estimatedTime >= 0) {
+        castPositionRef.current = estimatedTime;
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isCasting]);
 
   const handleMouseMove = () => {
     setShowControls(true);
@@ -582,9 +819,11 @@ export function VideoPlayer({
         onEnded={handleEnded}
         onClick={togglePlay}
         onContextMenu={(e) => e.preventDefault()}
+        controls={false}
         controlsList="nodownload"
         disablePictureInPicture
         playsInline
+        webkit-playsinline="true"
         preload="metadata"
       />
 

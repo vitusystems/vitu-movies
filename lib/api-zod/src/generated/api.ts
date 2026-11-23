@@ -152,6 +152,9 @@ export const ListMoviesResponse = zod.object({
       imageUrl: zod.string(),
       videoUrl: zod.string(),
       playbackUrl: zod.string().nullish(),
+      streamingStatus: zod
+        .enum(["pending", "processing", "ready", "failed", "unsupported"])
+        .optional(),
       genre: zod.string(),
       year: zod.number(),
       rating: zod.string(),
@@ -169,6 +172,15 @@ export const ListMoviesResponse = zod.object({
                 title: zod.string(),
                 url: zod.string(),
                 playbackUrl: zod.string().nullish(),
+                streamingStatus: zod
+                  .enum([
+                    "pending",
+                    "processing",
+                    "ready",
+                    "failed",
+                    "unsupported",
+                  ])
+                  .optional(),
               }),
             ),
           }),
@@ -213,6 +225,9 @@ export const CreateMovieBody = zod.object({
             title: zod.string(),
             url: zod.string(),
             playbackUrl: zod.string().nullish(),
+            streamingStatus: zod
+              .enum(["pending", "processing", "ready", "failed", "unsupported"])
+              .optional(),
           }),
         ),
       }),
@@ -250,6 +265,9 @@ export const AdminListMoviesResponse = zod.object({
         imageUrl: zod.string(),
         videoUrl: zod.string(),
         playbackUrl: zod.string().nullish(),
+        streamingStatus: zod
+          .enum(["pending", "processing", "ready", "failed", "unsupported"])
+          .optional(),
         genre: zod.string(),
         year: zod.number(),
         rating: zod.string(),
@@ -267,6 +285,15 @@ export const AdminListMoviesResponse = zod.object({
                   title: zod.string(),
                   url: zod.string(),
                   playbackUrl: zod.string().nullish(),
+                  streamingStatus: zod
+                    .enum([
+                      "pending",
+                      "processing",
+                      "ready",
+                      "failed",
+                      "unsupported",
+                    ])
+                    .optional(),
                 }),
               ),
             }),
@@ -344,6 +371,9 @@ export const GetFeaturedMoviesResponseItem = zod.object({
   imageUrl: zod.string(),
   videoUrl: zod.string(),
   playbackUrl: zod.string().nullish(),
+  streamingStatus: zod
+    .enum(["pending", "processing", "ready", "failed", "unsupported"])
+    .optional(),
   genre: zod.string(),
   year: zod.number(),
   rating: zod.string(),
@@ -361,6 +391,9 @@ export const GetFeaturedMoviesResponseItem = zod.object({
             title: zod.string(),
             url: zod.string(),
             playbackUrl: zod.string().nullish(),
+            streamingStatus: zod
+              .enum(["pending", "processing", "ready", "failed", "unsupported"])
+              .optional(),
           }),
         ),
       }),
@@ -390,6 +423,9 @@ export const GetMostWatchedMoviesResponseItem = zod.object({
   imageUrl: zod.string(),
   videoUrl: zod.string(),
   playbackUrl: zod.string().nullish(),
+  streamingStatus: zod
+    .enum(["pending", "processing", "ready", "failed", "unsupported"])
+    .optional(),
   genre: zod.string(),
   year: zod.number(),
   rating: zod.string(),
@@ -407,6 +443,9 @@ export const GetMostWatchedMoviesResponseItem = zod.object({
             title: zod.string(),
             url: zod.string(),
             playbackUrl: zod.string().nullish(),
+            streamingStatus: zod
+              .enum(["pending", "processing", "ready", "failed", "unsupported"])
+              .optional(),
           }),
         ),
       }),
@@ -509,6 +548,9 @@ export const GetRelatedMoviesResponseItem = zod.object({
   imageUrl: zod.string(),
   videoUrl: zod.string(),
   playbackUrl: zod.string().nullish(),
+  streamingStatus: zod
+    .enum(["pending", "processing", "ready", "failed", "unsupported"])
+    .optional(),
   genre: zod.string(),
   year: zod.number(),
   rating: zod.string(),
@@ -526,6 +568,9 @@ export const GetRelatedMoviesResponseItem = zod.object({
             title: zod.string(),
             url: zod.string(),
             playbackUrl: zod.string().nullish(),
+            streamingStatus: zod
+              .enum(["pending", "processing", "ready", "failed", "unsupported"])
+              .optional(),
           }),
         ),
       }),
@@ -550,6 +595,10 @@ export const GetMovieParams = zod.object({
   id: zod.coerce.number(),
 });
 
+export const GetMovieQueryParams = zod.object({
+  playbackMode: zod.enum(["tv"]).optional(),
+});
+
 export const GetMovieResponse = zod.object({
   id: zod.number(),
   title: zod.string(),
@@ -557,6 +606,9 @@ export const GetMovieResponse = zod.object({
   imageUrl: zod.string(),
   videoUrl: zod.string(),
   playbackUrl: zod.string().nullish(),
+  streamingStatus: zod
+    .enum(["pending", "processing", "ready", "failed", "unsupported"])
+    .optional(),
   genre: zod.string(),
   year: zod.number(),
   rating: zod.string(),
@@ -574,6 +626,9 @@ export const GetMovieResponse = zod.object({
             title: zod.string(),
             url: zod.string(),
             playbackUrl: zod.string().nullish(),
+            streamingStatus: zod
+              .enum(["pending", "processing", "ready", "failed", "unsupported"])
+              .optional(),
           }),
         ),
       }),
@@ -619,6 +674,9 @@ export const UpdateMovieBody = zod.object({
             title: zod.string(),
             url: zod.string(),
             playbackUrl: zod.string().nullish(),
+            streamingStatus: zod
+              .enum(["pending", "processing", "ready", "failed", "unsupported"])
+              .optional(),
           }),
         ),
       }),
@@ -639,6 +697,9 @@ export const UpdateMovieResponse = zod.object({
   imageUrl: zod.string(),
   videoUrl: zod.string(),
   playbackUrl: zod.string().nullish(),
+  streamingStatus: zod
+    .enum(["pending", "processing", "ready", "failed", "unsupported"])
+    .optional(),
   genre: zod.string(),
   year: zod.number(),
   rating: zod.string(),
@@ -656,6 +717,9 @@ export const UpdateMovieResponse = zod.object({
             title: zod.string(),
             url: zod.string(),
             playbackUrl: zod.string().nullish(),
+            streamingStatus: zod
+              .enum(["pending", "processing", "ready", "failed", "unsupported"])
+              .optional(),
           }),
         ),
       }),
@@ -2120,6 +2184,9 @@ export const ListVjMoviesResponseItem = zod.object({
             title: zod.string(),
             url: zod.string(),
             playbackUrl: zod.string().nullish(),
+            streamingStatus: zod
+              .enum(["pending", "processing", "ready", "failed", "unsupported"])
+              .optional(),
           }),
         ),
       }),
@@ -2186,6 +2253,9 @@ export const VjCreateMovieBody = zod.object({
             title: zod.string(),
             url: zod.string(),
             playbackUrl: zod.string().nullish(),
+            streamingStatus: zod
+              .enum(["pending", "processing", "ready", "failed", "unsupported"])
+              .optional(),
           }),
         ),
       }),
@@ -2253,6 +2323,9 @@ export const UpdateVjMovieBody = zod.object({
             title: zod.string(),
             url: zod.string(),
             playbackUrl: zod.string().nullish(),
+            streamingStatus: zod
+              .enum(["pending", "processing", "ready", "failed", "unsupported"])
+              .optional(),
           }),
         ),
       }),

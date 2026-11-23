@@ -22,6 +22,7 @@ import { canDownloadWithPlan, canEarnVjWatchHours, isSubscriptionActive } from "
 import { requireAdmin } from "../lib/admin-auth";
 import { isValidStoredVideoKey, keyFromPublicUrl, presignDownloadUrl, presignPlaybackUrl } from "../lib/wasabi";
 import { imageUrlForClient } from "../lib/media-url";
+import { queueStreamingPlayback, streamingJobFor } from "../lib/streaming-playback";
 import {
   InvalidMovieVideoSourceError,
   getMovieStreamingReadiness,
@@ -394,8 +395,23 @@ router.get("/:id", async (req, res) => {
   const movie = await db.select().from(moviesTable)
     .where(and(eq(moviesTable.id, params.data.id), eq(moviesTable.isPublished, true))).limit(1);
   if (!movie[0]) return res.status(404).json({ error: "Movie not found" });
+  const tvPlayback = req.query.playbackMode === "tv";
+  if (tvPlayback) {
+    const episodeUrls = seasonsSchema.safeParse(movie[0].seasons).success
+      ? seasonsSchema.parse(movie[0].seasons).flatMap((season) => season.episodes.map((episode) => episode.url))
+      : [];
+    await Promise.all([movie[0].videoUrl, ...episodeUrls].map(async (url) => {
+      const key = keyFromPublicUrl(url);
+      if (!key || !isValidStoredVideoKey(key)) return;
+      try {
+        await queueStreamingPlayback(key);
+      } catch (error) {
+        req.log.warn({ err: error, movieId: movie[0].id }, "Could not queue HLS playback preparation");
+      }
+    }));
+  }
   const likeCounts = await getLikeCounts([movie[0].id]);
-  return res.json(await formatMovie(movie[0], req, likeCounts.get(movie[0].id) ?? 0));
+  return res.json(await formatMovie(movie[0], req, likeCounts.get(movie[0].id) ?? 0, tvPlayback));
 });
 
 router.post("/:id/view", async (req, res) => {
@@ -793,13 +809,36 @@ router.delete("/:id", requireAdmin, async (req, res) => {
   return res.json({ success: true, message: "Movie deleted" });
 });
 
-async function formatMovie(movie: typeof moviesTable.$inferSelect, req: Request, likeCount = 0) {
-  const playbackUrlFor = async (source: string): Promise<string | null> => {
+async function formatMovie(
+  movie: typeof moviesTable.$inferSelect,
+  req: Request,
+  likeCount = 0,
+  includeStreamingStatus = false,
+) {
+  const playbackFor = async (source: string): Promise<{
+    playbackUrl: string | null;
+    streamingStatus?: "pending" | "processing" | "ready" | "failed" | "unsupported";
+  }> => {
     const key = keyFromPublicUrl(source);
-    if (!key || !isValidStoredVideoKey(key)) return null;
-    return presignPlaybackUrl(source);
+    if (!key || !isValidStoredVideoKey(key)) {
+      return {
+        playbackUrl: null,
+        ...(includeStreamingStatus ? { streamingStatus: "unsupported" as const } : {}),
+      };
+    }
+    if (includeStreamingStatus) {
+      const job = await streamingJobFor(key);
+      if (job?.status === "ready" && job.playbackUrl) {
+        return { playbackUrl: job.playbackUrl, streamingStatus: "ready" };
+      }
+      return {
+        playbackUrl: await presignPlaybackUrl(source),
+        streamingStatus: job?.status ?? "pending",
+      };
+    }
+    return { playbackUrl: await presignPlaybackUrl(source) };
   };
-  const moviePlaybackUrl = await playbackUrlFor(movie.videoUrl);
+  const moviePlayback = await playbackFor(movie.videoUrl);
   const seasons = seasonsSchema.safeParse(movie.seasons);
   return {
     id: movie.id,
@@ -807,7 +846,8 @@ async function formatMovie(movie: typeof moviesTable.$inferSelect, req: Request,
     description: movie.description,
     imageUrl: imageUrlForClient(movie.imageUrl, req),
     videoUrl: movie.videoUrl,
-    ...(moviePlaybackUrl ? { playbackUrl: moviePlaybackUrl } : {}),
+    ...(moviePlayback.playbackUrl ? { playbackUrl: moviePlayback.playbackUrl } : {}),
+    ...(moviePlayback.streamingStatus ? { streamingStatus: moviePlayback.streamingStatus } : {}),
     genre: movie.genre,
     year: movie.year,
     rating: movie.rating,
@@ -819,8 +859,12 @@ async function formatMovie(movie: typeof moviesTable.$inferSelect, req: Request,
       ? await Promise.all(seasons.data.map(async (season) => ({
         ...season,
         episodes: await Promise.all(season.episodes.map(async (episode) => {
-          const playbackUrl = await playbackUrlFor(episode.url);
-          return { ...episode, ...(playbackUrl ? { playbackUrl } : {}) };
+          const playback = await playbackFor(episode.url);
+          return {
+            ...episode,
+            ...(playback.playbackUrl ? { playbackUrl: playback.playbackUrl } : {}),
+            ...(playback.streamingStatus ? { streamingStatus: playback.streamingStatus } : {}),
+          };
         })),
       })))
       : null,

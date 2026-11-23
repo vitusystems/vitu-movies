@@ -3,14 +3,10 @@ name: Streaming publication readiness
 description: Vitu's direct playback and publication rules for original Wasabi movie uploads.
 ---
 
-**Rule:** Use each original Wasabi video object as the movie's only playback source. Do not create HLS chunks or MP4 copies, and do not enqueue conversion jobs. Publish movies after confirming their original source objects exist. Return fresh inline signed playback URLs from movie API responses instead of storing expiring links in movie metadata.
+**Rule:** Keep original Wasabi uploads as the canonical source. Browser and iPhone playback use fresh inline-signed MP4 URLs; only a detected native TV client may request on-demand HLS segments. Never create MP4 playback copies or prepare HLS for ordinary browser/mobile requests.
 
-**Why:** The user said conversion delays prevent movies from appearing publicly and then explicitly requested no conversion, with originals uploaded to Wasabi and signed URLs exposed to the public app.
+**Why:** The user changed the earlier no-conversion requirement specifically to get a bounded buffer on TVs, while explicitly keeping browsers on MP4 and asking iPhone playback to remain available without the Play Store gate.
 
-**How to apply:** Complete the Wasabi upload, verify the source object, then publish the movie metadata without waiting for derivatives. Player URLs should point to the original object through a signed inline URL. Keep any retired conversion endpoint disabled; do not restore background or immediate transcode behavior.
+**How to apply:** Verify original objects during publishing without waiting for derivatives. Default movie-detail requests return signed original MP4 URLs; only the native TV player sends the explicit TV playback mode that queues HLS preparation. Keep iPhone/web players on inline MP4 with custom controls and never show them the Android-only install gate.
 
-For direct MP4 playback, set the video element to preload metadata so the browser does not fetch the whole file before playback starts. Once playback begins, the browser controls its own forward buffer; HTML video does not provide a portable exact 10-second cap. HLS.js can cap its managed buffer, but native HLS and direct MP4 remain browser-managed.
-
-**Why:** The user wants a short playback buffer without returning to generated HLS or MP4 derivatives.
-
-**How to apply:** Reduce unnecessary pre-play loading without claiming an exact native-MP4 buffer limit. Do not add segmented derivatives or a media-source pipeline solely to force that limit unless the user explicitly changes the direct-original playback requirement.
+Direct MP4's post-start forward buffering remains browser-managed and cannot be capped portably through HTML video. TV playback uses short HLS segments with the native player configured for a 10-second preferred forward buffer.

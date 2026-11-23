@@ -29,7 +29,13 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
-interface Episode { ep: number; title: string; url: string; playbackUrl?: string | null; }
+interface Episode {
+  ep: number;
+  title: string;
+  url: string;
+  playbackUrl?: string | null;
+  streamingStatus?: "pending" | "processing" | "ready" | "failed" | "unsupported";
+}
 interface Season { season: number; episodes: Episode[]; }
 
 function getDownloadErrorMessage(error: unknown): string {
@@ -101,8 +107,11 @@ export default function MovieDetail() {
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
   }, [movieId]);
 
-  const { data: movie, isLoading } = useGetMovie(movieId, {
-    query: { enabled: !!movieId, queryKey: getGetMovieQueryKey(movieId) },
+  const { data: movie, isLoading } = useGetMovie(movieId, undefined, {
+    query: {
+      enabled: !!movieId,
+      queryKey: getGetMovieQueryKey(movieId),
+    },
   });
   const {
     data: relatedMovies = [],
@@ -161,7 +170,7 @@ export default function MovieDetail() {
     setActiveEpisode(firstEp.ep);
     setActiveUrl(firstEp.playbackUrl ?? firstEp.url);
     setActiveOriginalUrl(firstEp.url);
-  }, [movie?.id, firstEp?.url]);
+  }, [movie?.id, firstEp?.url, firstEp?.playbackUrl]);
 
   const handleEpisodeChange = (season: number, ep: number, url: string) => {
     const episode = seasons.find((item) => item.season === season)?.episodes.find((item) => item.ep === ep);

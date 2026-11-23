@@ -585,6 +585,11 @@ paths:
           required: true
           schema:
             type: integer
+        - in: query
+          name: playbackMode
+          schema:
+            type: string
+            enum: [tv]
       responses:
         "200":
           description: Movie detail
@@ -2872,6 +2877,9 @@ components:
           type: string
         playbackUrl:
           type: [string, "null"]
+        streamingStatus:
+          type: string
+          enum: [pending, processing, ready, failed, unsupported]
       required: [ep, title, url]
 
     Season:
@@ -2900,6 +2908,9 @@ components:
           type: string
         playbackUrl:
           type: [string, "null"]
+        streamingStatus:
+          type: string
+          enum: [pending, processing, ready, failed, unsupported]
         genre:
           type: string
         year:

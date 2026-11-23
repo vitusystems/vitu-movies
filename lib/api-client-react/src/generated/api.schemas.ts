@@ -107,12 +107,24 @@ export const CreateVjMovieBodyDuplicateAction = {
   clear_copy: "clear_copy",
 } as const;
 
+export type EpisodeStreamingStatus =
+  (typeof EpisodeStreamingStatus)[keyof typeof EpisodeStreamingStatus];
+
+export const EpisodeStreamingStatus = {
+  pending: "pending",
+  processing: "processing",
+  ready: "ready",
+  failed: "failed",
+  unsupported: "unsupported",
+} as const;
+
 export interface Episode {
   ep: number;
   title: string;
   url: string;
   /** @nullable */
   playbackUrl?: string | null;
+  streamingStatus?: EpisodeStreamingStatus;
 }
 
 export interface Season {
@@ -500,6 +512,17 @@ export interface HealthStatus {
   status: string;
 }
 
+export type MovieStreamingStatus =
+  (typeof MovieStreamingStatus)[keyof typeof MovieStreamingStatus];
+
+export const MovieStreamingStatus = {
+  pending: "pending",
+  processing: "processing",
+  ready: "ready",
+  failed: "failed",
+  unsupported: "unsupported",
+} as const;
+
 export interface Movie {
   id: number;
   title: string;
@@ -508,6 +531,7 @@ export interface Movie {
   videoUrl: string;
   /** @nullable */
   playbackUrl?: string | null;
+  streamingStatus?: MovieStreamingStatus;
   genre: string;
   year: number;
   rating: string;
@@ -1312,6 +1336,17 @@ export type AdminListMoviesParams = {
 export type IncrementMovieView200 = {
   viewCount: number;
 };
+
+export type GetMovieParams = {
+  playbackMode?: GetMoviePlaybackMode;
+};
+
+export type GetMoviePlaybackMode =
+  (typeof GetMoviePlaybackMode)[keyof typeof GetMoviePlaybackMode];
+
+export const GetMoviePlaybackMode = {
+  tv: "tv",
+} as const;
 
 export type UpdateSubscriptionPlansBody = {
   plans: UpdateSubscriptionPlanBody[];

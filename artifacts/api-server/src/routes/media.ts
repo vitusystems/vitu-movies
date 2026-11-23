@@ -163,7 +163,7 @@ router.get("/streaming/:sourceId/:attempt/:asset", async (req, res): Promise<voi
     res.status(400).json({ error: "Invalid streaming path" }); return;
   }
   const [job] = await db.select().from(mediaTranscodeJobsTable).where(and(
-    eq(mediaTranscodeJobsTable.sourceId, `stream:${sourceId}`),
+    eq(mediaTranscodeJobsTable.sourceId, `stream-tv:${sourceId}`),
     eq(mediaTranscodeJobsTable.status, "ready"),
     eq(mediaTranscodeJobsTable.playbackUrl, `/api/media/streaming/${sourceId}/${attempt}/index.m3u8`),
   )).limit(1);
