@@ -64,6 +64,7 @@
     "zod-validation-error": "^3.4.0"
   },
   "dependencies": {
+    "expo-build-properties": "~1.0.10",
     "expo-clipboard": "^8.0.8",
     "expo-file-system": "~19.0.24",
     "expo-video": "^3.0.16",

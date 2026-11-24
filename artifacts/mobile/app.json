@@ -40,7 +40,19 @@
           "androidPlayServicesCastFrameworkVersion": "21.5.0"
         }
       ],
-      "@react-native-tvos/config-tv"
+      "@react-native-tvos/config-tv",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "packagingOptions": {
+              "exclude": [
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+              ]
+            }
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
