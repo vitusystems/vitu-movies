@@ -7,7 +7,7 @@ import {
 } from "react-native-google-cast";
 import React, { useEffect, useRef, useState } from "react";
 import { Alert, Platform, Pressable, StyleSheet } from "react-native";
-import { Feather } from "@expo/vector-icons";
+import Feather from "@expo/vector-icons/Feather";
 
 import type { CastingControlsProps } from "./CastingControls";
 
