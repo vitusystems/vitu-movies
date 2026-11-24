@@ -36,7 +36,8 @@
       [
         "react-native-google-cast",
         {
-          "receiverAppId": "CC1AD845"
+          "receiverAppId": "CC1AD845",
+          "androidPlayServicesCastFrameworkVersion": "21.5.0"
         }
       ],
       "@react-native-tvos/config-tv"
