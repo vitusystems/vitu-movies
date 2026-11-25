@@ -82,6 +82,10 @@ router.post("/logout", async (req, res) => {
   return res.json({ success: true });
 });
 
+router.get("/session", (_req, res) => {
+  return res.sendStatus(204);
+});
+
 router.get("/stats", async (_req, res) => {
   const onlineSince = new Date(Date.now() - ONLINE_WINDOW_MINUTES * 60 * 1000);
   const [totalMovies, totalUsers, subscribedUsers, freeMovies, featuredMovies, totalViews, topMovies, totalDownloads, onlineUsers, onlineAnonymousUsers] = await Promise.all([

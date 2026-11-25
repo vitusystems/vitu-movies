@@ -6,6 +6,7 @@ import {
   useSetUserModeration,
   useDeleteUser,
   getListUsersQueryKey,
+  getListSubscriptionPlansQueryKey,
   getGetAdminStatsQueryKey,
 } from "@workspace/api-client-react";
 import { AdminLayout } from "@/components/admin-layout";
@@ -66,11 +67,10 @@ function formatRemainingShort(expiresAt: string | null, plan: string | null, now
   const days = Math.floor(ms / 86_400_000);
   const hours = Math.floor((ms % 86_400_000) / 3_600_000);
   const mins = Math.floor((ms % 3_600_000) / 60_000);
-  const secs = Math.floor((ms % 60_000) / 1000);
   if (days > 0) return `${days}d ${hours}h`;
   if (hours > 0) return `${hours}h ${mins}m`;
-  if (mins > 0) return `${mins}m ${secs}s`;
-  return `${secs}s`;
+  if (mins > 0) return `${mins}m`;
+  return "<1m";
 }
 
 function getSubStatus(user: { isSubscribed: boolean; subscriptionPlan: string | null; subscriptionExpiresAt: string | null }, now: number) {
@@ -129,28 +129,29 @@ const MODERATION_LABELS: Record<ModerationStatus, string> = {
 };
 
 export default function AdminUsers() {
-  // Poll every 10s so the admin always sees fresh subscription state. The
-  // 1s ticker below handles between-fetch countdown updates on the row.
+  // Keep user data fresh without polling while this tab is in the background.
   const { data: users, isLoading, isError, error, refetch } = useListUsers({
     query: {
       queryKey: getListUsersQueryKey(),
+      staleTime: 30_000,
       refetchInterval: 10_000,
       refetchIntervalInBackground: true,
       refetchOnWindowFocus: true,
     },
   });
-  const { data: plans } = useListSubscriptionPlans();
+  const { data: plans } = useListSubscriptionPlans({
+    query: { queryKey: getListSubscriptionPlansQueryKey(), staleTime: 60_000 },
+  });
   const grantMutation = useGrantUserSubscription();
   const moderationMutation = useSetUserModeration();
   const deleteUserMutation = useDeleteUser();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  // Tick every second so live countdowns (e.g. the 4-hour referral pass) update
-  // smoothly without waiting for the next 10s server poll.
+  // Countdown labels are minute-granular, so refresh them once per minute.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
+    const t = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(t);
   }, []);
 

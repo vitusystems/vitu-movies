@@ -2,11 +2,11 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { createCipheriv, createDecipheriv, randomBytes, hkdfSync } from "node:crypto";
 import { db, subAdminsTable, moviesTable, withdrawalsTable, usersTable, vjDailyViewsTable, movieWatchSessionsTable } from "@workspace/db";
-import { and, desc, eq, gte, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { requireAdmin } from "../lib/admin-auth";
 import { issueSubAdminToken, revokeSubAdminToken, requireSubAdmin, type SubAdminAuthedRequest } from "../lib/sub-admin-auth";
 import { GetVjAnalyticsResponse, VjCreateMovieBody, UpdateVjMovieParams, DeleteVjMovieParams } from "@workspace/api-zod";
-import { getVjWatchStats, isVjWithdrawalUnlocked, VJ_PAYOUT_RATE_UGX } from "../lib/vj-earnings";
+import { getVjWatchStats, isVjWithdrawalUnlocked, payoutFromVjWatchSeconds, VJ_PAYOUT_RATE_UGX } from "../lib/vj-earnings";
 import { imageUrlForClient } from "../lib/media-url";
 import { ACCOUNT_PASSWORD_POLICY_MESSAGE, isValidAccountPassword } from "../lib/password-policy";
 import { keyFromPublicUrl } from "../lib/wasabi";
@@ -669,11 +669,67 @@ router.get("/:id/analytics", requireAdmin, async (req, res) => {
 
 router.get("/", requireAdmin, async (_req, res) => {
   const rows = await db.select().from(subAdminsTable).orderBy(sql`${subAdminsTable.createdAt} desc`);
-  // Attach earnings per sub-admin
-  const out = await Promise.all(rows.map(async (r) => ({
-    ...publicSubAdmin(r),
-    earnings: await computeEarnings(r.id),
-  })));
+  if (!rows.length) return res.json([]);
+
+  // Aggregate the list's earnings in a fixed number of queries instead of
+  // issuing several queries for every account on the page.
+  const ids = rows.map((row) => row.id);
+  const now = new Date();
+  const [movieRows, watchRows, withdrawalRows] = await Promise.all([
+    db.select({
+      subAdminId: moviesTable.uploadedById,
+      movieCount: sql<number>`count(*)`,
+      totalViews: sql<number>`coalesce(sum(${moviesTable.viewCount}), 0)`,
+    })
+      .from(moviesTable)
+      .where(inArray(moviesTable.uploadedById, ids))
+      .groupBy(moviesTable.uploadedById),
+    db.select({
+      subAdminId: moviesTable.uploadedById,
+      watchSeconds: sql<number>`coalesce(sum(${movieWatchSessionsTable.payoutEligibleSeconds}), 0)`,
+    })
+      .from(movieWatchSessionsTable)
+      .innerJoin(moviesTable, eq(movieWatchSessionsTable.movieId, moviesTable.id))
+      .where(inArray(moviesTable.uploadedById, ids))
+      .groupBy(moviesTable.uploadedById),
+    db.select({
+      subAdminId: withdrawalsTable.subAdminId,
+      paid: sql<number>`coalesce(sum(case when ${withdrawalsTable.status} = 'paid' then ${withdrawalsTable.amountUgx} else 0 end), 0)`,
+      pending: sql<number>`coalesce(sum(case when ${withdrawalsTable.status} in ('pending','approved') then ${withdrawalsTable.amountUgx} else 0 end), 0)`,
+    })
+      .from(withdrawalsTable)
+      .innerJoin(subAdminsTable, eq(withdrawalsTable.subAdminId, subAdminsTable.id))
+      .where(and(
+        inArray(withdrawalsTable.subAdminId, ids),
+        gte(withdrawalsTable.requestedAt, sql`coalesce(${subAdminsTable.earningsCutoverAt}, ${now})`),
+      ))
+      .groupBy(withdrawalsTable.subAdminId),
+  ]);
+  const moviesBySubAdmin = new Map(movieRows.map((row) => [row.subAdminId, row]));
+  const watchBySubAdmin = new Map(watchRows.map((row) => [row.subAdminId, Number(row.watchSeconds ?? 0)]));
+  const withdrawalsBySubAdmin = new Map(withdrawalRows.map((row) => [row.subAdminId, row]));
+  const out = rows.map((row) => {
+    const movieStats = moviesBySubAdmin.get(row.id);
+    const watchSeconds = watchBySubAdmin.get(row.id) ?? 0;
+    const withdrawalStats = withdrawalsBySubAdmin.get(row.id);
+    const paidUgx = Number(withdrawalStats?.paid ?? 0);
+    const pendingUgx = Number(withdrawalStats?.pending ?? 0);
+    const grossUgx = payoutFromVjWatchSeconds(watchSeconds);
+    return {
+      ...publicSubAdmin(row),
+      earnings: {
+        movieCount: Number(movieStats?.movieCount ?? 0),
+        totalViews: Number(movieStats?.totalViews ?? 0),
+        watchHours: Math.round((watchSeconds / 3600) * 100) / 100,
+        grossUgx,
+        paidUgx,
+        pendingUgx,
+        availableUgx: Math.max(0, grossUgx - paidUgx - pendingUgx),
+        withdrawalUnlocked: isVjWithdrawalUnlocked(watchSeconds),
+        ratePer1000WatchHoursUgx: VJ_PAYOUT_RATE_UGX,
+      },
+    };
+  });
   return res.json(out);
 });
 

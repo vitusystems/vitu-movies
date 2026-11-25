@@ -27,6 +27,10 @@ const navItems: NavItem[] = [
 function getAdminToken() { return localStorage.getItem(ADMIN_TOKEN_KEY); }
 function clearAdminToken() { localStorage.removeItem(ADMIN_TOKEN_KEY); }
 
+let validatedToken: string | null = null;
+let validatedAt = 0;
+const ADMIN_SESSION_CACHE_MS = 60_000;
+
 const emptyCounts: AdminNavigationCounts = {
   users: 0, searches: 0, referrals: 0, subAdmins: 0, withdrawals: 0, helpRequests: 0, payments: 0,
 };
@@ -69,16 +73,20 @@ export function AdminLayout({ children }: { children: ReactNode }) {
       setLocation("/admin");
       return;
     }
-    // Validate the stored token against the server. If it's stale (e.g. left
-    // over from before the auth lockdown, or expired), clear it and bounce
-    // to login instead of letting every admin page fail with 401.
-    fetch(`${basePath}/api/admin/stats`, {
+    if (validatedToken === token && Date.now() - validatedAt < ADMIN_SESSION_CACHE_MS) return;
+
+    fetch(`${basePath}/api/admin/session`, {
       headers: { "x-admin-token": token },
     })
       .then((r) => {
         if (r.status === 401) {
+          validatedToken = null;
+          validatedAt = 0;
           clearAdminToken();
           setLocation("/admin");
+        } else if (r.ok) {
+          validatedToken = token;
+          validatedAt = Date.now();
         }
       })
       .catch(() => {});
@@ -103,6 +111,8 @@ export function AdminLayout({ children }: { children: ReactNode }) {
 
   const handleLogout = async () => {
     const token = getAdminToken();
+    validatedToken = null;
+    validatedAt = 0;
     clearAdminToken();
     if (token) {
       try {

@@ -19,6 +19,8 @@ import {
   useUpdateAnnouncement,
   useDeleteAnnouncement,
   useToggleAnnouncement,
+  getListAllAnnouncementsQueryKey,
+  getListUsersQueryKey,
   useListUsers,
 } from "@workspace/api-client-react";
 import "@/components/announcement-banner.css";
@@ -199,8 +201,12 @@ export default function AdminAnnouncements() {
   const [isOpen, setIsOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<AnnouncementForm>(defaultForm());
-  const { data: announcements = [], isLoading, isError, refetch } = useListAllAnnouncements();
-  const { data: users = [] } = useListUsers();
+  const { data: announcements = [], isLoading, isError, refetch } = useListAllAnnouncements({
+    query: { queryKey: getListAllAnnouncementsQueryKey(), staleTime: 30_000 },
+  });
+  const { data: users = [] } = useListUsers({
+    query: { queryKey: getListUsersQueryKey(), enabled: isOpen, staleTime: 60_000 },
+  });
   const createMutation = useCreateAnnouncement();
   const updateMutation = useUpdateAnnouncement();
   const deleteMutation = useDeleteAnnouncement();

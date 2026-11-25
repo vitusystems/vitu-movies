@@ -70,11 +70,13 @@ export default function AdminMovies() {
       return adminJson<AdminMovieListResponse>(`/api/movies/admin?${params.toString()}`);
     },
     enabled: !isUploadWindow,
-    refetchInterval: isUploadWindow ? false : 3000,
+    staleTime: 30_000,
+    refetchInterval: isUploadWindow ? false : 3_000,
+    refetchIntervalInBackground: !isUploadWindow,
   });
 
   const { data: downloadsData } = useGetMovieDownloads({
-    query: { queryKey: getGetMovieDownloadsQueryKey(), enabled: !isUploadWindow, refetchInterval: 60_000 },
+    query: { queryKey: getGetMovieDownloadsQueryKey(), enabled: !isUploadWindow, staleTime: 60_000 },
   });
   const downloadsByMovie = new Map<number, number>(
     (downloadsData ?? []).map((d) => [d.movieId, d.downloads]),

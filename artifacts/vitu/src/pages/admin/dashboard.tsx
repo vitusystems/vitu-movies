@@ -56,10 +56,10 @@ export default function AdminDashboard() {
   const [performanceTab, setPerformanceTab] = useState("site");
 
   const liveQueryOpts = {
+    staleTime: 30_000,
     refetchInterval: 10_000,
     refetchIntervalInBackground: true,
     refetchOnWindowFocus: false,
-    refetchOnMount: false,
   } as const;
 
   const {
@@ -90,7 +90,11 @@ export default function AdminDashboard() {
     refetch: refetchAnalytics,
   } = useGetAnalytics(
     { range },
-    { query: { queryKey: getGetAnalyticsQueryKey({ range }), ...liveQueryOpts } },
+    { query: {
+      queryKey: getGetAnalyticsQueryKey({ range }),
+      ...liveQueryOpts,
+      enabled: performanceTab === "site",
+    } },
   );
   const announcementPerformanceQuery = useQuery<AnnouncementPerformance>({
     queryKey: ["/api/announcements/performance"],

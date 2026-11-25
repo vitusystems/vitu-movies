@@ -8,7 +8,12 @@ import { LifeBuoy, Mail, RefreshCw } from "lucide-react";
 
 export default function AdminHelpRequests() {
   const { data: requests, isLoading, isError, error, refetch, isFetching } = useListAdminHelpRequests({
-    query: { queryKey: getListAdminHelpRequestsQueryKey(), refetchInterval: 30_000 },
+    query: {
+      queryKey: getListAdminHelpRequestsQueryKey(),
+      staleTime: 30_000,
+      refetchInterval: 30_000,
+      refetchIntervalInBackground: false,
+    },
   });
 
   return (
