@@ -5,8 +5,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
+import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Save, FileText, Share2 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Loader2, Save, FileText, Share2, Smartphone } from "lucide-react";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 const ADMIN_TOKEN_KEY = "vitu_admin_token";
@@ -20,6 +22,7 @@ type Settings = {
   tiktok_url: string;
   facebook_url: string;
   instagram_url: string;
+  get_app_banner_enabled: string;
 };
 
 const EMPTY: Settings = {
@@ -31,10 +34,12 @@ const EMPTY: Settings = {
   tiktok_url: "",
   facebook_url: "",
   instagram_url: "",
+  get_app_banner_enabled: "true",
 };
 
 export default function AdminSettings() {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [settings, setSettings] = useState<Settings>(EMPTY);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -65,6 +70,9 @@ export default function AdminSettings() {
         body: JSON.stringify(settings),
       });
       if (!res.ok) throw new Error("Failed");
+      const saved = await res.json();
+      setSettings({ ...EMPTY, ...saved });
+      queryClient.setQueryData(["site-settings"], saved);
       toast({ title: "Saved", description: "Site settings updated successfully." });
     } catch {
       toast({ title: "Error", description: "Failed to save settings.", variant: "destructive" });
@@ -92,6 +100,32 @@ export default function AdminSettings() {
             Edit the legal pages and social media links shown to your users. Markdown supported (use # for headings, - for bullets).
           </p>
         </div>
+
+        <Card className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 rounded-lg bg-primary/10 p-2 text-primary">
+              <Smartphone size={18} />
+            </div>
+            <div>
+              <h2 className="font-semibold">Google Play app banner</h2>
+              <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+                Show or pause the Google Play banner for signed-in Android users. iPhone users continue to see the web app install guide.
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-3">
+            <Label htmlFor="get-app-banner-enabled" className="text-sm text-muted-foreground">
+              {settings.get_app_banner_enabled === "true" ? "Enabled" : "Paused"}
+            </Label>
+            <Switch
+              id="get-app-banner-enabled"
+              checked={settings.get_app_banner_enabled === "true"}
+              onCheckedChange={(enabled) => update("get_app_banner_enabled", String(enabled))}
+              aria-label="Enable Google Play app banner"
+              data-testid="switch-get-app-banner"
+            />
+          </div>
+        </Card>
 
         <Card className="p-6 space-y-6">
           <div className="flex items-center gap-2 mb-2">

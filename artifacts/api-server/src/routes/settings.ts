@@ -16,6 +16,7 @@ const ALLOWED_KEYS = [
   "tiktok_url",
   "facebook_url",
   "instagram_url",
+  "get_app_banner_enabled",
 ] as const;
 
 type AllowedKey = (typeof ALLOWED_KEYS)[number];
@@ -32,6 +33,7 @@ const DEFAULTS: Record<AllowedKey, string> = {
   tiktok_url: "https://tiktok.com/@vitumovies",
   facebook_url: "",
   instagram_url: "",
+  get_app_banner_enabled: "true",
 };
 
 router.get("/", async (_req, res) => {

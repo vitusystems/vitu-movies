@@ -11,6 +11,7 @@ export type SiteSettings = {
   tiktok_url: string;
   facebook_url: string;
   instagram_url: string;
+  get_app_banner_enabled: string;
 };
 
 export function useSiteSettings() {
@@ -21,6 +22,8 @@ export function useSiteSettings() {
       if (!res.ok) throw new Error("Failed to fetch settings");
       return res.json();
     },
-    staleTime: 60_000,
+    staleTime: 30_000,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 }
