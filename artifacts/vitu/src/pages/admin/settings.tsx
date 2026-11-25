@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AdminLayout } from "@/components/admin-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,17 +42,30 @@ export default function AdminSettings() {
   const queryClient = useQueryClient();
   const [settings, setSettings] = useState<Settings>(EMPTY);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    fetch(`${basePath}/api/settings`)
-      .then((r) => r.json())
-      .then((data) => {
-        setSettings({ ...EMPTY, ...data });
-        setLoading(false);
-      })
-      .catch(() => setLoading(false));
+  const loadSettings = useCallback(async () => {
+    setLoading(true);
+    setLoadError(false);
+    try {
+      const response = await fetch(`${basePath}/api/settings`, { cache: "no-store" });
+      if (!response.ok) throw new Error("Settings request failed.");
+      const data: unknown = await response.json();
+      if (!data || typeof data !== "object" || Array.isArray(data)) {
+        throw new Error("Settings response was invalid.");
+      }
+      setSettings({ ...EMPTY, ...data });
+    } catch {
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadSettings();
+  }, [loadSettings]);
 
   const update = (key: keyof Settings, value: string) =>
     setSettings((s) => ({ ...s, [key]: value }));
@@ -86,6 +99,24 @@ export default function AdminSettings() {
       <AdminLayout>
         <div className="flex items-center justify-center py-20">
           <Loader2 className="animate-spin text-primary" size={32} />
+        </div>
+      </AdminLayout>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <AdminLayout>
+        <div className="p-6 md:p-8 max-w-4xl">
+          <Card className="border-destructive/30 p-6">
+            <h1 className="text-xl font-semibold">Settings could not be loaded</h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Check your connection and retry. Your saved settings have not been changed.
+            </p>
+            <Button onClick={() => void loadSettings()} className="mt-4" data-testid="button-retry-site-settings">
+              Try again
+            </Button>
+          </Card>
         </div>
       </AdminLayout>
     );
