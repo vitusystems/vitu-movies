@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { AdminLayout } from "@/components/admin-layout";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -36,21 +37,31 @@ function authHeaders(): HeadersInit {
 export default function AdminReferrals() {
   const [data, setData] = useState<ReferralData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [, setLocation] = useLocation();
 
-  useEffect(() => {
-    fetch(`${basePath}/api/admin/referrals`, { headers: authHeaders() })
-      .then(async (r) => {
-        if (r.status === 401) {
-          localStorage.removeItem("vitu_admin_token");
-          setLocation("/admin");
-          return null;
-        }
-        return r.ok ? r.json() : null;
-      })
-      .then((d) => setData(d))
-      .finally(() => setLoading(false));
+  const loadReferrals = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const response = await fetch(`${basePath}/api/admin/referrals`, { headers: authHeaders() });
+      if (response.status === 401) {
+        localStorage.removeItem("vitu_admin_token");
+        setLocation("/admin");
+        return;
+      }
+      if (!response.ok) throw new Error("The referral service could not be reached.");
+      setData(await response.json() as ReferralData);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Could not load referral data.");
+    } finally {
+      setLoading(false);
+    }
   }, [setLocation]);
+
+  useEffect(() => {
+    void loadReferrals();
+  }, [loadReferrals]);
 
   return (
     <AdminLayout>
@@ -67,8 +78,13 @@ export default function AdminReferrals() {
 
         {loading ? (
           <Skeleton className="h-32 w-full rounded-xl" />
-        ) : !data ? (
-          <p className="text-destructive">Failed to load referral data.</p>
+        ) : loadError || !data ? (
+          <Card className="border-destructive/30">
+            <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
+              <p role="alert" data-testid="status-admin-referrals-error" className="text-sm text-destructive">{loadError ?? "Referral data is unavailable."}</p>
+              <Button variant="outline" onClick={() => void loadReferrals()} data-testid="button-retry-admin-referrals">Try again</Button>
+            </CardContent>
+          </Card>
         ) : (
           <>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

@@ -131,7 +131,7 @@ const MODERATION_LABELS: Record<ModerationStatus, string> = {
 export default function AdminUsers() {
   // Poll every 10s so the admin always sees fresh subscription state. The
   // 1s ticker below handles between-fetch countdown updates on the row.
-  const { data: users, isLoading } = useListUsers({
+  const { data: users, isLoading, isError, error, refetch } = useListUsers({
     query: {
       queryKey: getListUsersQueryKey(),
       refetchInterval: 10_000,
@@ -304,6 +304,17 @@ export default function AdminUsers() {
                 <TableRow>
                   <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
                     Loading users...
+                  </TableCell>
+                </TableRow>
+              ) : isError ? (
+                <TableRow>
+                  <TableCell colSpan={8} className="py-6 text-center">
+                    <p role="alert" data-testid="status-admin-users-error" className="mb-3 text-sm text-destructive">
+                      {error instanceof Error ? error.message : "Could not load users."}
+                    </p>
+                    <Button type="button" variant="outline" size="sm" onClick={() => void refetch()} data-testid="button-retry-admin-users">
+                      Try again
+                    </Button>
                   </TableCell>
                 </TableRow>
               ) : filteredUsers.length > 0 ? (

@@ -10,7 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getAdminToken } from "@/lib/session";
 
 export default function AdminSubscriptions() {
-  const { data: plans, isLoading } = useListSubscriptionPlans();
+  const { data: plans, isLoading, isError, error, refetch } = useListSubscriptionPlans();
   const updateMutation = useUpdateSubscriptionPlans({
     request: {
       headers: { "x-admin-token": getAdminToken() ?? "" },
@@ -108,6 +108,17 @@ export default function AdminSubscriptions() {
               {isLoading ? (
                 <TableRow>
                   <TableCell colSpan={3} className="text-center py-8 text-muted-foreground">Loading plans...</TableCell>
+                </TableRow>
+              ) : isError ? (
+                <TableRow>
+                  <TableCell colSpan={3} className="py-6 text-center">
+                    <p role="alert" data-testid="status-subscription-plans-error" className="mb-3 text-sm text-destructive">
+                      {error instanceof Error ? error.message : "Could not load subscription plans."}
+                    </p>
+                    <Button type="button" variant="outline" size="sm" onClick={() => void refetch()} data-testid="button-retry-subscription-plans">
+                      Try again
+                    </Button>
+                  </TableCell>
                 </TableRow>
               ) : plans && plans.length > 0 ? (
                 [...plans].sort((a, b) => a.sortOrder - b.sortOrder).map((plan) => (

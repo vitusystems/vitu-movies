@@ -8,6 +8,7 @@ import { ThemeProvider } from "next-themes";
 import { setAdminTokenGetter } from "@workspace/api-client-react";
 import { UploadWindowManager } from "@/components/upload-window-manager";
 import { AppInstallAccessGate } from "@/components/app-install-access-gate";
+import { AdminTabErrorBoundary } from "@/components/admin-tab-error-boundary";
 
 setAdminTokenGetter(() => {
   try { return localStorage.getItem("vitu_admin_token"); } catch { return null; }
@@ -308,20 +309,20 @@ function Router() {
       <Route path="/refund">{() => <LegalPage which="refund" />}</Route>
       <Route path="/help" component={HelpPage} />
 
-      <Route path="/admin" component={AdminLogin} />
-      <Route path="/admin/dashboard" component={AdminDashboard} />
-      <Route path="/admin/movies" component={AdminMovies} />
-      <Route path="/admin/subscriptions" component={AdminSubscriptions} />
-      <Route path="/admin/users" component={AdminUsers} />
-      <Route path="/admin/referrals" component={AdminReferrals} />
-      <Route path="/admin/payments" component={AdminPayments} />
-      <Route path="/admin/announcements" component={AdminAnnouncements} />
-      <Route path="/admin/settings" component={AdminSettings} />
-      <Route path="/admin/sub-admins" component={AdminSubAdmins} />
-      <Route path="/admin/withdrawals" component={AdminWithdrawals} />
-      <Route path="/admin/help-requests" component={AdminHelpRequests} />
-      <Route path="/admin/most-searched" component={AdminMostSearched} />
-      <Route path="/admin/developer-api" component={AdminDeveloperApiPage} />
+      <Route path="/admin">{() => <AdminTabErrorBoundary><AdminLogin /></AdminTabErrorBoundary>}</Route>
+      <Route path="/admin/dashboard">{() => <AdminTabErrorBoundary><AdminDashboard /></AdminTabErrorBoundary>}</Route>
+      <Route path="/admin/movies">{() => <AdminTabErrorBoundary><AdminMovies /></AdminTabErrorBoundary>}</Route>
+      <Route path="/admin/subscriptions">{() => <AdminTabErrorBoundary><AdminSubscriptions /></AdminTabErrorBoundary>}</Route>
+      <Route path="/admin/users">{() => <AdminTabErrorBoundary><AdminUsers /></AdminTabErrorBoundary>}</Route>
+      <Route path="/admin/referrals">{() => <AdminTabErrorBoundary><AdminReferrals /></AdminTabErrorBoundary>}</Route>
+      <Route path="/admin/payments">{() => <AdminTabErrorBoundary><AdminPayments /></AdminTabErrorBoundary>}</Route>
+      <Route path="/admin/announcements">{() => <AdminTabErrorBoundary><AdminAnnouncements /></AdminTabErrorBoundary>}</Route>
+      <Route path="/admin/settings">{() => <AdminTabErrorBoundary><AdminSettings /></AdminTabErrorBoundary>}</Route>
+      <Route path="/admin/sub-admins">{() => <AdminTabErrorBoundary><AdminSubAdmins /></AdminTabErrorBoundary>}</Route>
+      <Route path="/admin/withdrawals">{() => <AdminTabErrorBoundary><AdminWithdrawals /></AdminTabErrorBoundary>}</Route>
+      <Route path="/admin/help-requests">{() => <AdminTabErrorBoundary><AdminHelpRequests /></AdminTabErrorBoundary>}</Route>
+      <Route path="/admin/most-searched">{() => <AdminTabErrorBoundary><AdminMostSearched /></AdminTabErrorBoundary>}</Route>
+      <Route path="/admin/developer-api">{() => <AdminTabErrorBoundary><AdminDeveloperApiPage /></AdminTabErrorBoundary>}</Route>
 
       <Route path="/vj" component={VjLogin} />
       <Route path="/vj/dashboard" component={VjDashboard} />

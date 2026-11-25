@@ -39,6 +39,7 @@ interface SubAdmin {
 export default function AdminSubAdmins() {
   const [rows, setRows] = useState<SubAdmin[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<SubAdmin | null>(null);
   const [toggleBusyId, setToggleBusyId] = useState<number | null>(null);
@@ -50,8 +51,12 @@ export default function AdminSubAdmins() {
     try {
       const data = await adminJson<SubAdmin[]>("/api/sub-admins");
       setRows(data);
+      if (!silent) setLoadError(null);
     } catch (err: any) {
-      if (!silent) toast({ title: "Failed to load", description: err.message, variant: "destructive" });
+      if (!silent) {
+        setLoadError(err instanceof Error ? err.message : "Could not load VJ and sub-admin accounts.");
+        toast({ title: "Failed to load", description: err.message, variant: "destructive" });
+      }
     } finally {
       if (!silent) setLoading(false);
     }
@@ -111,6 +116,13 @@ export default function AdminSubAdmins() {
           </Dialog>
         </div>
 
+        {loadError && (
+          <div role="alert" data-testid="status-sub-admins-error" className="flex flex-col gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-destructive">Accounts could not be loaded: {loadError}</p>
+            <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading} data-testid="button-retry-sub-admins">Try again</Button>
+          </div>
+        )}
+
         <Dialog open={!!editing} onOpenChange={(v) => !v && setEditing(null)}>
           <DialogContent className="max-w-lg">
             <DialogHeader><DialogTitle>Edit {editing?.displayName}</DialogTitle></DialogHeader>
@@ -141,6 +153,8 @@ export default function AdminSubAdmins() {
             <TableBody>
               {loading ? (
                 <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
+              ) : loadError && rows.length === 0 ? (
+                <TableRow><TableCell colSpan={9} className="text-center py-8 text-destructive">Account data is unavailable. Try loading again.</TableCell></TableRow>
               ) : rows.length === 0 ? (
                 <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">No accounts yet</TableCell></TableRow>
               ) : rows.map((r) => (

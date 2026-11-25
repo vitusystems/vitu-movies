@@ -62,10 +62,22 @@ export default function AdminDashboard() {
     refetchOnMount: false,
   } as const;
 
-  const { data: stats, isLoading, dataUpdatedAt: statsUpdatedAt } = useGetAdminStats({
+  const {
+    data: stats,
+    isLoading,
+    isError: statsError,
+    error: statsErrorDetails,
+    refetch: refetchStats,
+    dataUpdatedAt: statsUpdatedAt,
+  } = useGetAdminStats({
     query: { queryKey: getGetAdminStatsQueryKey(), ...liveQueryOpts },
   });
-  const { data: downloads } = useGetMovieDownloads({
+  const {
+    data: downloads,
+    isError: downloadsError,
+    error: downloadsErrorDetails,
+    refetch: refetchDownloads,
+  } = useGetMovieDownloads({
     query: { queryKey: getGetMovieDownloadsQueryKey(), ...liveQueryOpts },
   });
 
@@ -131,7 +143,7 @@ export default function AdminDashboard() {
   const statCards = [
     {
       title: "Online Now",
-      value: (stats?.onlineUsers ?? 0).toLocaleString(),
+      value: stats ? stats.onlineUsers.toLocaleString() : "—",
       icon: Wifi,
       color: "text-green-400",
       bgColor: "bg-green-500/10",
@@ -139,42 +151,42 @@ export default function AdminDashboard() {
     },
     {
       title: "Total Movies",
-      value: (stats?.totalMovies ?? 0).toLocaleString(),
+      value: stats ? stats.totalMovies.toLocaleString() : "—",
       icon: Film,
       color: "text-blue-500",
       bgColor: "bg-blue-500/10",
     },
     {
       title: "Total Views",
-      value: (stats?.totalViews ?? 0).toLocaleString(),
+      value: stats ? stats.totalViews.toLocaleString() : "—",
       icon: Eye,
       color: "text-cyan-500",
       bgColor: "bg-cyan-500/10",
     },
     {
       title: "Total Downloads",
-      value: (stats?.totalDownloads ?? 0).toLocaleString(),
+      value: stats?.totalDownloads?.toLocaleString() ?? "—",
       icon: Download,
       color: "text-indigo-500",
       bgColor: "bg-indigo-500/10",
     },
     {
       title: "Total Users",
-      value: (stats?.totalUsers ?? 0).toLocaleString(),
+      value: stats ? stats.totalUsers.toLocaleString() : "—",
       icon: Users,
       color: "text-emerald-500",
       bgColor: "bg-emerald-500/10",
     },
     {
       title: "Subscribers",
-      value: (stats?.subscribedUsers ?? 0).toLocaleString(),
+      value: stats ? stats.subscribedUsers.toLocaleString() : "—",
       icon: Crown,
       color: "text-amber-500",
       bgColor: "bg-amber-500/10",
     },
     {
       title: "Free Movies",
-      value: (stats?.freeMovies ?? 0).toLocaleString(),
+      value: stats ? stats.freeMovies.toLocaleString() : "—",
       icon: Gift,
       color: "text-purple-500",
       bgColor: "bg-purple-500/10",
@@ -216,6 +228,15 @@ export default function AdminDashboard() {
           </div>
         </div>
 
+        {statsError && (
+          <div role="alert" data-testid="status-admin-dashboard-stats-error" className="flex flex-col gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-destructive">
+              Dashboard totals could not be loaded: {statsErrorDetails instanceof Error ? statsErrorDetails.message : "Please try again."}
+            </p>
+            <Button variant="outline" size="sm" onClick={() => void refetchStats()} data-testid="button-retry-admin-dashboard-stats">Retry totals</Button>
+          </div>
+        )}
+
         {/* KPI cards */}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
           {statCards.map((card) => {
@@ -236,7 +257,7 @@ export default function AdminDashboard() {
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs text-muted-foreground">With accounts</span>
                         <span className="flex items-center gap-2 text-xl font-bold text-foreground">
-                          {(stats?.onlineUsers ?? 0).toLocaleString()}
+                          {stats ? stats.onlineUsers.toLocaleString() : "—"}
                           <span className="relative flex h-2 w-2" aria-label="Live">
                             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75" />
                             <span className="relative inline-flex h-2 w-2 rounded-full bg-green-500" />
@@ -245,7 +266,7 @@ export default function AdminDashboard() {
                       </div>
                       <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2">
                         <span className="text-xs text-muted-foreground">Without accounts</span>
-                        <span className="text-xl font-bold text-foreground">{(stats?.onlineAnonymousUsers ?? 0).toLocaleString()}</span>
+                        <span className="text-xl font-bold text-foreground">{stats ? stats.onlineAnonymousUsers.toLocaleString() : "—"}</span>
                       </div>
                     </div>
                   ) : (
@@ -512,6 +533,13 @@ export default function AdminDashboard() {
                     </li>
                   ))}
                 </ol>
+              ) : downloadsError ? (
+                <div className="space-y-3 p-3">
+                  <p role="alert" data-testid="status-admin-dashboard-downloads-error" className="text-sm text-destructive">
+                    {downloadsErrorDetails instanceof Error ? downloadsErrorDetails.message : "Could not load download totals."}
+                  </p>
+                  <Button variant="outline" size="sm" onClick={() => void refetchDownloads()} data-testid="button-retry-admin-dashboard-downloads">Retry downloads</Button>
+                </div>
               ) : (
                 <p className="text-sm text-muted-foreground p-3">No downloads yet.</p>
               )}

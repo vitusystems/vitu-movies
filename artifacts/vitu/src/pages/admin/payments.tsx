@@ -84,6 +84,7 @@ export default function AdminPayments() {
   const [range, setRange] = useState<Range>("month");
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -112,7 +113,9 @@ export default function AdminPayments() {
       ]);
       setPayments(paymentRows);
       setAnalytics(summary);
-    } catch {
+      setLoadError(null);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Could not load payment records and analytics.");
       toast({ title: "Failed to load payment analytics", variant: "destructive" });
     } finally {
       setIsLoading(false);
@@ -188,6 +191,15 @@ export default function AdminPayments() {
             </Button>
           </div>
         </div>
+
+        {loadError && (
+          <div role="alert" data-testid="status-admin-payments-error" className="flex flex-col gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-destructive">Payments could not be refreshed: {loadError}</p>
+            <Button variant="outline" size="sm" onClick={() => void fetchPayments(true)} disabled={isRefreshing} data-testid="button-retry-admin-payments">
+              Try again
+            </Button>
+          </div>
+        )}
 
         {pendingCount > 0 && (
           <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 px-4 py-3 text-sm text-amber-300">
@@ -340,6 +352,8 @@ export default function AdminPayments() {
                 <TableBody>
                   {isLoading ? (
                     <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">Loading payment records…</TableCell></TableRow>
+                  ) : loadError && payments.length === 0 ? (
+                    <TableRow><TableCell colSpan={7} className="py-10 text-center text-destructive">Payment records are unavailable. Use Try again above to reload them.</TableCell></TableRow>
                   ) : payments.length === 0 ? (
                     <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">No payment records yet.</TableCell></TableRow>
                   ) : payments.map((payment) => {

@@ -34,6 +34,7 @@ const statusBadge = (s: string) => {
 export default function AdminWithdrawals() {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const { toast } = useToast();
 
   const load = async () => {
@@ -41,7 +42,9 @@ export default function AdminWithdrawals() {
     try {
       const data = await adminJson<Row[]>("/api/withdrawals");
       setRows(data);
+      setLoadError(null);
     } catch (err: any) {
+      setLoadError(err instanceof Error ? err.message : "Could not load withdrawal requests.");
       toast({ title: "Failed to load", description: err.message, variant: "destructive" });
     } finally { setLoading(false); }
   };
@@ -68,6 +71,13 @@ export default function AdminWithdrawals() {
           <p className="text-sm text-muted-foreground mt-1">Approve and mark VJ payment requests as paid.</p>
         </div>
 
+        {loadError && (
+          <div role="alert" data-testid="status-withdrawals-error" className="flex flex-col gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-destructive">Withdrawal requests could not be loaded: {loadError}</p>
+            <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading} data-testid="button-retry-withdrawals">Try again</Button>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <StatCard icon={<Clock size={18} />} label="Pending" value={`UGX ${totalPending.toLocaleString()}`} tone="text-amber-400" />
           <StatCard icon={<Banknote size={18} />} label="Paid (lifetime)" value={`UGX ${totalPaid.toLocaleString()}`} tone="text-primary" />
@@ -89,6 +99,8 @@ export default function AdminWithdrawals() {
             <TableBody>
               {loading ? (
                 <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
+              ) : loadError && rows.length === 0 ? (
+                <TableRow><TableCell colSpan={6} className="text-center py-8 text-destructive">Withdrawal data is unavailable. Try loading again.</TableCell></TableRow>
               ) : rows.length === 0 ? (
                 <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">No withdrawal requests</TableCell></TableRow>
               ) : rows.map((r) => (
