@@ -43,18 +43,18 @@ export async function getAnalytics(range: Range) {
       .from(signinEventsTable)
       .where(gte(signinEventsTable.createdAt, since))
       .groupBy(trunc(signinEventsTable.createdAt)),
-    // "New subscribers" — bucket by when the subscription expiry was last set.
-    // For active subscriptions only (i.e. expiry still in the future or lifetime).
-    // Falls back to no row if no subscriptions were activated in the window.
+    // Count currently active subscribers by when their subscription started.
+    // Expiry dates are in the future, so bucketing by expiry made recent
+    // subscription activity disappear from the chart's current date range.
     db
-      .select({ bucket: trunc(usersTable.subscriptionExpiresAt), count: sql<number>`count(*)` })
+      .select({ bucket: trunc(usersTable.subscriptionStartedAt), count: sql<number>`count(*)` })
       .from(usersTable)
       .where(and(
-        gte(usersTable.subscriptionExpiresAt, since),
+        gte(usersTable.subscriptionStartedAt, since),
         eq(usersTable.isSubscribed, true),
         isNotNull(usersTable.subscriptionPlan),
       ))
-      .groupBy(trunc(usersTable.subscriptionExpiresAt)),
+      .groupBy(trunc(usersTable.subscriptionStartedAt)),
   ]);
 
   // Build full bucket series so chart has zeros for empty periods
