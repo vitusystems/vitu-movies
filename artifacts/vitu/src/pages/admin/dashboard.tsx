@@ -70,7 +70,13 @@ export default function AdminDashboard() {
   });
 
   const [range, setRange] = useState<Range>("week");
-  const { data: analytics, isLoading: analyticsLoading } = useGetAnalytics(
+  const {
+    data: analytics,
+    isLoading: analyticsLoading,
+    isError: analyticsError,
+    error: analyticsErrorDetails,
+    refetch: refetchAnalytics,
+  } = useGetAnalytics(
     { range },
     { query: { queryKey: getGetAnalyticsQueryKey({ range }), ...liveQueryOpts } },
   );
@@ -91,13 +97,16 @@ export default function AdminDashboard() {
 
   const refreshAll = async () => {
     setIsRefreshing(true);
-    await Promise.all([
-      queryClient.refetchQueries({ queryKey: getGetAdminStatsQueryKey() }),
-      queryClient.refetchQueries({ queryKey: getGetMovieDownloadsQueryKey() }),
-      queryClient.refetchQueries({ queryKey: getGetAnalyticsQueryKey({ range }) }),
-      queryClient.refetchQueries({ queryKey: ["/api/announcements/performance"] }),
-    ]);
-    setIsRefreshing(false);
+    try {
+      await Promise.allSettled([
+        queryClient.refetchQueries({ queryKey: getGetAdminStatsQueryKey() }),
+        queryClient.refetchQueries({ queryKey: getGetMovieDownloadsQueryKey() }),
+        queryClient.refetchQueries({ queryKey: getGetAnalyticsQueryKey({ range }) }),
+        queryClient.refetchQueries({ queryKey: ["/api/announcements/performance"] }),
+      ]);
+    } finally {
+      setIsRefreshing(false);
+    }
   };
 
   const lastUpdatedLabel = statsUpdatedAt
@@ -172,8 +181,13 @@ export default function AdminDashboard() {
     },
   ];
 
-  const chartData = analytics?.buckets ?? [];
-  const totals = analytics?.totals ?? { downloads: 0, signups: 0, signins: 0, newSubscribers: 0 };
+  const chartData = Array.isArray(analytics?.buckets) ? analytics.buckets : [];
+  const totals = {
+    downloads: Number(analytics?.totals?.downloads ?? 0),
+    signups: Number(analytics?.totals?.signups ?? 0),
+    signins: Number(analytics?.totals?.signins ?? 0),
+    newSubscribers: Number(analytics?.totals?.newSubscribers ?? 0),
+  };
 
   const topDownloads = (downloads ?? []).filter((d) => d.downloads > 0).slice(0, 8);
 
@@ -358,7 +372,11 @@ export default function AdminDashboard() {
                     </div>
                   )}
                 </>
-              ) : null}
+              ) : (
+                <p className="py-10 text-center text-sm text-muted-foreground">
+                  Announcement analytics are not available yet.
+                </p>
+              )}
             </TabsContent>
             <TabsContent value="site" className="space-y-6">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -370,10 +388,17 @@ export default function AdminDashboard() {
 
             {analyticsLoading ? (
               <Skeleton className="h-72 rounded-lg" />
+            ) : analyticsError ? (
+              <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
+                {analyticsErrorDetails instanceof Error ? analyticsErrorDetails.message : "Could not load site performance."}
+                <Button className="ml-3" size="sm" variant="outline" onClick={() => void refetchAnalytics()}>
+                  Retry
+                </Button>
+              </div>
             ) : chartData.length === 0 ? (
               <p className="text-sm text-muted-foreground text-center py-12">No activity yet for this period.</p>
             ) : (
-              <div className="w-full h-72">
+              <div className="h-72 min-w-0 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
                     <defs>
