@@ -10,6 +10,7 @@ import { logger } from "../lib/logger";
 import { requireAdmin } from "../lib/admin-auth";
 import { getPlanDurationDays, isSubscriptionActive, normalizePlanDuration, subscriptionPeriodStartedAt } from "../lib/subscription-entitlements";
 import { sendPushToUser } from "../lib/push-helpers";
+import { getDeveloperApiPriceUgx } from "../lib/developer-api-pricing";
 
 const router = Router();
 const PROVIDER_RECHECK_COOLDOWN_MS = 60_000;
@@ -48,7 +49,7 @@ async function activateConfirmedPayment(transactionRef: string, paidAmountUgx: n
     }
 
     if (payment.productType === "developer_api") {
-      if (payment.priceUgx !== 70_000 || paidAmountUgx < 70_000) {
+      if (payment.priceUgx < 1 || paidAmountUgx < payment.priceUgx) {
         return { outcome: "amount_mismatch" as const, payment };
       }
       const [user] = await tx.select().from(usersTable)
@@ -453,17 +454,20 @@ router.post("/nylon/developer-api-checkout", async (req, res) => {
   if (!user?.email || !phone) {
     return res.status(400).json({ error: "Add your email and a valid Uganda mobile-money number to your profile before paying" });
   }
+  const [access] = await db.select({ customPriceUgx: developerApiAccessTable.customPriceUgx })
+    .from(developerApiAccessTable).where(eq(developerApiAccessTable.userId, user.id)).limit(1);
+  const priceUgx = getDeveloperApiPriceUgx(access?.customPriceUgx);
   const transactionRef = randomUUID();
   const expiresAt = new Date(Date.now() + PAYMENT_CONFIRMATION_TIMEOUT_MS);
   const [payment] = await db.insert(paymentRequestsTable).values({
     clerkUserId: auth.userId, userEmail: user.email, userName: user.name || "Vitu Developer",
     planId: 0, planLabel: "Developer API monthly access", productType: "developer_api",
-    priceUgx: 70_000, transactionRef, paymentMethod: "Nylon Pay mobile money", status: "pending",
+    priceUgx, transactionRef, paymentMethod: "Nylon Pay mobile money", status: "pending",
     expiresAt, statusReason: PAYMENT_WAITING_REASON,
   }).returning();
   try {
     const checkout = await nylonPay.collectPayment({
-      amount: 70_000,
+      amount: priceUgx,
       currency: "UGX",
       customer: { name: user.name || "Vitu Developer", phoneNumber: phone, email: user.email },
       description: "Vitu Movies Developer API - Monthly access",

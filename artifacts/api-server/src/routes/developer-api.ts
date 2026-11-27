@@ -9,10 +9,10 @@ import {
 } from "@workspace/db";
 import { requireAdmin } from "../lib/admin-auth";
 import { presignPlaybackUrl } from "../lib/wasabi";
+import { getDeveloperApiPriceUgx } from "../lib/developer-api-pricing";
 
 const router = Router();
 const hashKey = (key: string) => createHash("sha256").update(key).digest("hex");
-const API_PRICE_UGX = 70_000;
 const VIDEO_URL_TTL_SECONDS = 60 * 60;
 
 async function developerMovieResponse(movie: typeof moviesTable.$inferSelect) {
@@ -69,6 +69,14 @@ router.get("/me", async (req, res) => {
     .orderBy(desc(developerApiKeysTable.createdAt));
   const [usage] = await db.select({ total: sql<number>`count(*)` })
     .from(developerApiUsageTable).where(eq(developerApiUsageTable.userId, user.id));
+  const now = new Date();
+  const noticeIsActive = Boolean(
+    access?.priceChangeNoticeExpiresAt
+    && access.priceChangeNoticeExpiresAt > now
+    && !access.priceChangeNoticeDismissedAt
+    && access.priceChangeFromUgx !== null
+    && access.priceChangeToUgx !== null,
+  );
   return res.json({
     access: access ? {
       expiresAt: access.expiresAt.toISOString(),
@@ -79,8 +87,23 @@ router.get("/me", async (req, res) => {
     phone: user.phone,
     keys,
     requests: Number(usage?.total ?? 0),
-    priceUgx: API_PRICE_UGX,
+    priceUgx: getDeveloperApiPriceUgx(access?.customPriceUgx),
+    priceChangeNotice: noticeIsActive ? {
+      fromUgx: access?.priceChangeFromUgx,
+      toUgx: access?.priceChangeToUgx,
+      expiresAt: access?.priceChangeNoticeExpiresAt?.toISOString(),
+    } : null,
   });
+});
+
+router.patch("/me/price-change-notice/dismiss", async (req, res) => {
+  const user = await currentUser(req);
+  if (!user) return res.status(401).json({ error: "Sign in required" });
+  const [updated] = await db.update(developerApiAccessTable)
+    .set({ priceChangeNoticeDismissedAt: new Date(), updatedAt: new Date() })
+    .where(eq(developerApiAccessTable.userId, user.id))
+    .returning({ userId: developerApiAccessTable.userId });
+  return updated ? res.json({ success: true }) : res.status(404).json({ error: "Developer API account not found." });
 });
 
 router.post("/trial", async (req, res) => {
@@ -317,6 +340,7 @@ router.get("/admin/developers", requireAdmin, async (_req, res) => {
     expiresAt: developerApiAccessTable.expiresAt,
     isTrial: developerApiAccessTable.isTrial,
     isPaused: developerApiAccessTable.isPaused,
+    customPriceUgx: developerApiAccessTable.customPriceUgx,
     updatedAt: developerApiAccessTable.updatedAt,
     keyCount: sql<number>`(select count(*) from developer_api_keys where user_id = ${usersTable.id})`,
     activeKeyCount: sql<number>`(select count(*) from developer_api_keys where user_id = ${usersTable.id} and revoked_at is null)`,
@@ -341,6 +365,7 @@ router.get("/admin/developers", requireAdmin, async (_req, res) => {
     keyCount: Number(row.keyCount),
     activeKeyCount: Number(row.activeKeyCount),
     requestCount: Number(row.requestCount),
+    priceUgx: getDeveloperApiPriceUgx(row.customPriceUgx),
     active: row.expiresAt > new Date() && !row.isPaused,
     licensedMovieIds: movieIdsByDeveloper.get(row.userId) ?? [],
   })));
@@ -411,6 +436,25 @@ router.patch("/admin/developers/:userId", requireAdmin, async (req, res) => {
     const expiry = new Date(req.body.expiresAt);
     if (!Number.isFinite(expiry.getTime())) return res.status(400).json({ error: "Enter a valid access expiration date." });
     patch.expiresAt = expiry;
+  }
+  if (req.body?.priceUgx !== undefined) {
+    const priceUgx = Number(req.body.priceUgx);
+    if (!Number.isSafeInteger(priceUgx) || priceUgx < 1 || priceUgx > 1_000_000_000) {
+      return res.status(400).json({ error: "Enter a whole-number monthly price from UGX 1 to UGX 1,000,000,000." });
+    }
+    const [account] = await db.select({
+      customPriceUgx: developerApiAccessTable.customPriceUgx,
+    }).from(developerApiAccessTable)
+      .where(eq(developerApiAccessTable.userId, userId)).limit(1);
+    if (!account) return res.status(404).json({ error: "Developer API account not found." });
+    const previousPriceUgx = getDeveloperApiPriceUgx(account.customPriceUgx);
+    patch.customPriceUgx = priceUgx;
+    if (priceUgx !== previousPriceUgx) {
+      patch.priceChangeFromUgx = previousPriceUgx;
+      patch.priceChangeToUgx = priceUgx;
+      patch.priceChangeNoticeExpiresAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+      patch.priceChangeNoticeDismissedAt = null;
+    }
   }
   const [updated] = await db.update(developerApiAccessTable).set(patch)
     .where(eq(developerApiAccessTable.userId, userId))

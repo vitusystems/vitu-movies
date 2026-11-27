@@ -48,7 +48,7 @@ export default function ApiDocumentationPage() {
               <li>Create an API key. Copy and store its full value immediately; it is shown only once.</li>
               <li>Send requests from your server with the key in the <code className={endpointClass}>x-api-key</code> header.</li>
             </ol>
-            <p className="text-sm text-muted-foreground">After the trial, API access costs UGX 70,000 per month. Renewal uses the phone number saved in your Vitu profile and requires approval of the mobile-money payment prompt.</p>
+            <p className="text-sm text-muted-foreground">After the trial, the standard API price is UGX 70,000 per month; your Developer API page shows the current price for your account. Renewal uses the phone number saved in your Vitu profile and requires approval of the mobile-money payment prompt.</p>
           </section>
 
           <section id="authentication" className="scroll-mt-24 space-y-4">

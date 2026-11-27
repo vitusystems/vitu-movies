@@ -4,10 +4,12 @@ import { useAuth, useUser } from "@clerk/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AdminLayout } from "@/components/admin-layout";
-import { BookOpen, Check, Clock3, Copy } from "lucide-react";
+import { BookOpen, Check, Clock3, Copy, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+const DEFAULT_API_PRICE_UGX = 70_000;
+const formatUgx = (amount: number) => `UGX ${Number(amount).toLocaleString()}`;
 
 function formatTimeRemaining(expiresAt: string | number, now: number) {
   const remainingMs = new Date(expiresAt).getTime() - now;
@@ -33,6 +35,7 @@ export default function DeveloperApiPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
+  const priceUgx = Number(data?.priceUgx ?? DEFAULT_API_PRICE_UGX);
   useEffect(() => {
     const interval = window.setInterval(() => setClock(Date.now()), 60_000);
     return () => window.clearInterval(interval);
@@ -71,6 +74,16 @@ export default function DeveloperApiPage() {
       setError("");
     } catch {
       setError("Could not copy the API key. Check your browser’s clipboard permissions and try again.");
+    }
+  };
+  const dismissPriceChangeNotice = async () => {
+    try {
+      const response = await request("/me/price-change-notice/dismiss", { method: "PATCH" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Could not dismiss this notice.");
+      setData((current: any) => ({ ...current, priceChangeNotice: null }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not dismiss this notice.");
     }
   };
   const startTrial = async () => {
@@ -114,7 +127,7 @@ export default function DeveloperApiPage() {
   }, [isLoaded, isSignedIn]);
   if (!isLoaded) return <main className="container mx-auto max-w-4xl p-8" aria-busy="true">Loading account…</main>;
   if (!isSignedIn) return <main className="container mx-auto max-w-4xl space-y-6 p-8">
-    <header><p className="text-sm font-semibold uppercase tracking-widest text-primary">Vitu Movies</p><h1 className="mt-2 text-3xl font-bold">Developer API</h1><p className="mt-3 text-muted-foreground">Fetch all published Vitu movies for your website or app, including metadata and signed video-file URLs. API access costs UGX 70,000 per month after the free trial.</p></header>
+    <header><p className="text-sm font-semibold uppercase tracking-widest text-primary">Vitu Movies</p><h1 className="mt-2 text-3xl font-bold">Developer API</h1><p className="mt-3 text-muted-foreground">Fetch all published Vitu movies for your website or app, including metadata and signed video-file URLs. Standard API access costs UGX 70,000 per month after the free trial; your account page shows your current price.</p></header>
     <section className="rounded-xl border border-border bg-card p-6"><h2 className="text-xl font-semibold">Quick start</h2><p className="mt-2 text-muted-foreground">Create a revocable API key from your profile. Activate access before making API requests. Keep the key on your server and send it in the <code>x-api-key</code> header.</p>
       <pre className="mt-4 overflow-x-auto rounded-lg bg-muted p-4 text-sm">{`GET ${window.location.origin}${basePath}/api/developer/v1/movies\nx-api-key: vitu_live_YOUR_KEY`}</pre>
       <p className="mt-3 text-sm">The listing includes all published movies, including cast, VJ attribution, optional TMDB/IMDb source IDs, and clear-copy/linked-translation fields. Each response includes a signed <code>videoFileUrl</code> that opens the actual video file; <code>videoUrl</code> remains available for compatibility. Series episodes include the same file link on each episode. Links expire after one hour; check <code>videoUrlExpiresAt</code>. Use <code>limit</code>, <code>offset</code>, and <code>q</code> to browse or search. Movie detail: <code>GET /api/developer/v1/movies/:id</code>.</p>
@@ -125,9 +138,13 @@ export default function DeveloperApiPage() {
   </main>;
   return <main className="container mx-auto max-w-5xl space-y-8 p-6 md:p-10">
     <header><p className="text-sm font-semibold uppercase tracking-widest text-primary">Vitu Movies</p><h1 className="mt-2 text-3xl font-bold">Developer API</h1><p className="mt-2 text-muted-foreground">Connect your website or app to Vitu’s published movie catalog.</p></header>
+    {data?.priceChangeNotice && new Date(data.priceChangeNotice.expiresAt).getTime() > clock && <aside role="status" aria-live="polite" className="flex items-start justify-between gap-4 rounded-xl border border-primary/30 bg-primary/5 p-4">
+      <p className="text-sm">Your Developer API monthly price changed from <strong>{formatUgx(data.priceChangeNotice.fromUgx)}</strong> to <strong>{formatUgx(data.priceChangeNotice.toUgx)}</strong>. The new price applies to future renewals.</p>
+      <Button variant="ghost" size="icon" aria-label="Dismiss price change notice" onClick={() => void dismissPriceChangeNotice()}><X size={18} /></Button>
+    </aside>}
     <section className="rounded-xl border border-border bg-card p-6">
       <h2 className="text-xl font-semibold">API access</h2>
-      <p className="mt-2 text-muted-foreground">UGX 70,000 per month. Each request is authenticated with your own revocable API key.</p>
+      <p className="mt-2 text-muted-foreground">{formatUgx(priceUgx)} per month. Each request is authenticated with your own revocable API key.</p>
       <p className="mt-3">{data?.access ? `${data.access.isTrial ? "14-day free trial" : "Paid access"} until ${new Date(data.access.expiresAt).toLocaleDateString()}` : "No access yet"} · {data?.requests ?? 0} requests recorded</p>
       {data?.access?.isPaused ? <span className="mt-4 inline-block rounded-full bg-amber-500/10 px-3 py-1 text-sm text-amber-600">API access paused by an administrator</span> :
        data?.access?.active ? <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -138,11 +155,11 @@ export default function DeveloperApiPage() {
          </span>
        </div> :
         !data?.access ? <div className="mt-4 space-y-3">
-          <p className="text-sm text-muted-foreground">Start with 14 days of free API access. After the trial, continue for UGX 70,000 per month.</p>
+          <p className="text-sm text-muted-foreground">Start with 14 days of free API access. After the trial, continue for {formatUgx(priceUgx)} per month.</p>
           <Button disabled={busy} onClick={() => void startTrial()}>{busy ? "Starting free trial…" : "Start 14-day free trial"}</Button>
         </div> :
         <div className="mt-4 space-y-3">
-          <p className="text-sm text-muted-foreground">Your free trial or paid access has ended. Renew for UGX 70,000 per month using the mobile-money number saved on your profile: <strong>{data.phone || "No phone number saved"}</strong>.</p>
+          <p className="text-sm text-muted-foreground">Your free trial or paid access has ended. Renew for {formatUgx(priceUgx)} per month using the mobile-money number saved on your profile: <strong>{data.phone || "No phone number saved"}</strong>.</p>
           {!data.phone && <Link href="/profile" className="text-sm text-primary underline">Add a phone number to your profile</Link>}
           <Button disabled={busy || !data.phone} onClick={async () => {
             setBusy(true); setError("");
@@ -158,7 +175,7 @@ export default function DeveloperApiPage() {
               setError(result.message ?? "Approve the mobile-money prompt on your profile number.");
             } catch (e) { setError(e instanceof Error ? e.message : "Payment could not start."); }
             finally { setBusy(false); }
-          }}>{busy ? "Starting payment…" : "Pay UGX 70,000 / month"}</Button>
+          }}>{busy ? "Starting payment…" : `Pay ${formatUgx(priceUgx)} / month`}</Button>
         </div>}
       {error && <p className="mt-3 text-sm text-amber-600">{error}</p>}
     </section>
@@ -232,6 +249,7 @@ export function AdminDeveloperApiPage() {
   const [busy, setBusy] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editExpiry, setEditExpiry] = useState("");
+  const [editPrice, setEditPrice] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   useEffect(() => {
     const token = localStorage.getItem("vitu_admin_token");
@@ -290,16 +308,20 @@ export function AdminDeveloperApiPage() {
   const startEdit = (developer: any) => {
     setEditingId(developer.userId);
     setEditExpiry(new Date(developer.expiresAt).toISOString().slice(0, 10));
+    setEditPrice(String(developer.priceUgx ?? DEFAULT_API_PRICE_UGX));
   };
   const saveEdit = async (userId: number) => {
     setBusy(true); setError("");
     try {
       await adminRequest(`/admin/developers/${userId}`, {
         method: "PATCH",
-        body: JSON.stringify({ expiresAt: new Date(`${editExpiry}T23:59:59`).toISOString() }),
+        body: JSON.stringify({
+          expiresAt: new Date(`${editExpiry}T23:59:59`).toISOString(),
+          priceUgx: Number(editPrice),
+        }),
       });
       setEditingId(null);
-      setMessage("Developer account updated.");
+      setMessage(`Developer account updated. Monthly API price: ${formatUgx(Number(editPrice))}. If the price changed, the user will see a two-day notice.`);
       refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "Could not update developer account."); }
     finally { setBusy(false); }
@@ -360,13 +382,14 @@ export function AdminDeveloperApiPage() {
           <Button variant="outline" disabled={busy} onClick={refresh}>Refresh</Button>
         </div>
       </div>
-      <table className="w-full min-w-[760px] text-left text-sm">
-         <thead><tr className="border-b border-border text-muted-foreground"><th className="p-2">Developer</th><th className="p-2">Access</th><th className="p-2">Expires</th><th className="p-2">Movies</th><th className="p-2">Keys / requests</th><th className="p-2">Actions</th></tr></thead>
+      <table className="w-full min-w-[850px] text-left text-sm">
+        <thead><tr className="border-b border-border text-muted-foreground"><th className="p-2">Developer</th><th className="p-2">Access</th><th className="p-2">Expires</th><th className="p-2">Monthly price</th><th className="p-2">Movies</th><th className="p-2">Keys / requests</th><th className="p-2">Actions</th></tr></thead>
         <tbody>{developers.map((developer) => <Fragment key={developer.userId}>
           <tr className="border-b border-border/50 align-top">
             <td className="p-2"><strong>{developer.name || developer.email}</strong><p className="text-xs text-muted-foreground">{developer.email}</p>{developer.isTrial && <span className="text-xs text-muted-foreground">Trial</span>}</td>
              <td className="p-2">{developer.isPaused ? "Paused" : developer.active ? "Active" : "Expired"}</td>
             <td className="p-2">{new Date(developer.expiresAt).toLocaleDateString()}</td>
+            <td className="p-2">{formatUgx(developer.priceUgx ?? DEFAULT_API_PRICE_UGX)}</td>
              <td className="p-2">{developer.licensedMovieIds?.length ?? 0}</td>
             <td className="p-2">{developer.activeKeyCount}/{developer.keyCount} keys · {developer.requestCount} requests</td>
             <td className="p-2"><div className="flex flex-wrap gap-2">
@@ -379,7 +402,7 @@ export function AdminDeveloperApiPage() {
               <Button size="sm" variant="destructive" disabled={busy} onClick={() => void deleteDeveloper(developer)}>Remove</Button>
             </div></td>
           </tr>
-           {editingLicenseId === developer.userId && <tr><td colSpan={6} className="p-3">
+            {editingLicenseId === developer.userId && <tr><td colSpan={7} className="p-3">
              <fieldset className="space-y-3">
                <legend className="font-medium">Published movies licensed to {developer.name || developer.email}</legend>
                <div className="grid max-h-64 gap-2 overflow-y-auto sm:grid-cols-2">
@@ -392,10 +415,11 @@ export function AdminDeveloperApiPage() {
                <div className="flex gap-2"><Button size="sm" disabled={busy} onClick={() => void saveMovieLicenses(developer.userId)}>Save licenses</Button><Button size="sm" variant="ghost" onClick={() => setEditingLicenseId(null)}>Cancel</Button></div>
              </fieldset>
            </td></tr>}
-           {editingId === developer.userId && <tr><td colSpan={6} className="p-3">
+            {editingId === developer.userId && <tr><td colSpan={7} className="p-3">
              <div className="flex flex-wrap items-end gap-2">
               <label className="text-xs text-muted-foreground">Access expiry<Input type="date" value={editExpiry} onChange={(e) => setEditExpiry(e.target.value)} /></label>
-               <Button className="self-end" size="sm" disabled={busy || !editExpiry} onClick={() => void saveEdit(developer.userId)}>Save</Button>
+               <label className="text-xs text-muted-foreground">Monthly price (UGX)<Input type="number" min="1" max="1000000000" step="1" value={editPrice} onChange={(e) => setEditPrice(e.target.value)} /></label>
+                <Button className="self-end" size="sm" disabled={busy || !editExpiry || !Number.isSafeInteger(Number(editPrice)) || Number(editPrice) < 1 || Number(editPrice) > 1_000_000_000} onClick={() => void saveEdit(developer.userId)}>Save</Button>
               <Button className="self-end" size="sm" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
             </div>
           </td></tr>}
