@@ -12,7 +12,7 @@ interface Props {
   kind: "video" | "image";
   /** Either an admin token or VJ token will be attached automatically */
   authMode?: "admin" | "vj";
-  onUploaded: (publicUrl: string) => void;
+  onUploaded: (publicUrl: string, previewUrl?: string) => void;
   onUploadStateChange?: (uploading: boolean) => void;
   onProgressChange?: (progress: { filename: string; percent: number; active: boolean; status: string } | null) => void;
   accept?: string;
@@ -84,6 +84,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
     onProgressChange?.({ filename: file.name, percent: 0, active: true, status: "Starting upload" });
     try {
       let publicUrl: string;
+      let previewUrl: string | undefined;
       if (kind === "video") {
         const session = await uploadApi("/api/uploads/multipart/start", {
           filename: file.name,
@@ -205,7 +206,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
         publicUrl = completed.publicUrl;
         multipartSession = null;
       } else {
-        publicUrl = await new Promise<string>((resolve, reject) => {
+        const imageUpload = await new Promise<{ publicUrl: string; previewUrl?: string }>((resolve, reject) => {
           const xhr = new XMLHttpRequest();
           xhrsRef.current.add(xhr);
           xhr.open("POST", `${basePath}/api/uploads/image`);
@@ -222,14 +223,17 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
           };
           xhr.onload = () => {
             xhrsRef.current.delete(xhr);
-            let response: { publicUrl?: unknown; error?: unknown } = {};
+            let response: { publicUrl?: unknown; previewUrl?: unknown; error?: unknown } = {};
             try {
               response = JSON.parse(xhr.responseText);
             } catch {
               // The status code below still gives the user a useful failure message.
             }
             if (xhr.status >= 200 && xhr.status < 300 && typeof response.publicUrl === "string") {
-              resolve(response.publicUrl);
+              resolve({
+                publicUrl: response.publicUrl,
+                previewUrl: typeof response.previewUrl === "string" ? response.previewUrl : undefined,
+              });
             } else {
               reject(new Error(
                 typeof response.error === "string" ? response.error : `Image upload failed (${xhr.status})`,
@@ -250,6 +254,8 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
           };
           xhr.send(file);
         });
+        publicUrl = imageUpload.publicUrl;
+        previewUrl = imageUpload.previewUrl;
       }
 
       if (operation !== operationRef.current) throw new Error("Upload cancelled");
@@ -258,7 +264,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
       setDone(true);
       setUploadFailed(false);
       setStatusMessage(null);
-      onUploaded(publicUrl);
+      onUploaded(publicUrl, previewUrl);
       if (kind === "video") setUploadedVideoUrl(publicUrl);
       onProgressChange?.({ filename: file.name, percent: 100, active: false, status: "Upload complete" });
       if (kind === "video") onUploadStateChange?.(false);

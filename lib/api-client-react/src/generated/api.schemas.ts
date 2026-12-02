@@ -210,6 +210,7 @@ export const ImageUploadResponseContentType = {
 export interface ImageUploadResponse {
   key: string;
   publicUrl: string;
+  previewUrl: string;
   contentType: ImageUploadResponseContentType;
   /**
    * @minimum 1

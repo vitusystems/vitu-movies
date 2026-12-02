@@ -1,10 +1,11 @@
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
 import { announcementsTable, announcementPollVotesTable, usersTable } from "@workspace/db";
 import { eq, and, lte, gte, or, isNull, inArray, sql, desc } from "drizzle-orm";
 import { logger } from "../lib/logger";
 import { requireAdmin } from "../lib/admin-auth";
+import { imageUrlForClient, imageUrlForStorage } from "../lib/media-url";
 import {
   CreateAnnouncementBody,
   UpdateAnnouncementBody,
@@ -18,6 +19,7 @@ const router = Router();
 
 function serializeAnnouncement(
   a: typeof announcementsTable.$inferSelect,
+  req: Request,
   pollResults: number[] = [],
   viewerPollOption: number | null = null,
 ) {
@@ -42,7 +44,7 @@ function serializeAnnouncement(
     isActive: a.isActive,
     startAt: a.startAt ? a.startAt.toISOString() : null,
     endAt: a.endAt ? a.endAt.toISOString() : null,
-    imageUrl: a.imageUrl ?? null,
+    imageUrl: imageUrlForClient(a.imageUrl, req),
     animation: a.animation,
     animationDurationMs: a.animationDurationMs,
     contentAlignment: a.contentAlignment ?? "left",
@@ -104,7 +106,7 @@ router.get("/active", async (req, res) => {
     }
     const ownVoteMap = new Map(ownVotes.map((vote) => [vote.announcementId, vote.optionIndex]));
     return res.json(ListActiveAnnouncementsResponse.parse(visible.map((row) =>
-      serializeAnnouncement(row, voteCounts.get(row.id) ?? [], ownVoteMap.get(row.id) ?? null),
+      serializeAnnouncement(row, req, voteCounts.get(row.id) ?? [], ownVoteMap.get(row.id) ?? null),
     )));
   } catch (err) {
     logger.error({ err }, "Failed to fetch active announcements");
@@ -112,13 +114,13 @@ router.get("/active", async (req, res) => {
   }
 });
 
-router.get("/", requireAdmin, async (_req, res) => {
+router.get("/", requireAdmin, async (req, res) => {
   try {
     const rows = await db
       .select()
       .from(announcementsTable)
       .orderBy(announcementsTable.createdAt);
-    return res.json(ListAllAnnouncementsResponse.parse(rows.map((row) => serializeAnnouncement(row))));
+    return res.json(ListAllAnnouncementsResponse.parse(rows.map((row) => serializeAnnouncement(row, req))));
   } catch (err) {
     logger.error({ err }, "Failed to fetch announcements");
     return res.status(500).json({ error: "Failed to fetch announcements" });
@@ -236,7 +238,7 @@ router.post("/", requireAdmin, async (req, res) => {
       isActive: isActive ?? false,
       startAt: startAt ? new Date(startAt) : null,
       endAt: endAt ? new Date(endAt) : null,
-      imageUrl: imageUrl ?? null,
+      imageUrl: imageUrlForStorage(imageUrl, req),
       animation,
       animationDurationMs,
       contentAlignment: contentAlignment ?? "left",
@@ -245,7 +247,7 @@ router.post("/", requireAdmin, async (req, res) => {
       recipientUserIds: recipientUserIds ?? [],
     }).returning();
 
-    return res.status(201).json(serializeAnnouncement(row));
+    return res.status(201).json(serializeAnnouncement(row, req));
   } catch (err) {
     logger.error({ err }, "Failed to create announcement");
     return res.status(500).json({ error: "Failed to create announcement" });
@@ -295,7 +297,7 @@ router.put("/:id", requireAdmin, async (req, res) => {
         isActive: isActive !== undefined ? isActive : undefined,
         startAt: startAt !== undefined ? (startAt ? new Date(startAt) : null) : undefined,
         endAt: endAt !== undefined ? (endAt ? new Date(endAt) : null) : undefined,
-        imageUrl: imageUrl !== undefined ? imageUrl : undefined,
+        imageUrl: imageUrl !== undefined ? imageUrlForStorage(imageUrl, req) : undefined,
         animation: animation !== undefined ? animation : undefined,
         animationDurationMs: animationDurationMs !== undefined ? animationDurationMs : undefined,
         contentAlignment: contentAlignment !== undefined ? contentAlignment : undefined,
@@ -308,7 +310,7 @@ router.put("/:id", requireAdmin, async (req, res) => {
       .returning();
 
     if (!row) return res.status(404).json({ error: "Announcement not found" });
-    return res.json(serializeAnnouncement(row));
+    return res.json(serializeAnnouncement(row, req));
   } catch (err) {
     logger.error({ err }, "Failed to update announcement");
     return res.status(500).json({ error: "Failed to update announcement" });
@@ -332,7 +334,7 @@ async function toggleAnnouncement(req: any, res: any) {
       .set({ isActive: !existing.isActive, updatedAt: new Date() })
       .where(eq(announcementsTable.id, id))
       .returning();
-    return res.json(serializeAnnouncement(row));
+    return res.json(serializeAnnouncement(row, req));
   } catch (err) {
     logger.error({ err }, "Failed to toggle announcement" );
     return res.status(500).json({ error: "Failed to toggle announcement" });

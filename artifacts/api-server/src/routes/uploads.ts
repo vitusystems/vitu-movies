@@ -25,6 +25,7 @@ import {
 } from "../lib/wasabi";
 import { requireAdmin } from "../lib/admin-auth";
 import { requireSubAdmin, type SubAdminAuthedRequest } from "../lib/sub-admin-auth";
+import { imageUrlForClient } from "../lib/media-url";
 
 const router = Router();
 const MAX_IMAGE_UPLOAD_BYTES = 20 * 1024 * 1024;
@@ -98,6 +99,7 @@ router.post(
       res.status(201).json({
         key,
         publicUrl: publicUrlFor(key),
+        previewUrl: imageUrlForClient(publicUrlFor(key), req) ?? publicUrlFor(key),
         contentType,
         size: req.body.length,
       });

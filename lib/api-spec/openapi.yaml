@@ -2399,6 +2399,8 @@ components:
           type: string
         publicUrl:
           type: string
+        previewUrl:
+          type: string
         contentType:
           type: string
           enum: [image/avif, image/bmp, image/gif, image/jpeg, image/png, image/webp]
@@ -2406,7 +2408,7 @@ components:
           type: integer
           minimum: 1
           maximum: 20971520
-      required: [key, publicUrl, contentType, size]
+      required: [key, publicUrl, previewUrl, contentType, size]
 
     MultipartUploadStartBody:
       type: object

@@ -50,6 +50,7 @@ interface AnnouncementForm {
   buttonColor: string;
   buttonTextColor: string;
   imageUrl: string;
+  imagePreviewUrl: string;
   animation: AnnouncementAnimation;
   animationDurationMs: number;
   isActive: boolean;
@@ -113,6 +114,7 @@ const defaultForm = (): AnnouncementForm => ({
   buttonColor: "#4ade80",
   buttonTextColor: "#0d1f11",
   imageUrl: "",
+  imagePreviewUrl: "",
   animation: "fade",
   animationDurationMs: 680,
   isActive: false,
@@ -126,6 +128,7 @@ function motionStyle(duration: number) {
 }
 
 function AnnouncementPreview({ form }: { form: AnnouncementForm }) {
+  const displayedImageUrl = form.imagePreviewUrl || form.imageUrl;
   return (
     <div className="rounded-xl border border-border/60 bg-background/40 p-2 sm:p-3">
       <div
@@ -134,9 +137,9 @@ function AnnouncementPreview({ form }: { form: AnnouncementForm }) {
         className="vitu-announcement-motion relative w-full overflow-hidden rounded-lg px-3 py-[10px] sm:px-4"
       >
         <div className="flex items-stretch gap-3 sm:gap-4">
-          {form.imageUrl && (
+          {displayedImageUrl && (
             <div className="relative min-h-14 w-[clamp(7rem,38vw,16rem)] shrink-0 self-stretch overflow-hidden rounded-md border border-white/10 bg-black/10">
-               <img src={form.imageUrl} alt={form.heading || form.body || "Announcement image"} className="absolute inset-0 h-full w-full object-cover" data-testid="img-announcement-preview" />
+               <img src={displayedImageUrl} alt={form.heading || form.body || "Announcement image"} className="absolute inset-0 h-full w-full object-cover" data-testid="img-announcement-preview" />
             </div>
           )}
           <div className="min-w-0 flex-1">
@@ -248,6 +251,7 @@ export default function AdminAnnouncements() {
       buttonColor: a.buttonColor ?? "#4ade80",
       buttonTextColor: a.buttonTextColor ?? "#0d1f11",
       imageUrl: a.imageUrl ?? "",
+      imagePreviewUrl: a.imageUrl ?? "",
       animation: a.animation ?? "none",
        animationDurationMs: Math.min(2000, Math.max(200, Math.round(Number(a.animationDurationMs ?? 680)))),
       isActive: Boolean(a.isActive),
@@ -516,8 +520,8 @@ export default function AdminAnnouncements() {
             <div className="space-y-4">
               <SectionHeading><ImageIcon size={14} className="text-primary" /> Image</SectionHeading>
               <div className="grid gap-4 sm:grid-cols-[1fr_1.2fr]">
-                <div className="space-y-2"><Label className="text-xs">Upload image</Label><MediaUploader kind="image" authMode="admin" onUploaded={(url) => setField("imageUrl", url)} label="Upload banner image" /><p className="text-xs text-muted-foreground">Landscape artwork works best. Images are cropped to fit.</p></div>
-                <div className="space-y-2"><Label htmlFor="imageUrl" className="text-xs">Direct image URL <span className="text-muted-foreground">(optional)</span></Label><div className="flex gap-2"><Input id="imageUrl" value={form.imageUrl} onChange={(e) => setField("imageUrl", e.target.value)} placeholder="https://..." className="bg-background" data-testid="input-announcement-image-url" />{form.imageUrl && <Button type="button" variant="outline" size="icon" onClick={() => setField("imageUrl", "")} aria-label="Remove image" data-testid="button-remove-announcement-image"><X size={15} /></Button>}</div><div className="flex items-center gap-2 text-xs text-muted-foreground"><Link2 size={12} /> Paste a public image URL or upload one.</div></div>
+                <div className="space-y-2"><Label className="text-xs">Upload image</Label><MediaUploader kind="image" authMode="admin" onUploaded={(url, previewUrl) => setForm((current) => ({ ...current, imageUrl: url, imagePreviewUrl: previewUrl ?? url }))} label="Upload banner image" /><p className="text-xs text-muted-foreground">Landscape artwork works best. Images are cropped to fit.</p></div>
+                <div className="space-y-2"><Label htmlFor="imageUrl" className="text-xs">Direct image URL <span className="text-muted-foreground">(optional)</span></Label><div className="flex gap-2"><Input id="imageUrl" value={form.imageUrl} onChange={(e) => setForm((current) => ({ ...current, imageUrl: e.target.value, imagePreviewUrl: e.target.value }))} placeholder="https://..." className="bg-background" data-testid="input-announcement-image-url" />{form.imageUrl && <Button type="button" variant="outline" size="icon" onClick={() => setForm((current) => ({ ...current, imageUrl: "", imagePreviewUrl: "" }))} aria-label="Remove image" data-testid="button-remove-announcement-image"><X size={15} /></Button>}</div><div className="flex items-center gap-2 text-xs text-muted-foreground"><Link2 size={12} /> Paste a public image URL or upload one.</div></div>
               </div>
             </div>
 
