@@ -1061,7 +1061,10 @@ export const GetAdminNavigationCountsResponse = zod.object({
   subAdmins: zod.number(),
   withdrawals: zod.number(),
   helpRequests: zod.number(),
-  payments: zod.number(),
+  payments: zod.object({
+    successful: zod.number(),
+    failed: zod.number(),
+  }),
 });
 
 /**

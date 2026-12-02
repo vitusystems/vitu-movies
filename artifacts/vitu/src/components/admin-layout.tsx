@@ -32,7 +32,8 @@ let validatedAt = 0;
 const ADMIN_SESSION_CACHE_MS = 60_000;
 
 const emptyCounts: AdminNavigationCounts = {
-  users: 0, searches: 0, referrals: 0, subAdmins: 0, withdrawals: 0, helpRequests: 0, payments: 0,
+  users: 0, searches: 0, referrals: 0, subAdmins: 0, withdrawals: 0, helpRequests: 0,
+  payments: { successful: 0, failed: 0 },
 };
 
 export function AdminLayout({ children }: { children: ReactNode }) {
@@ -56,7 +57,11 @@ export function AdminLayout({ children }: { children: ReactNode }) {
 
   const markRead = useCallback(async (key: BadgeKey) => {
     const token = getAdminToken();
-    setCounts((current) => ({ ...current, [key]: 0 }));
+    if (key === "payments") {
+      setCounts((current) => ({ ...current, payments: { successful: 0, failed: 0 } }));
+    } else {
+      setCounts((current) => ({ ...current, [key]: 0 }));
+    }
     if (!token) return;
     try {
       const response = await fetch(`${basePath}/api/admin/navigation-reads/${key}`, {
@@ -161,7 +166,9 @@ export function AdminLayout({ children }: { children: ReactNode }) {
               >
                 <Icon size={18} />
                 <span className="min-w-0 flex-1">{item.label}</span>
-                {item.badgeKey && <UnreadBadge count={counts[item.badgeKey]} />}
+                {item.badgeKey && (item.badgeKey === "payments"
+                  ? <PaymentUnreadBadges counts={counts.payments} />
+                  : <UnreadBadge count={counts[item.badgeKey]} />)}
               </Link>
             );
           })}
@@ -207,7 +214,9 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                 }`}
               >
                 {item.label}
-                {item.badgeKey && <UnreadBadge count={counts[item.badgeKey]} />}
+                {item.badgeKey && (item.badgeKey === "payments"
+                  ? <PaymentUnreadBadges counts={counts.payments} />
+                  : <UnreadBadge count={counts[item.badgeKey]} />)}
               </Link>
             );
           })}
@@ -221,12 +230,31 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   );
 }
 
-function UnreadBadge({ count }: { count: number }) {
+function PaymentUnreadBadges({ counts }: { counts: AdminNavigationCounts["payments"] }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      <UnreadBadge count={counts.successful} label={`${counts.successful} successful payments unread`} tone="success" />
+      <UnreadBadge count={counts.failed} label={`${counts.failed} failed payments unread`} />
+    </span>
+  );
+}
+
+function UnreadBadge({
+  count,
+  label,
+  tone = "failure",
+}: {
+  count: number;
+  label?: string;
+  tone?: "success" | "failure";
+}) {
   if (count <= 0) return null;
   return (
     <span
-      aria-label={`${count} unread`}
-      className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold leading-none text-destructive-foreground tabular-nums"
+      aria-label={label ?? `${count} unread`}
+      className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold leading-none tabular-nums ${
+        tone === "success" ? "bg-green-600 text-white" : "bg-destructive text-destructive-foreground"
+      }`}
     >
       {count > 99 ? "99+" : count}
     </span>

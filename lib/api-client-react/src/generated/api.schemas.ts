@@ -856,6 +856,11 @@ export interface AdminStats {
   onlineAnonymousUsers: number;
 }
 
+export type AdminNavigationCountsPayments = {
+  successful: number;
+  failed: number;
+};
+
 export interface AdminNavigationCounts {
   users: number;
   searches: number;
@@ -863,7 +868,7 @@ export interface AdminNavigationCounts {
   subAdmins: number;
   withdrawals: number;
   helpRequests: number;
-  payments: number;
+  payments: AdminNavigationCountsPayments;
 }
 
 export interface AnonymousPresenceInput {

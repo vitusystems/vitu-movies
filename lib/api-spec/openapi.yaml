@@ -968,7 +968,7 @@ paths:
       summary: Get unread counts for admin sections
       responses:
         "200":
-          description: Counts of new records since each section was last opened
+          description: Counts of new records since each section was last opened; payments are split into successful and failed outcomes
           content:
             application/json:
               schema:
@@ -3431,7 +3431,13 @@ components:
         helpRequests:
           type: integer
         payments:
-          type: integer
+          type: object
+          required: [successful, failed]
+          properties:
+            successful:
+              type: integer
+            failed:
+              type: integer
 
     AnonymousPresenceInput:
       type: object

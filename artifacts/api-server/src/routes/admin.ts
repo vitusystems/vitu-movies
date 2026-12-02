@@ -125,7 +125,7 @@ router.get("/navigation-counts", async (_req, res): Promise<void> => {
   const readRows = await db.select().from(adminNavigationReadStatesTable);
   const lastRead = new Map(readRows.map((row) => [row.section, row.lastReadAt]));
   const since = (key: typeof ADMIN_NAV_SECTIONS[number]) => lastRead.get(key) ?? new Date();
-  const [users, searches, referrals, subAdmins, withdrawals, helpRequests, payments] = await Promise.all([
+  const [users, searches, referrals, subAdmins, withdrawals, helpRequests, successfulPayments, failedPayments] = await Promise.all([
     db.select({ count: count() }).from(usersTable).where(gt(usersTable.createdAt, since("users"))),
     db.select({ count: count() }).from(movieSearchesTable).where(gt(movieSearchesTable.createdAt, since("searches"))),
     db.select({ count: count() }).from(usersTable).where(and(
@@ -135,7 +135,14 @@ router.get("/navigation-counts", async (_req, res): Promise<void> => {
     db.select({ count: count() }).from(subAdminsTable).where(gt(subAdminsTable.createdAt, since("subAdmins"))),
     db.select({ count: count() }).from(withdrawalsTable).where(gt(withdrawalsTable.requestedAt, since("withdrawals"))),
     db.select({ count: count() }).from(helpRequestsTable).where(gt(helpRequestsTable.createdAt, since("helpRequests"))),
-    db.select({ count: count() }).from(paymentRequestsTable).where(gt(paymentRequestsTable.createdAt, since("payments"))),
+    db.select({ count: count() }).from(paymentRequestsTable).where(and(
+      gt(paymentRequestsTable.updatedAt, since("payments")),
+      inArray(paymentRequestsTable.status, ["paid", "approved"]),
+    )),
+    db.select({ count: count() }).from(paymentRequestsTable).where(and(
+      gt(paymentRequestsTable.updatedAt, since("payments")),
+      inArray(paymentRequestsTable.status, ["failed", "cancelled", "expired"]),
+    )),
   ]);
   res.json(GetAdminNavigationCountsResponse.parse({
     users: Number(users[0]?.count ?? 0),
@@ -144,7 +151,10 @@ router.get("/navigation-counts", async (_req, res): Promise<void> => {
     subAdmins: Number(subAdmins[0]?.count ?? 0),
     withdrawals: Number(withdrawals[0]?.count ?? 0),
     helpRequests: Number(helpRequests[0]?.count ?? 0),
-    payments: Number(payments[0]?.count ?? 0),
+    payments: {
+      successful: Number(successfulPayments[0]?.count ?? 0),
+      failed: Number(failedPayments[0]?.count ?? 0),
+    },
   }));
 });
 
