@@ -36,7 +36,8 @@ export default function AdminMostSearched() {
     void loadSearches();
   }, [loadSearches]);
 
-  const groups = status === "missing" ? data?.missing ?? [] : data?.found ?? [];
+  const groups = [...(status === "missing" ? data?.missing ?? [] : data?.found ?? [])]
+    .sort((a, b) => Date.parse(b.lastSearchedAt) - Date.parse(a.lastSearchedAt));
 
   return (
     <AdminLayout>
@@ -61,16 +62,30 @@ export default function AdminMostSearched() {
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <SummaryCard title="Missing titles" count={data?.missing.length ?? 0} icon={Search} />
-          <SummaryCard title="Found in library" count={data?.found.length ?? 0} icon={Film} />
+          <SummaryCard title="Missing titles" count={data?.missing.length ?? 0} icon={Search} countClassName="text-destructive" />
+          <SummaryCard title="Found in library" count={data?.found.length ?? 0} icon={Film} countClassName="text-emerald-500" />
         </div>
 
         <div className="flex gap-2 border-b border-border">
-          <StatusTab active={status === "missing"} onClick={() => setStatus("missing")} icon={X} data-testid="tab-missing-searches">
-            Missing searches ({data?.missing.length ?? 0})
+          <StatusTab
+            active={status === "missing"}
+            onClick={() => setStatus("missing")}
+            icon={X}
+            count={data?.missing.length ?? 0}
+            countClassName="text-destructive"
+            data-testid="tab-missing-searches"
+          >
+            Missing searches
           </StatusTab>
-          <StatusTab active={status === "found"} onClick={() => setStatus("found")} icon={Check} data-testid="tab-available-searches">
-            Found searches ({data?.found.length ?? 0})
+          <StatusTab
+            active={status === "found"}
+            onClick={() => setStatus("found")}
+            icon={Check}
+            count={data?.found.length ?? 0}
+            countClassName="text-emerald-500"
+            data-testid="tab-available-searches"
+          >
+            Found searches
           </StatusTab>
         </div>
 
@@ -109,25 +124,32 @@ export default function AdminMostSearched() {
   );
 }
 
-function SummaryCard({ title, count, icon: Icon }: { title: string; count: number; icon: typeof Search }) {
+function SummaryCard({ title, count, icon: Icon, countClassName }: {
+  title: string;
+  count: number;
+  icon: typeof Search;
+  countClassName: string;
+}) {
   return (
     <Card>
       <CardContent className="flex items-center gap-3 p-4">
         <div className="rounded-lg bg-primary/10 p-2 text-primary"><Icon size={18} /></div>
         <div>
           <p className="text-sm text-muted-foreground">{title}</p>
-          <p className="text-2xl font-bold tabular-nums">{count}</p>
+          <p className={`text-2xl font-bold tabular-nums ${countClassName}`}>{count}</p>
         </div>
       </CardContent>
     </Card>
   );
 }
 
-function StatusTab({ active, onClick, icon: Icon, children, "data-testid": testId }: {
+function StatusTab({ active, onClick, icon: Icon, children, count, countClassName, "data-testid": testId }: {
   active: boolean;
   onClick: () => void;
   icon: typeof Check;
   children: ReactNode;
+  count: number;
+  countClassName: string;
   "data-testid": string;
 }) {
   return (
@@ -141,7 +163,7 @@ function StatusTab({ active, onClick, icon: Icon, children, "data-testid": testI
       aria-pressed={active}
     >
       <Icon size={15} />
-      {children}
+      {children} <span className={`tabular-nums ${countClassName}`}>({count})</span>
     </button>
   );
 }
