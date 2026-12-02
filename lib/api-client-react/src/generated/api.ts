@@ -55,6 +55,7 @@ import type {
   GrantSubscriptionBody,
   HealthStatus,
   HelpRequest,
+  ImageUploadResponse,
   IncrementMovieView200,
   ListDeveloperMoviesParams,
   ListMovies200,
@@ -5527,6 +5528,95 @@ export const usePresignUpload = <
   TContext
 > => {
   return useMutation(getPresignUploadMutationOptions(options));
+};
+
+/**
+ * @summary Upload an image through the authenticated API
+ */
+export const getUploadImageUrl = () => {
+  return `/api/uploads/image`;
+};
+
+export const uploadImage = async (
+  uploadImageBody: Blob,
+  options?: RequestInit,
+): Promise<ImageUploadResponse> => {
+  return customFetch<ImageUploadResponse>(getUploadImageUrl(), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/octet-stream",
+      ...options?.headers,
+    },
+    body: JSON.stringify(uploadImageBody),
+  });
+};
+
+export const getUploadImageMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof uploadImage>>,
+    TError,
+    { data: BodyType<Blob> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof uploadImage>>,
+  TError,
+  { data: BodyType<Blob> },
+  TContext
+> => {
+  const mutationKey = ["uploadImage"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof uploadImage>>,
+    { data: BodyType<Blob> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return uploadImage(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UploadImageMutationResult = NonNullable<
+  Awaited<ReturnType<typeof uploadImage>>
+>;
+export type UploadImageMutationBody = BodyType<Blob>;
+export type UploadImageMutationError = ErrorType<void>;
+
+/**
+ * @summary Upload an image through the authenticated API
+ */
+export const useUploadImage = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof uploadImage>>,
+    TError,
+    { data: BodyType<Blob> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof uploadImage>>,
+  TError,
+  { data: BodyType<Blob> },
+  TContext
+> => {
+  return useMutation(getUploadImageMutationOptions(options));
 };
 
 /**

@@ -1,4 +1,4 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import {
   AbortMultipartUploadBody,
   AbortMultipartUploadResponse,
@@ -20,12 +20,93 @@ import {
   multipartVideoPartSizeForFile,
   presignPutUrl,
   presignUploadPartUrl,
+  putObject,
   publicUrlFor,
 } from "../lib/wasabi";
 import { requireAdmin } from "../lib/admin-auth";
 import { requireSubAdmin, type SubAdminAuthedRequest } from "../lib/sub-admin-auth";
 
 const router = Router();
+const MAX_IMAGE_UPLOAD_BYTES = 20 * 1024 * 1024;
+const IMAGE_CONTENT_TYPES = new Set([
+  "image/avif",
+  "image/bmp",
+  "image/gif",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
+function detectImageContentType(body: Buffer): string | null {
+  if (body.length >= 8 && body.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
+    return "image/png";
+  }
+  if (body.length >= 3 && body[0] === 0xff && body[1] === 0xd8 && body[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (body.subarray(0, 6).toString("ascii").match(/^GIF8[79]a$/)) {
+    return "image/gif";
+  }
+  if (body.length >= 2 && body[0] === 0x42 && body[1] === 0x4d) {
+    return "image/bmp";
+  }
+  if (
+    body.length >= 12
+    && body.subarray(0, 4).toString("ascii") === "RIFF"
+    && body.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return "image/webp";
+  }
+  if (
+    body.length >= 12
+    && body.subarray(4, 8).toString("ascii") === "ftyp"
+    && /^(?:avif|avis)$/.test(body.subarray(8, 12).toString("ascii"))
+  ) {
+    return "image/avif";
+  }
+  return null;
+}
+
+router.post(
+  "/image",
+  requireAdminOrSubAdmin,
+  express.raw({
+    type: [...IMAGE_CONTENT_TYPES, "application/octet-stream"],
+    limit: MAX_IMAGE_UPLOAD_BYTES,
+  }),
+  async (req, res): Promise<void> => {
+    if (!isWasabiConfigured) {
+      res.status(503).json({ error: "Storage not configured" });
+      return;
+    }
+
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      res.status(400).json({ error: "An image file is required" });
+      return;
+    }
+
+    const contentType = detectImageContentType(req.body);
+    if (!contentType || !IMAGE_CONTENT_TYPES.has(contentType)) {
+      res.status(415).json({ error: "Choose a supported image file (AVIF, BMP, GIF, JPEG, PNG, or WebP)" });
+      return;
+    }
+
+    const extension = contentType === "image/jpeg" ? "jpg" : contentType.slice("image/".length);
+    const key = makeKey("images", `announcement.${extension}`);
+    try {
+      await putObject(key, req.body, contentType);
+      res.status(201).json({
+        key,
+        publicUrl: publicUrlFor(key),
+        contentType,
+        size: req.body.length,
+      });
+    } catch (err) {
+      req.log?.error?.({ err }, "image upload failed");
+      res.status(500).json({ error: "Could not save the image. Please retry." });
+    }
+  },
+);
 
 // Either an admin or a VJ can request an upload URL.
 function requireAdminOrSubAdmin(req: SubAdminAuthedRequest, res: any, next: any) {

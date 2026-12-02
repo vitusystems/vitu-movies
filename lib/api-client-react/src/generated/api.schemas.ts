@@ -193,6 +193,31 @@ export interface PresignUploadResponse {
   publicUrl: string;
 }
 
+export type ImageUploadInput = Blob;
+
+export type ImageUploadResponseContentType =
+  (typeof ImageUploadResponseContentType)[keyof typeof ImageUploadResponseContentType];
+
+export const ImageUploadResponseContentType = {
+  "image/avif": "image/avif",
+  "image/bmp": "image/bmp",
+  "image/gif": "image/gif",
+  "image/jpeg": "image/jpeg",
+  "image/png": "image/png",
+  "image/webp": "image/webp",
+} as const;
+
+export interface ImageUploadResponse {
+  key: string;
+  publicUrl: string;
+  contentType: ImageUploadResponseContentType;
+  /**
+   * @minimum 1
+   * @maximum 20971520
+   */
+  size: number;
+}
+
 export interface MultipartUploadStartBody {
   /** @minLength 1 */
   filename: string;

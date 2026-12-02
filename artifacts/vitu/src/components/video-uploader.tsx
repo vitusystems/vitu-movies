@@ -6,6 +6,7 @@ import { useToast } from "@/hooks/use-toast";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 const VIDEO_FILE_ACCEPT = "video/*,.3g2,.3gp,.asf,.avi,.f4v,.flv,.m2v,.m2ts,.m4v,.mkv,.mov,.mp4,.mpeg,.mpg,.mts,.mxf,.ogv,.rm,.rmvb,.ts,.vob,.webm,.wmv";
+const MAX_IMAGE_UPLOAD_BYTES = 20 * 1024 * 1024;
 
 interface Props {
   kind: "video" | "image";
@@ -32,8 +33,8 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
   const inputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
-  const presignHeaders = (): HeadersInit => {
-    const h: Record<string, string> = { "Content-Type": "application/json" };
+  const requestHeaders = (contentType: string): Record<string, string> => {
+    const h: Record<string, string> = { "Content-Type": contentType };
     try {
       if (authMode === "admin") {
         const t = localStorage.getItem("vitu_admin_token");
@@ -49,7 +50,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
   const uploadApi = async (path: string, body: unknown) => {
     const response = await fetch(`${basePath}${path}`, {
       method: "POST",
-      headers: presignHeaders(),
+      headers: requestHeaders("application/json"),
       body: JSON.stringify(body),
     });
     const result = await response.json().catch(() => ({}));
@@ -60,6 +61,16 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
   };
 
   const handleFile = async (file: File) => {
+    if (kind === "image" && file.size > MAX_IMAGE_UPLOAD_BYTES) {
+      toast({
+        title: "Image is too large",
+        description: "Choose an image no larger than 20 MB.",
+        variant: "destructive",
+      });
+      if (inputRef.current) inputRef.current.value = "";
+      return;
+    }
+
     const operation = ++operationRef.current;
     let multipartSession: { key: string; uploadId: string } | null = null;
     retryFileRef.current = file;
@@ -194,20 +205,14 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
         publicUrl = completed.publicUrl;
         multipartSession = null;
       } else {
-        const presigned = await uploadApi("/api/uploads/presign", {
-          filename: file.name,
-          contentType: file.type || "application/octet-stream",
-          kind,
-        });
-        publicUrl = presigned.publicUrl;
-        if (operation !== operationRef.current) throw new Error("Upload cancelled");
-
-        await new Promise<void>((resolve, reject) => {
+        publicUrl = await new Promise<string>((resolve, reject) => {
           const xhr = new XMLHttpRequest();
           xhrsRef.current.add(xhr);
-          xhr.open("PUT", presigned.uploadUrl);
+          xhr.open("POST", `${basePath}/api/uploads/image`);
           xhr.timeout = 5 * 60 * 1000;
-          xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+          for (const [header, value] of Object.entries(requestHeaders(file.type || "application/octet-stream"))) {
+            xhr.setRequestHeader(header, value);
+          }
           xhr.upload.onprogress = (event) => {
             if (operation === operationRef.current && event.lengthComputable) {
               const percent = Math.min(99, Math.floor((event.loaded / event.total) * 100));
@@ -217,16 +222,27 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
           };
           xhr.onload = () => {
             xhrsRef.current.delete(xhr);
-            if (xhr.status >= 200 && xhr.status < 300) resolve();
-            else reject(new Error(`Upload failed (${xhr.status})`));
+            let response: { publicUrl?: unknown; error?: unknown } = {};
+            try {
+              response = JSON.parse(xhr.responseText);
+            } catch {
+              // The status code below still gives the user a useful failure message.
+            }
+            if (xhr.status >= 200 && xhr.status < 300 && typeof response.publicUrl === "string") {
+              resolve(response.publicUrl);
+            } else {
+              reject(new Error(
+                typeof response.error === "string" ? response.error : `Image upload failed (${xhr.status})`,
+              ));
+            }
           };
           xhr.onerror = () => {
             xhrsRef.current.delete(xhr);
-            reject(new Error("Network error during upload"));
+            reject(new Error("Network error while uploading image"));
           };
           xhr.ontimeout = () => {
             xhrsRef.current.delete(xhr);
-            reject(new Error("Upload timed out"));
+            reject(new Error("Image upload timed out"));
           };
           xhr.onabort = () => {
             xhrsRef.current.delete(xhr);

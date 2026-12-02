@@ -1398,6 +1398,37 @@ paths:
               schema:
                 $ref: "#/components/schemas/PresignUploadResponse"
 
+  /uploads/image:
+    post:
+      operationId: uploadImage
+      tags: [uploads]
+      summary: Upload an image through the authenticated API
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              $ref: "#/components/schemas/ImageUploadInput"
+      responses:
+        "201":
+          description: Image stored successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImageUploadResponse"
+        "400":
+          description: No image was provided
+        "401":
+          description: Admin or VJ authentication required
+        "413":
+          description: Image is larger than 20 MB
+        "415":
+          description: Unsupported or invalid image format
+        "503":
+          description: Image storage is not configured
+        "500":
+          description: Image could not be stored
+
   /uploads/streaming:
     get:
       operationId: getUploadedStreaming
@@ -2356,6 +2387,26 @@ components:
         publicUrl:
           type: string
       required: [uploadUrl, key, publicUrl]
+
+    ImageUploadInput:
+      type: string
+      format: binary
+
+    ImageUploadResponse:
+      type: object
+      properties:
+        key:
+          type: string
+        publicUrl:
+          type: string
+        contentType:
+          type: string
+          enum: [image/avif, image/bmp, image/gif, image/jpeg, image/png, image/webp]
+        size:
+          type: integer
+          minimum: 1
+          maximum: 20971520
+      required: [key, publicUrl, contentType, size]
 
     MultipartUploadStartBody:
       type: object

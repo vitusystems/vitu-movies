@@ -20,3 +20,9 @@ On Oct 4, 2026, production preflight checks returned 200 for `https://movies.vit
 **Why:** The recent upload failures had no corresponding transcode request, while the direct browser PUT result was not logged. A passing preflight rules out a CORS-origin mismatch for the tested origins but does not identify the actual transfer failure.
 
 **How to apply:** For app poster and legacy-video delivery, keep Wasabi reads on the credentialed API path rather than widening bucket-wide public access. Validate the exact published movie key before proxying it. For browser uploads, inspect the bucket CORS rule and test an `OPTIONS` preflight for each frontend origin; multipart completion also depends on `ETag` being exposed.
+
+For authenticated image uploads from changing preview origins, prefer the same-origin API upload route instead of relying on bucket CORS. Keep large video uploads on their existing signed direct-to-Wasabi path.
+
+**Why:** A successful presign request does not confirm that a browser can PUT from a dynamic preview origin, and the Wasabi transfer itself is not visible in API logs.
+
+**How to apply:** Use the API route for bounded image files that benefit from reliable preview uploads; reserve direct signed or multipart transfers for large media.
