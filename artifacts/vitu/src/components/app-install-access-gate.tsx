@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "@clerk/react";
 import { Download, Share, X } from "lucide-react";
 import { useSiteSettings } from "@/hooks/use-settings";
+import { getCurrentUserRecord } from "@/lib/current-user";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 const playStoreUrl =
@@ -52,15 +53,8 @@ export function AppInstallAccessGate({ children }: { children: ReactNode }) {
     }
 
     try {
-      const response = await fetch(`${basePath}/api/users/me`, {
-        cache: "no-store",
-        credentials: "same-origin",
-      });
-      if (!response.ok) return;
-
-      const user = (await response.json()) as {
-        requiresAndroidAppInstall?: boolean;
-      };
+      const user = await getCurrentUserRecord(userId);
+      if (!user) return;
       const required = user.requiresAndroidAppInstall === true;
       setInstallRequired(required);
     } catch {

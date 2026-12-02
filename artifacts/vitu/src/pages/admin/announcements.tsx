@@ -131,12 +131,12 @@ function AnnouncementPreview({ form }: { form: AnnouncementForm }) {
       <div
         data-announcement-animation={form.animation}
         style={{ backgroundColor: form.bannerColor, ...motionStyle(form.animationDurationMs) }}
-        className="vitu-announcement-motion relative w-full overflow-hidden rounded-lg px-3 py-3 sm:px-4"
+        className="vitu-announcement-motion relative w-full overflow-hidden rounded-lg px-3 py-[10px] sm:px-4"
       >
-        <div className="flex items-center gap-3 sm:gap-4">
+        <div className="flex items-stretch gap-3 sm:gap-4">
           {form.imageUrl && (
-            <div className="h-14 w-20 shrink-0 overflow-hidden rounded-md border border-white/10 bg-black/10 sm:h-16 sm:w-28">
-               <img src={form.imageUrl} alt={form.heading || form.body || "Announcement image"} className="h-full w-full object-cover" data-testid="img-announcement-preview" />
+            <div className="relative min-h-14 w-[clamp(7rem,38vw,16rem)] shrink-0 self-stretch overflow-hidden rounded-md border border-white/10 bg-black/10">
+               <img src={form.imageUrl} alt={form.heading || form.body || "Announcement image"} className="absolute inset-0 h-full w-full object-cover" data-testid="img-announcement-preview" />
             </div>
           )}
           <div className="min-w-0 flex-1">

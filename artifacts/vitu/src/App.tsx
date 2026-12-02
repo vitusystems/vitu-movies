@@ -9,6 +9,7 @@ import { setAdminTokenGetter } from "@workspace/api-client-react";
 import { UploadWindowManager } from "@/components/upload-window-manager";
 import { AppInstallAccessGate } from "@/components/app-install-access-gate";
 import { AdminTabErrorBoundary } from "@/components/admin-tab-error-boundary";
+import { getCurrentUserRecord } from "@/lib/current-user";
 
 setAdminTokenGetter(() => {
   try { return localStorage.getItem("vitu_admin_token"); } catch { return null; }
@@ -128,10 +129,12 @@ const clerkAppearance = {
 };
 
 function SignInPage() {
+  const { isLoaded } = useUser();
   const requestedReturnTo = new URLSearchParams(window.location.search).get("returnTo");
   const redirectUrl = requestedReturnTo?.startsWith("/") && !requestedReturnTo.startsWith("//")
     ? requestedReturnTo
     : "/";
+  const isOAuthCallback = window.location.pathname.endsWith("/sso-callback");
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-4 py-12">
@@ -142,6 +145,11 @@ function SignInPage() {
         forceRedirectUrl={redirectUrl}
         fallbackRedirectUrl={redirectUrl}
       />
+      {isOAuthCallback && !isLoaded && (
+        <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
+          Completing your Google sign-in…
+        </p>
+      )}
     </div>
   );
 }
@@ -183,59 +191,62 @@ function ReferralCapture() {
 function UserSyncOnSignIn() {
   const { user, isLoaded, isSignedIn } = useUser();
   const syncedRef = useRef<string | null>(null);
+  const syncingRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn || !user) return;
-    if (syncedRef.current === user.id) return;
+    if (syncedRef.current === user.id || syncingRef.current === user.id) return;
+    syncingRef.current = user.id;
 
     async function sync() {
       if (!user) return;
       try {
-        // Pick up referral code (captured on landing in ReferralCapture, even pre-signup)
-        let refCode: string | null = null;
-        try {
-          refCode = localStorage.getItem("vitu_pending_ref");
-        } catch {}
-
-        const meUrl = refCode
-          ? `${basePath}/api/users/me?ref=${encodeURIComponent(refCode)}`
-          : `${basePath}/api/users/me`;
-
-        const meRes = await fetch(meUrl, { credentials: "same-origin" });
-
-        // Only clear pending ref on a successful response so transient errors don't lose attribution
-        if (meRes.ok && refCode) {
-          try { localStorage.removeItem("vitu_pending_ref"); } catch {}
+        const localUser = await getCurrentUserRecord(user.id);
+        if (!localUser || syncingRef.current !== user.id) {
+          if (syncingRef.current === user.id) syncingRef.current = null;
+          return;
         }
 
-        const email = user.emailAddresses?.[0]?.emailAddress ?? undefined;
-        const name = user.fullName || user.firstName || "Vitu User";
-        const avatarUrl = user.imageUrl ?? undefined;
-
-        const updates: Record<string, string> = {};
-        if (name) updates.name = name;
-        if (email) updates.email = email;
-        if (avatarUrl) updates.avatarUrl = avatarUrl;
-
-        await fetch(`${basePath}/api/users/me`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          credentials: "same-origin",
-          body: JSON.stringify(updates),
-        });
-
-        // Record this sign-in for analytics (once per session/user)
-        const sessionKey = `vitu_signin_recorded_${user.id}`;
-        if (!sessionStorage.getItem(sessionKey)) {
-          await fetch(`${basePath}/api/users/signin-event`, {
-            method: "POST",
-            credentials: "same-origin",
-          }).catch(() => {});
-          try { sessionStorage.setItem(sessionKey, "1"); } catch {}
-        }
-
+        // The initial account lookup handles local-user creation and referrals.
+        // Keep optional profile refresh and analytics off the first-screen path.
         syncedRef.current = user.id;
-      } catch {}
+        syncingRef.current = null;
+        window.setTimeout(() => {
+          const email = user.emailAddresses?.[0]?.emailAddress ?? undefined;
+          const name = user.fullName || user.firstName || "Vitu User";
+          const avatarUrl = user.imageUrl ?? undefined;
+          const updates: Record<string, string> = {};
+          if (name) updates.name = name;
+          if (email) updates.email = email;
+          if (avatarUrl) updates.avatarUrl = avatarUrl;
+
+          void fetch(`${basePath}/api/users/me`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify(updates),
+          }).catch(() => {});
+
+          let shouldRecordSignIn = false;
+          const sessionKey = `vitu_signin_recorded_${user.id}`;
+          try {
+            if (!sessionStorage.getItem(sessionKey)) {
+              sessionStorage.setItem(sessionKey, "1");
+              shouldRecordSignIn = true;
+            }
+          } catch {
+            shouldRecordSignIn = true;
+          }
+          if (shouldRecordSignIn) {
+            void fetch(`${basePath}/api/users/signin-event`, {
+              method: "POST",
+              credentials: "same-origin",
+            }).catch(() => {});
+          }
+        }, 350);
+      } catch {
+        if (syncingRef.current === user.id) syncingRef.current = null;
+      }
     }
 
     sync();

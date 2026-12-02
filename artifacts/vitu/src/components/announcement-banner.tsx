@@ -95,15 +95,15 @@ export function AnnouncementBanner() {
             data-testid={`announcement-banner-${a.id}`}
             data-announcement-animation={animation}
             style={{ backgroundColor: a.bannerColor, ...motionStyle(a.animationDurationMs) }}
-            className={`vitu-announcement-motion relative w-full overflow-hidden px-3 py-3 sm:px-5 ${exiting.includes(a.id) ? "vitu-announcement-dismiss" : ""}`}
+            className={`vitu-announcement-motion relative w-full overflow-hidden px-3 py-[10px] sm:px-5 ${exiting.includes(a.id) ? "vitu-announcement-dismiss" : ""}`}
           >
-            <div className="mx-auto flex max-w-[1440px] items-start gap-3 sm:gap-4">
+            <div className="mx-auto flex max-w-[1440px] items-stretch gap-3 sm:gap-4">
               {a.imageUrl && (
-                <div className="h-14 w-20 shrink-0 overflow-hidden rounded-md border border-white/10 bg-black/10 sm:h-16 sm:w-28">
+                <div className="relative min-h-14 w-[clamp(7rem,38vw,16rem)] shrink-0 self-stretch overflow-hidden rounded-md border border-white/10 bg-black/10">
                   <img
                     src={a.imageUrl}
                     alt=""
-                    className="h-full w-full object-cover"
+                    className="absolute inset-0 h-full w-full object-cover"
                     data-testid={`img-announcement-${a.id}`}
                   />
                 </div>
