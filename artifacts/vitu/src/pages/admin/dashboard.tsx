@@ -187,6 +187,7 @@ export default function AdminDashboard() {
     signups: Number(analytics?.totals?.signups ?? 0),
     signins: Number(analytics?.totals?.signins ?? 0),
     newSubscribers: Number(analytics?.totals?.newSubscribers ?? 0),
+    siteVisits: Number(analytics?.totals?.siteVisits ?? 0),
   };
 
   const topDownloads = (downloads ?? []).filter((d) => d.downloads > 0).slice(0, 8);
@@ -379,12 +380,16 @@ export default function AdminDashboard() {
               )}
             </TabsContent>
             <TabsContent value="site" className="space-y-6">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
               <TotalChip label="Downloads" value={totals.downloads} color="text-indigo-400" />
               <TotalChip label="Sign-ups" value={totals.signups} color="text-emerald-400" />
               <TotalChip label="Sign-ins" value={totals.signins} color="text-cyan-400" />
               <TotalChip label="New Subs" value={totals.newSubscribers} color="text-amber-400" />
+              <TotalChip label="Site Visits" value={totals.siteVisits} color="text-purple-400" />
             </div>
+            <p className="text-xs text-muted-foreground">
+              One visit per public browser tab session. Refreshes and admin/VJ pages are excluded.
+            </p>
 
             {analyticsLoading ? (
               <Skeleton className="h-72 rounded-lg" />
@@ -418,6 +423,10 @@ export default function AdminDashboard() {
                         <stop offset="5%" stopColor="#fbbf24" stopOpacity={0.6} />
                         <stop offset="95%" stopColor="#fbbf24" stopOpacity={0} />
                       </linearGradient>
+                      <linearGradient id="sv" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#c084fc" stopOpacity={0.6} />
+                        <stop offset="95%" stopColor="#c084fc" stopOpacity={0} />
+                      </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
                     <XAxis dataKey="bucket" stroke="#7aad82" fontSize={11} tickLine={false} />
@@ -435,6 +444,7 @@ export default function AdminDashboard() {
                     <Area type="monotone" dataKey="signups" stroke="#34d399" fillOpacity={1} fill="url(#su)" name="Sign-ups" />
                     <Area type="monotone" dataKey="signins" stroke="#22d3ee" fillOpacity={1} fill="url(#si)" name="Sign-ins" />
                     <Area type="monotone" dataKey="newSubscribers" stroke="#fbbf24" fillOpacity={1} fill="url(#ns)" name="New Subs" />
+                    <Area type="monotone" dataKey="siteVisits" stroke="#c084fc" fillOpacity={1} fill="url(#sv)" name="Site Visits" />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>

@@ -918,6 +918,7 @@ export interface AnalyticsBucket {
   signups: number;
   signins: number;
   newSubscribers: number;
+  siteVisits: number;
 }
 
 export type AnalyticsResponseTotals = {
@@ -925,6 +926,7 @@ export type AnalyticsResponseTotals = {
   signups: number;
   signins: number;
   newSubscribers: number;
+  siteVisits: number;
 };
 
 export interface AnalyticsResponse {

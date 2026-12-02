@@ -4351,7 +4351,7 @@ export function useGetMovieDownloads<
 }
 
 /**
- * @summary Get time-series analytics (downloads, signups, signins)
+ * @summary Get time-series analytics (downloads, signups, signins, site visits)
  */
 export const getGetAnalyticsUrl = (params: GetAnalyticsParams) => {
   const normalizedParams = new URLSearchParams();
@@ -4418,7 +4418,7 @@ export type GetAnalyticsQueryResult = NonNullable<
 export type GetAnalyticsQueryError = ErrorType<unknown>;
 
 /**
- * @summary Get time-series analytics (downloads, signups, signins)
+ * @summary Get time-series analytics (downloads, signups, signins, site visits)
  */
 
 export function useGetAnalytics<
@@ -4691,6 +4691,87 @@ export const useRecordSignin = <
   TContext
 > => {
   return useMutation(getRecordSigninMutationOptions(options));
+};
+
+/**
+ * @summary Record a public site visit for analytics
+ */
+export const getRecordSiteVisitUrl = () => {
+  return `/api/users/site-visit`;
+};
+
+export const recordSiteVisit = async (
+  options?: RequestInit,
+): Promise<SuccessResponse> => {
+  return customFetch<SuccessResponse>(getRecordSiteVisitUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getRecordSiteVisitMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof recordSiteVisit>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof recordSiteVisit>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["recordSiteVisit"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof recordSiteVisit>>,
+    void
+  > = () => {
+    return recordSiteVisit(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RecordSiteVisitMutationResult = NonNullable<
+  Awaited<ReturnType<typeof recordSiteVisit>>
+>;
+
+export type RecordSiteVisitMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Record a public site visit for analytics
+ */
+export const useRecordSiteVisit = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof recordSiteVisit>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof recordSiteVisit>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getRecordSiteVisitMutationOptions(options));
 };
 
 /**

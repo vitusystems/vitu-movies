@@ -297,6 +297,52 @@ function PresenceHeartbeat() {
   return null;
 }
 
+const SITE_VISIT_SESSION_KEY = "vitu_site_visit_recorded";
+
+function SiteVisitRecorder() {
+  const [path] = useLocation();
+  const attemptedRef = useRef(false);
+
+  useEffect(() => {
+    const normalizedPath = path.split("?")[0].replace(/\/+$/, "") || "/";
+    const internalPath = normalizedPath === "/admin"
+      || normalizedPath.startsWith("/admin/")
+      || normalizedPath === "/vj"
+      || normalizedPath.startsWith("/vj/");
+    if (internalPath || attemptedRef.current) return;
+
+    try {
+      const existing = sessionStorage.getItem(SITE_VISIT_SESSION_KEY);
+      if (existing) {
+        attemptedRef.current = true;
+        return;
+      }
+      sessionStorage.setItem(SITE_VISIT_SESSION_KEY, `pending:${Date.now()}`);
+    } catch {
+      // Continue without browser storage; the in-memory guard still prevents duplicates.
+    }
+
+    attemptedRef.current = true;
+    void fetch(`${basePath}/api/users/site-visit`, {
+      method: "POST",
+      credentials: "same-origin",
+      keepalive: true,
+    }).then((response) => {
+      if (!response.ok) throw new Error("Site visit was not recorded");
+      try {
+        sessionStorage.setItem(SITE_VISIT_SESSION_KEY, "recorded");
+      } catch {}
+    }).catch(() => {
+      attemptedRef.current = false;
+      try {
+        sessionStorage.removeItem(SITE_VISIT_SESSION_KEY);
+      } catch {}
+    });
+  }, [path]);
+
+  return null;
+}
+
 function Router() {
   return (
     <>
@@ -383,6 +429,7 @@ function ClerkProviderWithRoutes() {
           <ReferralCapture />
           <UserSyncOnSignIn />
           <PresenceHeartbeat />
+          <SiteVisitRecorder />
           <AppInstallAccessGate>
             <Router />
           </AppInstallAccessGate>

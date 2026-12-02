@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
-import { usersTable, signinEventsTable, deviceSessionsTable, downloadsTable, moviesTable, anonymousPresenceTable, developerApiAccessTable } from "@workspace/db";
+import { usersTable, signinEventsTable, siteVisitEventsTable, deviceSessionsTable, downloadsTable, moviesTable, anonymousPresenceTable, developerApiAccessTable } from "@workspace/db";
 import { and, desc, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
 import { CreateUserBody, GetMyDownloadHistoryResponse, GetUserSubscriptionParams, GrantUserSubscriptionParams, GrantUserSubscriptionBody, HeartbeatAnonymousPresenceBody } from "@workspace/api-zod";
 import { requireAdmin } from "../lib/admin-auth";
@@ -375,6 +375,11 @@ router.post("/signin-event", async (req, res) => {
     clerkUserId: auth.userId,
   });
 
+  return res.json({ success: true, message: "ok" });
+});
+
+router.post("/site-visit", async (_req, res) => {
+  await db.insert(siteVisitEventsTable).values({});
   return res.json({ success: true, message: "ok" });
 });
 

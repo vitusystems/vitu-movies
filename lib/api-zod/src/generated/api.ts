@@ -1229,7 +1229,7 @@ export const GetMovieDownloadsResponse = zod.array(
 );
 
 /**
- * @summary Get time-series analytics (downloads, signups, signins)
+ * @summary Get time-series analytics (downloads, signups, signins, site visits)
  */
 export const GetAnalyticsQueryParams = zod.object({
   range: zod.enum(["day", "week", "month", "year"]),
@@ -1244,6 +1244,7 @@ export const GetAnalyticsResponse = zod.object({
       signups: zod.number(),
       signins: zod.number(),
       newSubscribers: zod.number(),
+      siteVisits: zod.number(),
     }),
   ),
   totals: zod.object({
@@ -1251,6 +1252,7 @@ export const GetAnalyticsResponse = zod.object({
     signups: zod.number(),
     signins: zod.number(),
     newSubscribers: zod.number(),
+    siteVisits: zod.number(),
   }),
 });
 
@@ -1278,6 +1280,14 @@ export const HeartbeatAnonymousPresenceResponse = zod.object({
  * @summary Record a sign-in event for analytics
  */
 export const RecordSigninResponse = zod.object({
+  success: zod.boolean(),
+  message: zod.string(),
+});
+
+/**
+ * @summary Record a public site visit for analytics
+ */
+export const RecordSiteVisitResponse = zod.object({
   success: zod.boolean(),
   message: zod.string(),
 });

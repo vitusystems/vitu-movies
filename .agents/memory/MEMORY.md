@@ -18,3 +18,4 @@
 - [Developer API catalog access](developer-movie-licensing.md) — Active API accounts can browse all published movies; video URLs remain signed and time-limited.
 - [Developer API trial and billing](developer-api-trial-and-billing.md) — API access starts with a one-time 14-day trial; paid renewals use the profile mobile-money number.
 - [Manual movie upload metadata](manual-movie-upload-metadata.md) — movie uploads use manually entered details; do not add Movie ID or metadata lookup controls.
+- [Site visit analytics](site-visit-analytics.md) — count one timestamp-only event per public browser tab session; exclude admin and VJ routes.

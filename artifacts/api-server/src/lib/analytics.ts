@@ -1,5 +1,5 @@
 import { db } from "@workspace/db";
-import { downloadsTable, signinEventsTable, usersTable } from "@workspace/db";
+import { downloadsTable, signinEventsTable, siteVisitEventsTable, usersTable } from "@workspace/db";
 import { sql, gte, and, isNotNull, eq } from "drizzle-orm";
 
 export type Range = "day" | "week" | "month" | "year";
@@ -27,7 +27,7 @@ export async function getAnalytics(range: Range) {
   // unit is sent as an untyped bound parameter by the pg driver.
   const trunc = (col: any) => sql<Date>`date_trunc(${sql.raw(`'${cfg.truncUnit}'`)}, ${col})`;
 
-  const [downloads, signups, signins, newSubs] = await Promise.all([
+  const [downloads, signups, signins, newSubs, siteVisits] = await Promise.all([
     db
       .select({ bucket: trunc(downloadsTable.createdAt), count: sql<number>`count(*)` })
       .from(downloadsTable)
@@ -55,6 +55,11 @@ export async function getAnalytics(range: Range) {
         isNotNull(usersTable.subscriptionPlan),
       ))
       .groupBy(trunc(usersTable.subscriptionStartedAt)),
+    db
+      .select({ bucket: trunc(siteVisitEventsTable.createdAt), count: sql<number>`count(*)` })
+      .from(siteVisitEventsTable)
+      .where(gte(siteVisitEventsTable.createdAt, since))
+      .groupBy(trunc(siteVisitEventsTable.createdAt)),
   ]);
 
   // Build full bucket series so chart has zeros for empty periods
@@ -70,6 +75,7 @@ export async function getAnalytics(range: Range) {
   const su = fill(signups);
   const si = fill(signins);
   const ns = fill(newSubs);
+  const sv = fill(siteVisits);
 
   const series = buckets.map((b) => {
     const key = bucketKey(b, cfg.truncUnit);
@@ -79,6 +85,7 @@ export async function getAnalytics(range: Range) {
       signups: su.get(key) ?? 0,
       signins: si.get(key) ?? 0,
       newSubscribers: ns.get(key) ?? 0,
+      siteVisits: sv.get(key) ?? 0,
     };
   });
 
@@ -88,9 +95,10 @@ export async function getAnalytics(range: Range) {
       acc.signups += b.signups;
       acc.signins += b.signins;
       acc.newSubscribers += b.newSubscribers;
+      acc.siteVisits += b.siteVisits;
       return acc;
     },
-    { downloads: 0, signups: 0, signins: 0, newSubscribers: 0 },
+    { downloads: 0, signups: 0, signins: 0, newSubscribers: 0, siteVisits: 0 },
   );
 
   return { range, buckets: series, totals };

@@ -1135,7 +1135,7 @@ paths:
     get:
       operationId: getAnalytics
       tags: [admin]
-      summary: Get time-series analytics (downloads, signups, signins)
+      summary: Get time-series analytics (downloads, signups, signins, site visits)
       parameters:
         - in: query
           name: range
@@ -1191,6 +1191,19 @@ paths:
       responses:
         "200":
           description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /users/site-visit:
+    post:
+      operationId: recordSiteVisit
+      tags: [users]
+      summary: Record a public site visit for analytics
+      responses:
+        "200":
+          description: Visit recorded
           content:
             application/json:
               schema:
@@ -3533,7 +3546,9 @@ components:
           type: integer
         newSubscribers:
           type: integer
-      required: [bucket, downloads, signups, signins, newSubscribers]
+        siteVisits:
+          type: integer
+      required: [bucket, downloads, signups, signins, newSubscribers, siteVisits]
 
     AnalyticsResponse:
       type: object
@@ -3555,7 +3570,9 @@ components:
               type: integer
             newSubscribers:
               type: integer
-          required: [downloads, signups, signins, newSubscribers]
+            siteVisits:
+              type: integer
+          required: [downloads, signups, signins, newSubscribers, siteVisits]
       required: [range, buckets, totals]
 
     MovieDownloadInput:
