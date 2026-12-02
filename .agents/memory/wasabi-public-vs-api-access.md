@@ -26,3 +26,9 @@ For authenticated image uploads from changing preview origins, prefer the same-o
 **Why:** A successful presign request does not confirm that a browser can PUT from a dynamic preview origin, and the Wasabi transfer itself is not visible in API logs.
 
 **How to apply:** Use the API route for bounded image files that benefit from reliable preview uploads; reserve direct signed or multipart transfers for large media.
+
+Production browser video uploads use 8 MiB multipart chunks with at most two parts in flight. Completion accepts both the current chunk layout and the previous 32 MiB layout during deployment transitions.
+
+**Why:** Production telemetry showed multipart sessions and part URLs succeeding without any completions, while a live Wasabi preflight passed. Smaller chunks and lower concurrency reduce the size and memory pressure of each direct-browser transfer; accepting the old layout avoids breaking uploads already in flight during a deployment.
+
+**How to apply:** Keep non-final chunks at least 5 MiB and keep upload initiation and completion sizing compatible.

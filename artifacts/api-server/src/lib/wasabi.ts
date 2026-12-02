@@ -245,11 +245,15 @@ export async function presignPutUrl(opts: {
   return await getSignedUrl(client(), cmd, { expiresIn: opts.expiresInSeconds ?? 60 * 60 });
 }
 
-export const MULTIPART_VIDEO_PART_SIZE = 32 * 1024 * 1024;
+export const MULTIPART_VIDEO_PART_SIZE = 8 * 1024 * 1024;
+export const LEGACY_MULTIPART_VIDEO_PART_SIZE = 32 * 1024 * 1024;
 const MULTIPART_VIDEO_MAX_PARTS = 1200;
 
-export function multipartVideoPartSizeForFile(fileSize: number): number {
-  return Math.max(MULTIPART_VIDEO_PART_SIZE, Math.ceil(fileSize / MULTIPART_VIDEO_MAX_PARTS));
+export function multipartVideoPartSizeForFile(
+  fileSize: number,
+  minimumPartSize = MULTIPART_VIDEO_PART_SIZE,
+): number {
+  return Math.max(minimumPartSize, Math.ceil(fileSize / MULTIPART_VIDEO_MAX_PARTS));
 }
 
 export async function createMultipartUpload(key: string, contentType: string): Promise<string> {

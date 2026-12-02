@@ -16,6 +16,7 @@ import {
   headObject,
   isValidVideoKey,
   isWasabiConfigured,
+  LEGACY_MULTIPART_VIDEO_PART_SIZE,
   makeKey,
   multipartVideoPartSizeForFile,
   presignPutUrl,
@@ -210,9 +211,12 @@ router.post("/multipart/complete", requireAdminOrSubAdmin, async (req: SubAdminA
     res.status(400).json({ error: "Video size and part numbers must be valid integers" });
     return;
   }
-  const expectedPartCount = Math.ceil(expectedSize / multipartVideoPartSizeForFile(expectedSize));
+  const allowedPartCounts = new Set([
+    Math.ceil(expectedSize / multipartVideoPartSizeForFile(expectedSize)),
+    Math.ceil(expectedSize / multipartVideoPartSizeForFile(expectedSize, LEGACY_MULTIPART_VIDEO_PART_SIZE)),
+  ]);
   if (
-    parts.length !== expectedPartCount
+    !allowedPartCounts.has(parts.length)
     || parts.some((part, index) => part.partNumber !== index + 1)
   ) {
     res.status(400).json({ error: "Uploaded video parts are incomplete or out of order" });

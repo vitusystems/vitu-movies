@@ -7,6 +7,7 @@ import { useToast } from "@/hooks/use-toast";
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 const VIDEO_FILE_ACCEPT = "video/*,.3g2,.3gp,.asf,.avi,.f4v,.flv,.m2v,.m2ts,.m4v,.mkv,.mov,.mp4,.mpeg,.mpg,.mts,.mxf,.ogv,.rm,.rmvb,.ts,.vob,.webm,.wmv";
 const MAX_IMAGE_UPLOAD_BYTES = 20 * 1024 * 1024;
+const MAX_CONCURRENT_VIDEO_PART_UPLOADS = 2;
 
 interface Props {
   kind: "video" | "image";
@@ -192,7 +193,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
           }
         };
         await Promise.all(
-          Array.from({ length: Math.min(4, partCount) }, () => uploadWorker()),
+          Array.from({ length: Math.min(MAX_CONCURRENT_VIDEO_PART_UPLOADS, partCount) }, () => uploadWorker()),
         );
         if (operation !== operationRef.current) throw new Error("Upload cancelled");
 
@@ -279,11 +280,12 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
         await uploadApi("/api/uploads/multipart/abort", multipartSession).catch(() => {});
       }
       if (operation === operationRef.current) {
-        toast({ title: "Upload failed", description: err?.message ?? String(err), variant: "destructive" });
+        const failureMessage = err?.message ?? "The transfer stopped. Retry to upload the file again.";
+        toast({ title: "Upload failed", description: failureMessage, variant: "destructive" });
         setUploadFailed(true);
         setFinalizing(false);
         setDone(false);
-        setStatusMessage("The transfer stopped. Retry to upload the file again.");
+        setStatusMessage(failureMessage);
         onProgressChange?.({ filename: file.name, percent: progress ?? 0, active: false, status: "Upload failed" });
         if (kind === "video") {
           onUploadStateChange?.(false);
