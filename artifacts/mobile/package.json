@@ -67,6 +67,7 @@
     "expo-build-properties": "~1.0.10",
     "expo-clipboard": "^8.0.8",
     "expo-file-system": "~19.0.24",
+    "expo-modules-core": "3.0.30",
     "expo-video": "^3.0.16",
     "react-native-google-cast": "4.9.1"
   },

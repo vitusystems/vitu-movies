@@ -51,6 +51,7 @@ function RootLayoutNav() {
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="movie/[id]" options={{ animation: "fade_from_bottom" }} />
       <Stack.Screen name="downloads" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="download-player/[id]" options={{ animation: "fade_from_bottom" }} />
       <Stack.Screen name="sign-in" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
       <Stack.Screen name="vj" />
     </Stack>
