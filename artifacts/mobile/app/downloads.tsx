@@ -129,7 +129,7 @@ export default function DownloadsScreen() {
           ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
           renderItem={({ item }) => (
             <Pressable
-              onPress={() => router.push(item.localOnly ? `/download-player/${item.id}` : `/movie/${item.id}`)}
+              onPress={() => router.push(`/download-player/${item.id}`)}
               style={({ pressed }) => [
                 styles.row,
                 { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.85 : 1 },
