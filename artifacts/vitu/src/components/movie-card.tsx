@@ -74,7 +74,7 @@ export function MovieCard({
         />
       )}
 
-      <div className="pointer-events-none absolute top-2 right-2 z-30 flex flex-col items-end gap-1.5 sm:top-3 sm:right-3">
+      <div className={`pointer-events-none absolute top-2 right-2 z-30 flex flex-col items-end gap-1.5 sm:top-3 sm:right-3 ${isNew ? "christmas-new-movie-badges" : ""}`}>
         {movie.isSeries && (
           <Badge className="bg-purple-600 text-white border-none font-bold tracking-wide shadow-[0_0_10px_rgba(168,85,247,0.5)]">
             SERIE
@@ -88,9 +88,22 @@ export function MovieCard({
       </div>
 
       {isNew && (
-        <Badge className="pointer-events-none absolute top-2 left-2 z-30 bg-red-500 text-white border-none font-bold animate-pulse sm:top-3 sm:left-3">
-          NEW
-        </Badge>
+        <>
+          <Badge className="pointer-events-none absolute top-2 left-2 z-30 bg-red-500 text-white border-none font-bold animate-pulse sm:top-3 sm:left-3">
+            NEW
+          </Badge>
+          <svg
+            viewBox="0 0 48 40"
+            aria-hidden="true"
+            className="christmas-movie-hat pointer-events-none absolute right-1 top-1 z-40 h-9 w-10 -rotate-12 drop-shadow-md sm:right-2 sm:top-2 sm:h-11 sm:w-12"
+            data-testid={`christmas-hat-${movie.id}`}
+          >
+            <path d="M7 27C12 15 21 6 34 4c3-.5 6 1 7 4 1 3-1 6-4 7-2 1-4 0-5-2-3 6-6 12-8 18L7 27Z" fill="#C92637" />
+            <path d="M7 26c8-4 22-4 34 2l-2 7c-10-4-22-4-31 0l-3-6c0-1 1-2 2-3Z" fill="#F7F1E4" />
+            <circle cx="40" cy="7" r="4.5" fill="#FFFDF7" />
+            <path d="M11 28c8-3 18-3 27 0" fill="none" stroke="#D5A642" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </>
       )}
 
       <div className={detailsClassName} style={theme ? { color: theme.textColor } : undefined}>
