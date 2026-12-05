@@ -105,7 +105,7 @@ export function MovieCard({
         </h4>
 
         <div
-          className={`mt-1 flex flex-wrap items-center gap-x-2 text-[10px] sm:text-[11px] ${
+          className={`mt-1 flex flex-nowrap items-center gap-x-1 whitespace-nowrap text-[9px] sm:gap-x-2 sm:text-[11px] ${
             isGrid
               ? (theme ? "" : "text-gray-200")
               : "text-muted-foreground"
