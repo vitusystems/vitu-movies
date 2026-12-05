@@ -30,7 +30,17 @@ let qrValue: string | null = null;
 let connectionError: string | null = null;
 let startPromise: Promise<void> | null = null;
 let reconnectTimer: NodeJS.Timeout | null = null;
+let reconnectAttempt = 0;
 let shuttingDown = false;
+let authStateWrites: Promise<void> = Promise.resolve();
+
+function enqueueAuthStateWrite(operation: () => Promise<void>): Promise<void> {
+  const write = authStateWrites.then(operation);
+  authStateWrites = write.catch((err) => {
+    logger.error({ err }, "Could not persist WhatsApp authentication state");
+  });
+  return write;
+}
 
 function encryptionKey(): Buffer {
   const sessionSecret = process.env.SESSION_SECRET;
@@ -61,14 +71,18 @@ function decrypt<T>(value: string): T {
 
 async function saveEncryptedState(key: string, value: unknown): Promise<void> {
   const encryptedValue = encrypt(value);
-  await db.insert(whatsappAuthStateTable).values({ key, encryptedValue }).onConflictDoUpdate({
-    target: whatsappAuthStateTable.key,
-    set: { encryptedValue, updatedAt: new Date() },
+  await enqueueAuthStateWrite(async () => {
+    await db.insert(whatsappAuthStateTable).values({ key, encryptedValue }).onConflictDoUpdate({
+      target: whatsappAuthStateTable.key,
+      set: { encryptedValue, updatedAt: new Date() },
+    });
   });
 }
 
 async function clearEncryptedState(): Promise<void> {
-  await db.delete(whatsappAuthStateTable);
+  await enqueueAuthStateWrite(async () => {
+    await db.delete(whatsappAuthStateTable);
+  });
 }
 
 async function createAuthenticationState(): Promise<AuthenticationState> {
@@ -79,6 +93,7 @@ async function createAuthenticationState(): Promise<AuthenticationState> {
   const creds = storedCreds
     ? decrypt<AuthenticationCreds>(storedCreds.encryptedValue)
     : initAuthCreds();
+  if (!storedCreds) await saveEncryptedState("creds", creds);
 
   const keys: SignalKeyStore = {
     async get<T extends keyof SignalDataTypeMap>(type: T, ids: string[]) {
@@ -101,7 +116,9 @@ async function createAuthenticationState(): Promise<AuthenticationState> {
         for (const [id, value] of Object.entries(entries)) {
           const key = `${type}:${id}`;
           if (value === null) {
-            operations.push(db.delete(whatsappAuthStateTable).where(eq(whatsappAuthStateTable.key, key)));
+            operations.push(enqueueAuthStateWrite(async () => {
+              await db.delete(whatsappAuthStateTable).where(eq(whatsappAuthStateTable.key, key));
+            }));
           } else {
             operations.push(saveEncryptedState(key, value));
           }
@@ -134,21 +151,33 @@ function handleSocketClose(lastDisconnect: unknown): void {
   if (statusCode === DisconnectReason.loggedOut) {
     status = "disconnected";
     accountPhone = null;
+    reconnectAttempt = 0;
     void clearEncryptedState().catch((err) => logger.error({ err }, "Failed to clear logged-out WhatsApp session"));
     return;
   }
 
-  status = "disconnected";
-  connectionError = "WhatsApp disconnected. Vitu will retry the connection.";
-  if (!shuttingDown && !reconnectTimer) {
-    reconnectTimer = setTimeout(() => {
-      reconnectTimer = null;
-      void startWhatsAppConnection().catch((err) => {
-        logger.error({ err }, "WhatsApp reconnection failed");
-      });
-    }, 5_000);
-    reconnectTimer.unref();
+  if (shuttingDown) {
+    status = "disconnected";
+    return;
   }
+  status = "connecting";
+  connectionError = "WhatsApp disconnected. Vitu will retry the connection.";
+  scheduleReconnect();
+}
+
+function scheduleReconnect(): void {
+  if (shuttingDown || reconnectTimer) return;
+  status = "connecting";
+  const delay = Math.min(5_000 * (2 ** reconnectAttempt), 5 * 60_000);
+  reconnectAttempt += 1;
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    void startWhatsAppConnection().catch((err) => {
+      logger.error({ err }, "WhatsApp reconnection failed");
+      scheduleReconnect();
+    });
+  }, delay);
+  reconnectTimer.unref();
 }
 
 export async function startWhatsAppConnection(): Promise<void> {
@@ -187,6 +216,7 @@ export async function startWhatsAppConnection(): Promise<void> {
         status = "connected";
         accountPhone = phoneFromCreds(auth.creds);
         connectionError = null;
+        reconnectAttempt = 0;
         logger.info("WhatsApp sender connected");
       } else if (connection === "close") {
         handleSocketClose(lastDisconnect);
@@ -202,6 +232,7 @@ export async function startWhatsAppConnection(): Promise<void> {
     socket = null;
     status = "disconnected";
     connectionError = "WhatsApp could not start. Check server logs and try again.";
+    await authStateWrites;
     throw err;
   } finally {
     startPromise = null;
@@ -233,6 +264,8 @@ export async function restoreWhatsAppConnection(): Promise<void> {
     if (creds.registered) {
       void startWhatsAppConnection().catch((err) => {
         logger.error({ err }, "Could not restore WhatsApp sender session");
+        connectionError = "Saved WhatsApp connection failed. Vitu will retry automatically.";
+        scheduleReconnect();
       });
     }
   } catch (err) {
@@ -250,6 +283,8 @@ export async function stopWhatsAppConnection(): Promise<void> {
   const currentSocket = socket;
   socket = null;
   qrValue = null;
+  accountPhone = null;
   status = "disconnected";
   if (currentSocket) await currentSocket.end(undefined);
+  await authStateWrites;
 }

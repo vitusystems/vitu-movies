@@ -67,6 +67,7 @@ export function WhatsAppPairingCard() {
 
   const connected = status?.state === "connected";
   const waitingForQr = status?.state === "connecting" || status?.state === "qr";
+  const reconnecting = status?.state === "connecting" && Boolean(status.error);
 
   return (
     <Card className="p-6">
@@ -78,7 +79,7 @@ export function WhatsAppPairingCard() {
           <div>
             <h2 className="font-semibold">Vitu WhatsApp sender</h2>
             <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              Pair the Vitu Systems WhatsApp account by scanning a QR code. The linked session is encrypted before it is saved.
+              Scan once to link the Vitu Systems account. The encrypted session is saved and restored after server restarts; Vitu also retries temporary disconnects automatically. A new QR is only needed if WhatsApp logs out or revokes the linked device.
             </p>
             <p className="mt-2 text-sm font-medium" role="status" aria-live="polite">
               {loading
@@ -88,7 +89,7 @@ export function WhatsAppPairingCard() {
                   : status?.state === "qr"
                     ? "Scan the QR code with the Vitu Systems phone"
                     : status?.state === "connecting"
-                      ? "Starting WhatsApp connection…"
+                    ? reconnecting ? "Reconnecting automatically…" : "Starting WhatsApp connection…"
                       : "Not connected"}
             </p>
           </div>
@@ -99,7 +100,7 @@ export function WhatsAppPairingCard() {
             disabled={starting || status?.state === "connecting"}
           >
             {starting || waitingForQr ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Smartphone className="mr-2 h-4 w-4" />}
-            {status?.state === "qr" ? "Refresh status" : waitingForQr ? "Waiting for QR" : "Show pairing QR"}
+            {status?.state === "qr" ? "Refresh status" : reconnecting ? "Reconnecting…" : waitingForQr ? "Waiting for QR" : "Show pairing QR"}
           </Button>
         )}
         {connected && (
