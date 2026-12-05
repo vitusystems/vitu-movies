@@ -16,12 +16,14 @@ export function MovieRow({
   isLoading = false,
   rowId,
   theme,
+  fullBleed = false,
 }: {
   title: string;
   movies?: Movie[];
   isLoading?: boolean;
   rowId: string;
   theme?: MovieCategoryTheme;
+  fullBleed?: boolean;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   const move = (direction: -1 | 1) => {
@@ -32,7 +34,7 @@ export function MovieRow({
 
   return (
     <section
-      className={`space-y-3 ${theme ? "rounded-xl border p-3 sm:p-4" : ""}`}
+      className={`space-y-3 ${fullBleed ? "relative left-1/2 w-screen -translate-x-1/2" : ""} ${theme ? "border-y py-3 sm:py-4" : ""}`}
       style={theme ? {
         backgroundColor: theme.backgroundColor,
         borderColor: theme.accentColor,
@@ -41,7 +43,7 @@ export function MovieRow({
       aria-label={title}
       data-testid={`movie-row-${rowId}`}
     >
-      <div className="flex items-center justify-between gap-4">
+      <div className={`flex items-center justify-between gap-4 ${fullBleed ? "px-4 md:px-8" : ""}`}>
         <h2 className="text-lg font-bold tracking-tight sm:text-xl">{title}</h2>
         <div className="hidden items-center gap-2 sm:flex">
           <button
@@ -68,7 +70,7 @@ export function MovieRow({
       </div>
       <div
         ref={listRef}
-        className="-mx-4 flex snap-x snap-mandatory gap-px overflow-x-auto px-4 pb-0 scrollbar-thin md:mx-0 md:px-0"
+        className={`${fullBleed ? "flex px-0" : "-mx-4 flex px-4"} snap-x snap-mandatory gap-px overflow-x-auto pb-0 scrollbar-thin md:mx-0 md:px-0`}
         data-testid={`movie-list-${rowId}`}
       >
         {isLoading
@@ -95,5 +97,5 @@ export function GenreMovieRow({ genre, theme }: { genre: string; theme?: MovieCa
   });
   const rowId = `genre-${normalizeMovieCategory(genre).replace(/[^a-z0-9]+/g, "-")}`;
 
-  return <MovieRow title={genre} movies={data?.movies} isLoading={isLoading} rowId={rowId} theme={theme} />;
+  return <MovieRow title={genre} movies={data?.movies} isLoading={isLoading} rowId={rowId} theme={theme} fullBleed />;
 }
