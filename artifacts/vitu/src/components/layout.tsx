@@ -23,6 +23,7 @@ import {
   MessageCircle,
   Facebook,
   Instagram,
+  Snowflake,
 } from "lucide-react";
 import { useClerk } from "@clerk/react";
 import { useSiteSettings } from "@/hooks/use-settings";
@@ -44,6 +45,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
   const isAdmin = user?.emailAddresses?.[0]?.emailAddress === ADMIN_EMAIL;
   const { data: settings } = useSiteSettings();
+  const christmasDesignEnabled = settings?.christmas_design_enabled === "true";
   const handleSignOut = async () => {
     try {
       const token = await getToken();
@@ -60,7 +62,10 @@ export function Layout({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
+    <div
+      className="min-h-screen bg-background text-foreground flex flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0"
+      data-christmas-theme={christmasDesignEnabled ? "true" : "false"}
+    >
       <header className="vitu-window-header sticky top-0 z-50 w-full border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="vitu-window-header-inner container flex h-16 max-w-screen-2xl items-center justify-between mx-auto px-4 md:px-8">
           <div className="flex items-center gap-6 md:gap-10">
@@ -188,6 +193,18 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
+
+      {christmasDesignEnabled && (
+        <div
+          className="christmas-greeting flex min-h-9 items-center justify-center gap-2 px-4 py-2 text-xs font-semibold tracking-wide sm:text-sm"
+          role="note"
+          data-testid="banner-christmas-greeting"
+        >
+          <Snowflake size={15} aria-hidden="true" />
+          <span>Season’s greetings from Vitu Movies</span>
+          <Snowflake size={15} aria-hidden="true" />
+        </div>
+      )}
 
       <AnnouncementBanner />
 

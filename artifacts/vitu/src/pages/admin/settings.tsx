@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, Save, FileText, Share2, Smartphone } from "lucide-react";
+import { Loader2, Save, FileText, Share2, Smartphone, Snowflake } from "lucide-react";
 import { WhatsAppPairingCard } from "@/components/admin/whatsapp-pairing-card";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -24,6 +24,7 @@ type Settings = {
   facebook_url: string;
   instagram_url: string;
   get_app_banner_enabled: string;
+  christmas_design_enabled: string;
   whatsapp_group_invite_url: string;
   whatsapp_channel_invite_url: string;
 };
@@ -38,6 +39,7 @@ const EMPTY: Settings = {
   facebook_url: "",
   instagram_url: "",
   get_app_banner_enabled: "true",
+  christmas_design_enabled: "false",
   whatsapp_group_invite_url: "https://chat.whatsapp.com/Htym7w93Tg952UDspnoA6G",
   whatsapp_channel_invite_url: "https://whatsapp.com/channel/0029Vb8lj1yLSmbhFPiwIV44",
 };
@@ -159,6 +161,33 @@ export default function AdminSettings() {
               onCheckedChange={(enabled) => update("get_app_banner_enabled", String(enabled))}
               aria-label="Enable Google Play app banner"
               data-testid="switch-get-app-banner"
+            />
+          </div>
+        </Card>
+
+        <Card className="flex flex-col gap-4 border-emerald-500/25 bg-card p-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 rounded-lg bg-emerald-500/10 p-2 text-emerald-400">
+              <Snowflake size={18} />
+            </div>
+            <div>
+              <h2 className="font-semibold">Christmas design</h2>
+              <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+                Apply festive colors and a seasonal greeting across user-facing pages. Admin pages stay unchanged.
+                Save all changes to apply the design.
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-3">
+            <Label htmlFor="christmas-design-enabled" className="text-sm text-muted-foreground">
+              {settings.christmas_design_enabled === "true" ? "On" : "Off"}
+            </Label>
+            <Switch
+              id="christmas-design-enabled"
+              checked={settings.christmas_design_enabled === "true"}
+              onCheckedChange={(enabled) => update("christmas_design_enabled", String(enabled))}
+              aria-label="Enable Christmas design for users"
+              data-testid="switch-christmas-design"
             />
           </div>
         </Card>

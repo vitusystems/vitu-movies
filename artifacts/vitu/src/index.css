@@ -327,3 +327,24 @@
     box-shadow: 0 0 0 2px hsl(142 70% 45% / 0.45);
   }
 }
+
+[data-christmas-theme="true"] {
+  --primary: 0 72% 49%;
+  --primary-foreground: 0 0% 100%;
+  --ring: 0 72% 49%;
+  --accent: 142 48% 18%;
+  --accent-foreground: 140 25% 92%;
+}
+
+[data-christmas-theme="true"] .vitu-window-header {
+  border-bottom-color: hsl(43 72% 52% / 0.35);
+  box-shadow:
+    inset 0 2px 0 hsl(0 72% 49% / 0.9),
+    inset 0 4px 0 hsl(142 52% 30% / 0.85);
+}
+
+.christmas-greeting {
+  color: hsl(43 80% 82%);
+  background: linear-gradient(90deg, hsl(142 58% 17%), hsl(0 56% 20%), hsl(142 58% 17%));
+  border-bottom: 1px solid hsl(43 72% 52% / 0.35);
+}
