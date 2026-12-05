@@ -15,6 +15,7 @@ import { Crown, Camera, Save, Mail, Loader2, Phone, Bell, BellOff, CheckCircle2,
 import { motion } from "framer-motion";
 import { deferPushPromptForAWeek, subscribeToPush, unsubscribeFromPush } from "@/components/install-banner";
 import { DeviceSessionsCard } from "@/components/device-sessions-card";
+import { DeviceDownloadsCard } from "@/components/device-downloads-card";
 import { DownloadHistoryCard } from "@/components/download-history-card";
 import { DeveloperApiProfileCard } from "@/components/developer-api-profile-card";
 import { downloadPaymentReceipt, type PaymentReceiptData } from "@/lib/payment-receipt";
@@ -701,6 +702,8 @@ function ProfileContent() {
           </Card>
 
           <DeveloperApiProfileCard />
+
+          <DeviceDownloadsCard />
 
           <DownloadHistoryCard enabled={isLoaded && !!user && !!serverUser} />
 

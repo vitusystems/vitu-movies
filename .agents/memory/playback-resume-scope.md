@@ -3,8 +3,8 @@ name: Playback resume and offline progress
 description: Vitu's scope for saving playback positions and presenting offline-download progress.
 ---
 
-Playback positions are stored locally per signed-in profile and device, separately for each movie and series episode. Do not imply that resume positions sync across devices. Offline-download progress belongs in the mobile player because the mobile app manages saved downloads; web downloads are handed to the browser and have no equivalent app-managed progress signal.
+Playback positions are stored locally per signed-in profile and device, separately for each movie and series episode. Do not imply that resume positions sync across devices. Web offline playback uses files in a user-selected device folder where the browser supports persistent folder access; otherwise users pick saved files for the current session. Do not keep a second browser copy or imply that the web file list persists on unsupported browsers.
 
-**Why:** This keeps resume behavior private to the current profile/device and avoids showing fabricated progress for browser-managed downloads.
+**Why:** The user chose device-folder-only web downloads to avoid storing another copy in browser storage.
 
-**How to apply:** Preserve the local per-profile/per-media scope when extending resume. Revisit the platform limit only if Vitu adds a real web offline-download manager or explicitly requests cross-device sync.
+**How to apply:** Preserve the local per-profile/per-media scope when extending resume. Use the device folder for web playback where browser permissions allow it, and a file picker fallback where they do not.

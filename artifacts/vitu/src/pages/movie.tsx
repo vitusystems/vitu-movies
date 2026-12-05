@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { useSubscription } from "@/hooks/use-subscription";
 import { getOrCreateDeviceId } from "@/lib/device-id";
 import { useToast } from "@/hooks/use-toast";
+import { saveVideoToDeviceFolder } from "@/lib/device-downloads";
 import { decodeMovieShareToken } from "@/lib/movie-sharing";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
@@ -239,13 +240,31 @@ export default function MovieDetail() {
         id: movieId,
         data: { videoUrl: originalUrl },
       });
-      const link = document.createElement("a");
-      link.href = result.downloadUrl;
-      link.rel = "noopener";
-      link.style.display = "none";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      let savedInSelectedFolder = false;
+      try {
+        savedInSelectedFolder = await saveVideoToDeviceFolder(result.downloadUrl, movie.title, originalUrl);
+      } catch {
+        // If folder access or direct streaming is unavailable, let the browser handle the download.
+      }
+
+      if (savedInSelectedFolder) {
+        toast({
+          title: "Saved to device folder",
+          description: `${movie.title} is available in your selected Downloads folder and in your device video list.`,
+        });
+      } else {
+        const link = document.createElement("a");
+        link.href = result.downloadUrl;
+        link.rel = "noopener";
+        link.style.display = "none";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        toast({
+          title: "Download started",
+          description: "Your browser is saving the video to Downloads. Connect that folder where supported, or import the file from your profile to play it in Vitu.",
+        });
+      }
     } catch (error) {
       toast({
         title: "Download unavailable",
