@@ -15,7 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, Edit, Trash2, Search, PlusCircle, Minus, ChevronDown, ChevronUp, Eye, Download, ChevronLeft, ChevronRight, Tv, Minimize2, Maximize2 } from "lucide-react";
+import { Plus, Edit, Trash2, Search, PlusCircle, Minus, ChevronDown, ChevronUp, Eye, Heart, Download, ChevronLeft, ChevronRight, Tv, Minimize2, Maximize2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { MediaUploader } from "@/components/video-uploader";
@@ -737,6 +737,7 @@ export default function AdminMovies() {
                 <TableHead>Genre</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Views</TableHead>
+                <TableHead className="text-right">Likes</TableHead>
                 <TableHead className="text-right">Downloads</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
@@ -744,7 +745,7 @@ export default function AdminMovies() {
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">Loading movies...</TableCell>
+                  <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Loading movies...</TableCell>
                 </TableRow>
               ) : moviesData?.movies && moviesData.movies.length > 0 ? (
                 moviesData.movies.map((movie) => (
@@ -780,6 +781,12 @@ export default function AdminMovies() {
                       <div className="inline-flex items-center gap-1.5 text-sm font-medium tabular-nums text-foreground">
                         <Eye size={14} className="text-muted-foreground" />
                         {(movie.viewCount ?? 0).toLocaleString()}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="inline-flex items-center gap-1.5 text-sm font-medium tabular-nums text-foreground">
+                        <Heart size={14} className="text-muted-foreground" />
+                        {(movie.likeCount ?? 0).toLocaleString()}
                       </div>
                     </TableCell>
                     <TableCell className="text-right">

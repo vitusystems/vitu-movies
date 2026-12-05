@@ -1,6 +1,5 @@
 import { Link } from "wouter";
 import { Badge } from "@/components/ui/badge";
-import { Eye, Heart } from "lucide-react";
 import { motion } from "framer-motion";
 import type { Movie } from "@workspace/api-client-react";
 import type { MovieCardLayout } from "@/components/movie-card-layout";
@@ -104,21 +103,6 @@ export function MovieCard({
         >
           {movie.title}
         </h4>
-
-        <div
-          className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm ${
-            isGrid ? (theme ? "" : "text-gray-100") : "text-muted-foreground"
-          }`}
-        >
-          <span className="inline-flex items-center gap-1" aria-label={`${movie.viewCount} views`}>
-            <Eye size={14} aria-hidden="true" />
-            {movie.viewCount.toLocaleString()}
-          </span>
-          <span className="inline-flex items-center gap-1" aria-label={`${movie.likeCount} likes`}>
-            <Heart size={14} aria-hidden="true" />
-            {movie.likeCount.toLocaleString()}
-          </span>
-        </div>
 
         <div
           className={`mt-1 flex flex-wrap items-center gap-x-2 text-[10px] sm:text-[11px] ${
