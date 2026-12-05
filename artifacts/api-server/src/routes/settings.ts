@@ -19,6 +19,7 @@ const ALLOWED_KEYS = [
   "get_app_banner_enabled",
   "whatsapp_group_invite_url",
   "whatsapp_channel_invite_url",
+  "movie_category_themes",
 ] as const;
 
 type AllowedKey = (typeof ALLOWED_KEYS)[number];
@@ -38,7 +39,27 @@ const DEFAULTS: Record<AllowedKey, string> = {
   get_app_banner_enabled: "true",
   whatsapp_group_invite_url: "https://chat.whatsapp.com/Htym7w93Tg952UDspnoA6G",
   whatsapp_channel_invite_url: "https://whatsapp.com/channel/0029Vb8lj1yLSmbhFPiwIV44",
+  movie_category_themes: "{}",
 };
+
+function isValidMovieCategoryThemes(value: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return false;
+    return Object.entries(parsed).every(([category, candidate]) => {
+      if (!category.trim() || category.length > 100 || ["__proto__", "constructor", "prototype"].includes(category)
+        || !candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+        return false;
+      }
+      const theme = candidate as Record<string, unknown>;
+      return ["backgroundColor", "accentColor", "textColor"].every((key) =>
+        typeof theme[key] === "string" && /^#[0-9a-f]{6}$/i.test(theme[key] as string),
+      );
+    });
+  } catch {
+    return false;
+  }
+}
 
 router.get("/", async (_req, res) => {
   try {
@@ -64,6 +85,9 @@ router.put("/", requireAdmin, async (req, res) => {
     for (const [key, value] of Object.entries(updates)) {
       if (!ALLOWED_KEYS.includes(key as AllowedKey)) continue;
       if (typeof value !== "string") continue;
+      if (key === "movie_category_themes" && !isValidMovieCategoryThemes(value)) {
+        return res.status(400).json({ error: "Category themes must contain valid background, accent, and text colors." });
+      }
       await db
         .insert(siteSettingsTable)
         .values({ key, value })

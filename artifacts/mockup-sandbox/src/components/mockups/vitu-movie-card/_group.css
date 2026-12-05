@@ -1,0 +1,16 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+
+:root,
+.dark {
+  color-scheme: dark;
+  --background: 155 30% 6%;
+  --foreground: 140 20% 92%;
+  --border: 150 20% 14%;
+  --card: 152 28% 9%;
+  --card-foreground: 140 20% 92%;
+  --primary: 142 70% 45%;
+  --primary-foreground: 155 30% 5%;
+  --muted-foreground: 140 12% 55%;
+  --app-font-sans: "Inter", sans-serif;
+  --radius: .5rem;
+}

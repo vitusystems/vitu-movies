@@ -1,8 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   getGetFeaturedMoviesQueryKey,
   getGetMovieDownloadsQueryKey,
   getListMoviesQueryKey,
+  useListGenres,
   useGetMovieDownloads,
   type AdminMovieListResponse,
 } from "@workspace/api-client-react";
@@ -24,6 +25,8 @@ import { Progress } from "@/components/ui/progress";
 import { Link } from "wouter";
 import { openUploadWindow } from "@/components/upload-window-manager";
 import { MovieShareButton } from "@/components/movie-share-button";
+import { DEFAULT_MOVIE_CATEGORY_THEME, normalizeMovieCategory, parseMovieCategoryThemes, type MovieCategoryTheme } from "@/components/movie-category-theme";
+import { useSiteSettings } from "@/hooks/use-settings";
 
 interface Episode { ep: number; title: string; url: string; }
 interface Season { season: number; episodes: Episode[]; }
@@ -53,11 +56,59 @@ export default function AdminMovies() {
   const PAGE_SIZE = 15;
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { data: genreNames = [], isLoading: isLoadingGenres } = useListGenres();
+  const { data: siteSettings } = useSiteSettings();
+  const categoryThemes = useMemo(
+    () => parseMovieCategoryThemes(siteSettings?.movie_category_themes),
+    [siteSettings?.movie_category_themes],
+  );
+  const [selectedThemeGenre, setSelectedThemeGenre] = useState("");
+  const [themeDraft, setThemeDraft] = useState<MovieCategoryTheme>(DEFAULT_MOVIE_CATEGORY_THEME);
+  const [isSavingTheme, setIsSavingTheme] = useState(false);
+  useEffect(() => {
+    if (!genreNames.length) return;
+    setSelectedThemeGenre((current) => genreNames.includes(current) ? current : genreNames[0]);
+  }, [genreNames]);
+  useEffect(() => {
+    if (!selectedThemeGenre) return;
+    setThemeDraft(categoryThemes[normalizeMovieCategory(selectedThemeGenre)] ?? DEFAULT_MOVIE_CATEGORY_THEME);
+  }, [selectedThemeGenre, categoryThemes]);
   const invalidateCatalog = () => Promise.all([
     queryClient.invalidateQueries({ queryKey: getListMoviesQueryKey() }),
     queryClient.invalidateQueries({ queryKey: getGetFeaturedMoviesQueryKey() }),
     queryClient.invalidateQueries({ queryKey: ["admin-movies"] }),
   ]);
+  const saveCategoryTheme = async (nextThemes: Record<string, MovieCategoryTheme>) => {
+    setIsSavingTheme(true);
+    try {
+      await adminJson("/api/settings", {
+        method: "PUT",
+        body: JSON.stringify({ movie_category_themes: JSON.stringify(nextThemes) }),
+      });
+      await queryClient.invalidateQueries({ queryKey: ["site-settings"] });
+      toast({ title: "Category colors saved" });
+    } catch (error) {
+      toast({
+        title: "Could not save category colors",
+        description: error instanceof Error ? error.message : "Try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSavingTheme(false);
+    }
+  };
+  const handleSaveCategoryTheme = () => {
+    const key = normalizeMovieCategory(selectedThemeGenre);
+    if (!key) return;
+    void saveCategoryTheme({ ...categoryThemes, [key]: themeDraft });
+  };
+  const handleResetCategoryTheme = () => {
+    const key = normalizeMovieCategory(selectedThemeGenre);
+    if (!key) return;
+    const next = { ...categoryThemes };
+    delete next[key];
+    void saveCategoryTheme(next);
+  };
 
   const { data: moviesData, isLoading, error: moviesError } = useQuery({
     queryKey: ["admin-movies", search, page],
@@ -604,6 +655,71 @@ export default function AdminMovies() {
             </Dialog>
           </div>
         </div>
+
+        <section className="rounded-xl border border-border bg-card p-4 sm:p-5" data-testid="section-category-themes">
+          <div className="mb-4">
+            <h2 className="text-lg font-semibold">Category row colors</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Choose a category and set its row background, accent, and text colors. The saved theme appears on the home page and its movie cards.</p>
+          </div>
+          {isLoadingGenres ? (
+            <p className="rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">Loading movie categories…</p>
+          ) : genreNames.length ? (
+            <div className="grid gap-4 lg:grid-cols-[minmax(12rem,0.8fr)_2fr]">
+              <div className="space-y-2">
+                <Label htmlFor="category-theme-genre">Movie category</Label>
+                <select
+                  id="category-theme-genre"
+                  data-testid="select-category-theme-genre"
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  value={selectedThemeGenre}
+                  onChange={(event) => setSelectedThemeGenre(event.target.value)}
+                >
+                  {genreNames.map((genre) => <option key={genre} value={genre}>{genre}</option>)}
+                </select>
+                <div
+                  className="rounded-lg border p-4"
+                  style={{ backgroundColor: themeDraft.backgroundColor, borderColor: themeDraft.accentColor, color: themeDraft.textColor }}
+                  data-testid="preview-category-theme"
+                >
+                  <p className="text-xs opacity-75">Preview</p>
+                  <p className="mt-1 font-semibold">{selectedThemeGenre}</p>
+                  <p className="mt-2 text-xs">Movie title · 1.2k views · 80 likes</p>
+                </div>
+              </div>
+              <div className="flex flex-col justify-between gap-4">
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {([
+                    ["backgroundColor", "Row background"],
+                    ["accentColor", "Accent"],
+                    ["textColor", "Text"],
+                  ] as const).map(([key, label]) => (
+                    <label key={key} className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 text-sm">
+                      <span>{label}</span>
+                      <input
+                        type="color"
+                        aria-label={`${label} color`}
+                        data-testid={`input-category-theme-${key}`}
+                        className="h-9 w-12 cursor-pointer rounded border border-border bg-background p-1"
+                        value={themeDraft[key]}
+                        onChange={(event) => setThemeDraft((current) => ({ ...current, [key]: event.target.value }))}
+                      />
+                    </label>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button data-testid="button-save-category-theme" disabled={isSavingTheme || !selectedThemeGenre} onClick={handleSaveCategoryTheme}>
+                    {isSavingTheme ? "Saving…" : `Save ${selectedThemeGenre} colors`}
+                  </Button>
+                  <Button data-testid="button-reset-category-theme" variant="outline" disabled={isSavingTheme || !categoryThemes[normalizeMovieCategory(selectedThemeGenre)]} onClick={handleResetCategoryTheme}>
+                    Reset to default
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <p className="rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">Add a movie with a category first to customize category colors.</p>
+          )}
+        </section>
 
         <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">

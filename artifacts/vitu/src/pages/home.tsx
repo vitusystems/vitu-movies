@@ -13,6 +13,8 @@ import { MovieCard } from "@/components/movie-card";
 import { getMovieCardListClass } from "@/components/movie-card-layout";
 import { GenreMovieRow, MovieRow } from "@/components/movie-row";
 import { useNewMoviesBadge } from "@/components/install-banner";
+import { normalizeMovieCategory, parseMovieCategoryThemes } from "@/components/movie-category-theme";
+import { useSiteSettings } from "@/hooks/use-settings";
 // VJ filter buttons removed — VJ search is via the search input
 
 
@@ -56,6 +58,11 @@ export default function Home() {
     },
   });
   const { data: genres } = useListGenres();
+  const { data: siteSettings } = useSiteSettings();
+  const movieCategoryThemes = useMemo(
+    () => parseMovieCategoryThemes(siteSettings?.movie_category_themes),
+    [siteSettings?.movie_category_themes],
+  );
   const { data: mostWatchedMovies, isLoading: isLoadingMostWatched } = useGetMostWatchedMovies({
     query: {
       queryKey: getGetMostWatchedMoviesQueryKey(),
@@ -384,7 +391,11 @@ export default function Home() {
           ) : (
             <div className="space-y-[2px]">
               {uniqueGenres.map((genre) => (
-                <GenreMovieRow key={genre.trim().toLocaleLowerCase()} genre={genre} />
+                <GenreMovieRow
+                  key={genre.trim().toLocaleLowerCase()}
+                  genre={genre}
+                  theme={movieCategoryThemes[normalizeMovieCategory(genre)]}
+                />
               ))}
               <MovieRow
                 title="Most Watched"

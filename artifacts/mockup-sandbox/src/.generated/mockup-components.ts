@@ -3,5 +3,7 @@ type ModuleMap = Record<string, () => Promise<Record<string, unknown>>>;
 export const modules: ModuleMap = {
   "./components/mockups/vitu-admin-ui/CurrentAnnouncement.tsx": () => import("../components/mockups/vitu-admin-ui/CurrentAnnouncement.tsx"),
   "./components/mockups/vitu-admin-ui/CurrentUserDetails.tsx": () => import("../components/mockups/vitu-admin-ui/CurrentUserDetails.tsx"),
-  "./components/mockups/vitu-login/Clean.tsx": () => import("../components/mockups/vitu-login/Clean.tsx")
+  "./components/mockups/vitu-login/Clean.tsx": () => import("../components/mockups/vitu-login/Clean.tsx"),
+  "./components/mockups/vitu-movie-card/AlwaysVisibleDetails.tsx": () => import("../components/mockups/vitu-movie-card/AlwaysVisibleDetails.tsx"),
+  "./components/mockups/vitu-movie-card/Current.tsx": () => import("../components/mockups/vitu-movie-card/Current.tsx")
 };

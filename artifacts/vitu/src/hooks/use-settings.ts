@@ -14,6 +14,7 @@ export type SiteSettings = {
   get_app_banner_enabled: string;
   whatsapp_group_invite_url: string;
   whatsapp_channel_invite_url: string;
+  movie_category_themes: string;
 };
 
 export function useSiteSettings() {
