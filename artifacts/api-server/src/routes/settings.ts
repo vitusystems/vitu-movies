@@ -17,6 +17,8 @@ const ALLOWED_KEYS = [
   "facebook_url",
   "instagram_url",
   "get_app_banner_enabled",
+  "whatsapp_group_invite_url",
+  "whatsapp_channel_invite_url",
 ] as const;
 
 type AllowedKey = (typeof ALLOWED_KEYS)[number];
@@ -34,6 +36,8 @@ const DEFAULTS: Record<AllowedKey, string> = {
   facebook_url: "",
   instagram_url: "",
   get_app_banner_enabled: "true",
+  whatsapp_group_invite_url: "https://chat.whatsapp.com/Htym7w93Tg952UDspnoA6G",
+  whatsapp_channel_invite_url: "https://whatsapp.com/channel/0029Vb8lj1yLSmbhFPiwIV44",
 };
 
 router.get("/", async (_req, res) => {

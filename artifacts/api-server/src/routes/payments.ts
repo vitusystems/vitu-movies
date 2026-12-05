@@ -11,6 +11,7 @@ import { requireAdmin } from "../lib/admin-auth";
 import { getPlanDurationDays, isSubscriptionActive, normalizePlanDuration, subscriptionPeriodStartedAt } from "../lib/subscription-entitlements";
 import { sendPushToUser } from "../lib/push-helpers";
 import { getDeveloperApiPriceUgx } from "../lib/developer-api-pricing";
+import { sendWhatsAppSubscriptionReceipt } from "../lib/whatsapp-receipts";
 
 const router = Router();
 const PROVIDER_RECHECK_COOLDOWN_MS = 60_000;
@@ -228,6 +229,9 @@ async function sendPaymentConfirmation(payment: {
   id: number;
   clerkUserId: string;
   planLabel: string;
+  priceUgx: number;
+  whatsappPhone: string | null;
+  whatsappGroupOptIn: boolean;
   userEmail: string;
   userName: string;
   productType?: string;
@@ -242,6 +246,13 @@ async function sendPaymentConfirmation(payment: {
     }).catch((err) => logger.warn({ err, transactionRef }, "Failed to send API access confirmation push"));
     return;
   }
+  const [user] = await db.select({
+    subscriptionExpiresAt: usersTable.subscriptionExpiresAt,
+    phone: usersTable.phone,
+  })
+    .from(usersTable)
+    .where(eq(usersTable.clerkUserId, payment.clerkUserId))
+    .limit(1);
   await Promise.all([
     sendSubscriptionApprovedEmail({
       to: payment.userEmail,
@@ -255,6 +266,15 @@ async function sendPaymentConfirmation(payment: {
       tag: `payment-${payment.id}`,
       data: { kind: "payment-status", paymentId: payment.id },
     }).catch((err) => logger.warn({ err, transactionRef }, "Failed to send payment confirmation push")),
+    sendWhatsAppSubscriptionReceipt({
+      paymentId: payment.id,
+      phone: payment.whatsappPhone || user?.phone || null,
+      planLabel: payment.planLabel,
+      amountUgx: payment.priceUgx,
+      transactionRef,
+      expiresAt: user?.subscriptionExpiresAt ?? null,
+      groupOptIn: payment.whatsappGroupOptIn,
+    }),
   ]);
 }
 
@@ -516,6 +536,9 @@ router.post("/nylon/checkout", async (req, res) => {
     return res.status(400).json({ error: "Add a valid Uganda mobile-money number to your profile first" });
   }
   if (!plan) return res.status(404).json({ error: "Plan not found" });
+  const whatsappGroupOptIn = typeof req.body?.whatsappGroupOptIn === "boolean"
+    ? req.body.whatsappGroupOptIn
+    : false;
 
   const transactionRef = randomUUID();
   const expiresAt = new Date(Date.now() + PAYMENT_CONFIRMATION_TIMEOUT_MS);
@@ -531,6 +554,8 @@ router.post("/nylon/checkout", async (req, res) => {
       transactionRef,
       paymentMethod: "Nylon Pay mobile money",
       status: "pending",
+      whatsappPhone: phone,
+      whatsappGroupOptIn,
       statusReason: PAYMENT_WAITING_REASON,
       expiresAt,
     })

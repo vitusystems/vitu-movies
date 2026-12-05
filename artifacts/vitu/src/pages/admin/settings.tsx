@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, Save, FileText, Share2, Smartphone } from "lucide-react";
+import { WhatsAppPairingCard } from "@/components/admin/whatsapp-pairing-card";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 const ADMIN_TOKEN_KEY = "vitu_admin_token";
@@ -23,6 +24,8 @@ type Settings = {
   facebook_url: string;
   instagram_url: string;
   get_app_banner_enabled: string;
+  whatsapp_group_invite_url: string;
+  whatsapp_channel_invite_url: string;
 };
 
 const EMPTY: Settings = {
@@ -35,6 +38,8 @@ const EMPTY: Settings = {
   facebook_url: "",
   instagram_url: "",
   get_app_banner_enabled: "true",
+  whatsapp_group_invite_url: "https://chat.whatsapp.com/Htym7w93Tg952UDspnoA6G",
+  whatsapp_channel_invite_url: "https://whatsapp.com/channel/0029Vb8lj1yLSmbhFPiwIV44",
 };
 
 export default function AdminSettings() {
@@ -158,6 +163,8 @@ export default function AdminSettings() {
           </div>
         </Card>
 
+        <WhatsAppPairingCard />
+
         <Card className="p-6 space-y-6">
           <div className="flex items-center gap-2 mb-2">
             <Share2 size={18} className="text-primary" />
@@ -184,6 +191,14 @@ export default function AdminSettings() {
             <div className="md:col-span-2">
               <Label htmlFor="instagram">Instagram URL (optional)</Label>
               <Input id="instagram" value={settings.instagram_url} onChange={(e) => update("instagram_url", e.target.value)} placeholder="https://instagram.com/yourhandle" />
+            </div>
+            <div>
+              <Label htmlFor="whatsapp-group-invite">Vitu WhatsApp group invite</Label>
+              <Input id="whatsapp-group-invite" value={settings.whatsapp_group_invite_url} onChange={(e) => update("whatsapp_group_invite_url", e.target.value)} placeholder="https://chat.whatsapp.com/..." />
+            </div>
+            <div>
+              <Label htmlFor="whatsapp-channel-invite">Vitu WhatsApp channel invite</Label>
+              <Input id="whatsapp-channel-invite" value={settings.whatsapp_channel_invite_url} onChange={(e) => update("whatsapp_channel_invite_url", e.target.value)} placeholder="https://whatsapp.com/channel/..." />
             </div>
           </div>
         </Card>

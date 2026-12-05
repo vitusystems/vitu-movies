@@ -9,6 +9,8 @@ import { motion } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 
 interface Plan {
   id: number;
@@ -57,6 +59,7 @@ export default function Subscribe() {
   const { toast } = useToast();
   const [busyPlanId, setBusyPlanId] = useState<number | null>(null);
   const [activePayment, setActivePayment] = useState<ActivePayment | null>(null);
+  const [whatsappGroupOptIn, setWhatsappGroupOptIn] = useState(false);
   const [currentAccess, setCurrentAccess] = useState<CurrentAccess | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
@@ -158,7 +161,7 @@ export default function Subscribe() {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ planId: plan.id }),
+        body: JSON.stringify({ planId: plan.id, whatsappGroupOptIn }),
       });
       const result = await response.json().catch(() => null);
       if (!response.ok) throw new Error(result?.error ?? "Could not start the payment.");
@@ -201,6 +204,27 @@ export default function Subscribe() {
             Get unlimited access to premium African movies. Choose a plan and continue securely to payment.
           </p>
         </div>
+
+        <Alert className="mb-8 border-primary/30 bg-card">
+          <Smartphone className="h-5 w-5 text-primary" />
+          <AlertDescription>
+            <p className="font-medium text-foreground">WhatsApp receipt and community</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              After payment is confirmed, Vitu will send a receipt to your subscription number if it uses WhatsApp.
+              The message includes links to the group and channel. Channel following is optional.
+            </p>
+            <div className="mt-3 flex items-start gap-2">
+              <Checkbox
+                id="whatsapp-group-opt-in"
+                checked={whatsappGroupOptIn}
+                onCheckedChange={(checked) => setWhatsappGroupOptIn(checked === true)}
+              />
+              <Label htmlFor="whatsapp-group-opt-in" className="cursor-pointer text-sm leading-5 text-muted-foreground">
+                Add me to the Vitu Movies WhatsApp group after payment. Other group members can see my phone number.
+              </Label>
+            </div>
+          </AlertDescription>
+        </Alert>
 
         {activePayment && (
           <Alert

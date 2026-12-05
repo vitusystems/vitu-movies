@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, timestamp, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -15,6 +15,8 @@ export const paymentRequestsTable = pgTable("payment_requests", {
   paymentMethod: text("payment_method").notNull().default("MTN MoMo"),
   status: text("status").notNull().default("pending"),
   statusReason: text("status_reason"),
+  whatsappPhone: text("whatsapp_phone"),
+  whatsappGroupOptIn: boolean("whatsapp_group_opt_in").notNull().default(false),
   expiresAt: timestamp("expires_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),

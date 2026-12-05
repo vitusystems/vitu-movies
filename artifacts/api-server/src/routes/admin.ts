@@ -36,6 +36,7 @@ import { getAnalytics, type Range } from "../lib/analytics";
 import { issueAdminToken, revokeAdminToken, requireAdmin } from "../lib/admin-auth";
 import { randomUUID, timingSafeEqual } from "crypto";
 import { normalizeMovieSearchText } from "../lib/movie-search-normalization";
+import { getWhatsAppConnectionStatus, startWhatsAppConnection } from "../lib/whatsapp-session";
 
 const ONLINE_WINDOW_MINUTES = 2;
 const ADMIN_NAV_SECTIONS = ["users", "searches", "referrals", "subAdmins", "withdrawals", "helpRequests", "payments"] as const;
@@ -84,6 +85,22 @@ router.post("/logout", async (req, res) => {
 
 router.get("/session", (_req, res) => {
   return res.sendStatus(204);
+});
+
+router.get("/whatsapp/status", async (_req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json(await getWhatsAppConnectionStatus());
+});
+
+router.post("/whatsapp/connect", async (req, res): Promise<void> => {
+  try {
+    await startWhatsAppConnection();
+    res.setHeader("Cache-Control", "no-store");
+    res.json(await getWhatsAppConnectionStatus());
+  } catch (err) {
+    req.log.error({ err }, "Could not start WhatsApp pairing");
+    res.status(503).json({ error: "WhatsApp pairing could not start. Check server configuration and try again." });
+  }
 });
 
 router.get("/stats", async (_req, res) => {

@@ -2217,6 +2217,9 @@ components:
         planId:
           type: integer
           minimum: 1
+        whatsappGroupOptIn:
+          type: boolean
+          description: Whether the subscriber explicitly agrees to be added to the Vitu WhatsApp group after payment succeeds
       required: [planId]
     NylonDeveloperApiCheckoutInput:
       type: object

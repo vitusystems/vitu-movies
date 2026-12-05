@@ -105,6 +105,12 @@ export const GetPaymentAnalyticsResponse = zod.object({
 
 export const CreateNylonPayCheckoutBody = zod.object({
   planId: zod.number().min(1),
+  whatsappGroupOptIn: zod
+    .boolean()
+    .optional()
+    .describe(
+      "Whether the subscriber explicitly agrees to be added to the Vitu WhatsApp group after payment succeeds",
+    ),
 });
 
 /**

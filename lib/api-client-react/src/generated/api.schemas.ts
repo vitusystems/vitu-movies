@@ -40,6 +40,8 @@ export type LegacyStreamingPreparation = StreamingPreparation & {
 export interface NylonPayCheckoutInput {
   /** @minimum 1 */
   planId: number;
+  /** Whether the subscriber explicitly agrees to be added to the Vitu WhatsApp group after payment succeeds */
+  whatsappGroupOptIn?: boolean;
 }
 
 export interface NylonDeveloperApiCheckoutInput {
