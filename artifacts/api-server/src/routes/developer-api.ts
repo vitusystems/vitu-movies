@@ -5,11 +5,15 @@ import { and, asc, desc, eq, gt, ilike, inArray, isNull, max, sql } from "drizzl
 import { db } from "@workspace/db";
 import {
   developerApiAccessTable, developerApiKeysTable, developerApiUsageTable,
-  developerApiMovieLicensesTable, moviesTable, seasonsSchema, usersTable,
+  developerApiMovieLicensesTable, moviesTable, seasonsSchema, siteSettingsTable, usersTable,
 } from "@workspace/db";
 import { requireAdmin } from "../lib/admin-auth";
 import { presignPlaybackUrl } from "../lib/wasabi";
-import { getDeveloperApiPriceUgx } from "../lib/developer-api-pricing";
+import {
+  DEVELOPER_API_PRICE_SETTING_KEY,
+  getDeveloperApiBasePriceUgx,
+  getDeveloperApiPriceUgx,
+} from "../lib/developer-api-pricing";
 
 const router = Router();
 const hashKey = (key: string) => createHash("sha256").update(key).digest("hex");
@@ -69,6 +73,7 @@ router.get("/me", async (req, res) => {
     .orderBy(desc(developerApiKeysTable.createdAt));
   const [usage] = await db.select({ total: sql<number>`count(*)` })
     .from(developerApiUsageTable).where(eq(developerApiUsageTable.userId, user.id));
+  const standardPriceUgx = await getDeveloperApiBasePriceUgx();
   const now = new Date();
   const noticeIsActive = Boolean(
     access?.priceChangeNoticeExpiresAt
@@ -87,13 +92,17 @@ router.get("/me", async (req, res) => {
     phone: user.phone,
     keys,
     requests: Number(usage?.total ?? 0),
-    priceUgx: getDeveloperApiPriceUgx(access?.customPriceUgx),
+    priceUgx: getDeveloperApiPriceUgx(access?.customPriceUgx, standardPriceUgx),
     priceChangeNotice: noticeIsActive ? {
       fromUgx: access?.priceChangeFromUgx,
       toUgx: access?.priceChangeToUgx,
       expiresAt: access?.priceChangeNoticeExpiresAt?.toISOString(),
     } : null,
   });
+});
+
+router.get("/pricing", async (_req, res): Promise<void> => {
+  res.json({ priceUgx: await getDeveloperApiBasePriceUgx() });
 });
 
 router.patch("/me/price-change-notice/dismiss", async (req, res) => {
@@ -333,6 +342,7 @@ router.get("/admin/usage", requireAdmin, async (req, res) => {
 });
 
 router.get("/admin/developers", requireAdmin, async (_req, res) => {
+  const standardPriceUgx = await getDeveloperApiBasePriceUgx();
   const rows = await db.select({
     userId: usersTable.id,
     email: usersTable.email,
@@ -365,10 +375,48 @@ router.get("/admin/developers", requireAdmin, async (_req, res) => {
     keyCount: Number(row.keyCount),
     activeKeyCount: Number(row.activeKeyCount),
     requestCount: Number(row.requestCount),
-    priceUgx: getDeveloperApiPriceUgx(row.customPriceUgx),
+    priceUgx: getDeveloperApiPriceUgx(row.customPriceUgx, standardPriceUgx),
     active: row.expiresAt > new Date() && !row.isPaused,
     licensedMovieIds: movieIdsByDeveloper.get(row.userId) ?? [],
   })));
+});
+
+router.get("/admin/pricing", requireAdmin, async (_req, res): Promise<void> => {
+  res.json({ priceUgx: await getDeveloperApiBasePriceUgx() });
+});
+
+router.put("/admin/pricing", requireAdmin, async (req, res): Promise<void> => {
+  const priceUgx = Number(req.body?.priceUgx);
+  if (!Number.isSafeInteger(priceUgx) || priceUgx < 1 || priceUgx > 1_000_000_000) {
+    res.status(400).json({ error: "Enter a whole-number monthly price from UGX 1 to UGX 1,000,000,000." });
+    return;
+  }
+
+  const previousPriceUgx = await getDeveloperApiBasePriceUgx();
+  const now = new Date();
+  let notifiedAccounts = 0;
+  await db.transaction(async (tx) => {
+    await tx.insert(siteSettingsTable)
+      .values({ key: DEVELOPER_API_PRICE_SETTING_KEY, value: String(priceUgx) })
+      .onConflictDoUpdate({
+        target: siteSettingsTable.key,
+        set: { value: String(priceUgx), updatedAt: now },
+      });
+    if (priceUgx !== previousPriceUgx) {
+      const updated = await tx.update(developerApiAccessTable)
+        .set({
+          priceChangeFromUgx: previousPriceUgx,
+          priceChangeToUgx: priceUgx,
+          priceChangeNoticeExpiresAt: new Date(now.getTime() + 2 * 24 * 60 * 60 * 1000),
+          priceChangeNoticeDismissedAt: null,
+          updatedAt: now,
+        })
+        .where(isNull(developerApiAccessTable.customPriceUgx))
+        .returning({ userId: developerApiAccessTable.userId });
+      notifiedAccounts = updated.length;
+    }
+  });
+  res.json({ success: true, priceUgx, notifiedAccounts });
 });
 
 router.get("/admin/movies", requireAdmin, async (_req, res) => {
@@ -447,7 +495,8 @@ router.patch("/admin/developers/:userId", requireAdmin, async (req, res) => {
     }).from(developerApiAccessTable)
       .where(eq(developerApiAccessTable.userId, userId)).limit(1);
     if (!account) return res.status(404).json({ error: "Developer API account not found." });
-    const previousPriceUgx = getDeveloperApiPriceUgx(account.customPriceUgx);
+    const standardPriceUgx = await getDeveloperApiBasePriceUgx();
+    const previousPriceUgx = getDeveloperApiPriceUgx(account.customPriceUgx, standardPriceUgx);
     patch.customPriceUgx = priceUgx;
     if (priceUgx !== previousPriceUgx) {
       patch.priceChangeFromUgx = previousPriceUgx;

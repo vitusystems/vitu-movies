@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { ArrowLeft, BookOpen, ShieldCheck } from "lucide-react";
 import { Layout } from "@/components/layout";
@@ -5,9 +6,20 @@ import { Button } from "@/components/ui/button";
 
 const endpointClass = "rounded-md bg-muted px-2 py-1 font-mono text-xs sm:text-sm";
 const codeClass = "overflow-x-auto rounded-xl border border-border/60 bg-muted/60 p-4 text-xs leading-relaxed sm:text-sm";
+const DEFAULT_API_PRICE_UGX = 70_000;
 
 export default function ApiDocumentationPage() {
   const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+  const [apiPriceUgx, setApiPriceUgx] = useState(DEFAULT_API_PRICE_UGX);
+
+  useEffect(() => {
+    fetch(`${basePath}/api/developer/pricing`)
+      .then((response) => response.ok ? response.json() : null)
+      .then((result) => {
+        if (Number.isSafeInteger(result?.priceUgx) && result.priceUgx > 0) setApiPriceUgx(result.priceUgx);
+      })
+      .catch(() => {});
+  }, [basePath]);
 
   return (
     <Layout>
@@ -48,7 +60,7 @@ export default function ApiDocumentationPage() {
               <li>Create an API key. Copy and store its full value immediately; it is shown only once.</li>
               <li>Send requests from your server with the key in the <code className={endpointClass}>x-api-key</code> header.</li>
             </ol>
-            <p className="text-sm text-muted-foreground">After the trial, the standard API price is UGX 70,000 per month; your Developer API page shows the current price for your account. Renewal uses the phone number saved in your Vitu profile and requires approval of the mobile-money payment prompt.</p>
+            <p className="text-sm text-muted-foreground">After the trial, the standard API price is UGX {apiPriceUgx.toLocaleString()} per month; your Developer API page shows the current price for your account. Renewal uses the phone number saved in your Vitu profile and requires approval of the mobile-money payment prompt.</p>
           </section>
 
           <section id="authentication" className="scroll-mt-24 space-y-4">

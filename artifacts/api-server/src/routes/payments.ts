@@ -10,7 +10,7 @@ import { logger } from "../lib/logger";
 import { requireAdmin } from "../lib/admin-auth";
 import { getPlanDurationDays, isSubscriptionActive, normalizePlanDuration, subscriptionPeriodStartedAt } from "../lib/subscription-entitlements";
 import { sendPushToUser } from "../lib/push-helpers";
-import { getDeveloperApiPriceUgx } from "../lib/developer-api-pricing";
+import { getDeveloperApiBasePriceUgx, getDeveloperApiPriceUgx } from "../lib/developer-api-pricing";
 import { sendWhatsAppSubscriptionReceipt } from "../lib/whatsapp-receipts";
 
 const router = Router();
@@ -476,7 +476,7 @@ router.post("/nylon/developer-api-checkout", async (req, res) => {
   }
   const [access] = await db.select({ customPriceUgx: developerApiAccessTable.customPriceUgx })
     .from(developerApiAccessTable).where(eq(developerApiAccessTable.userId, user.id)).limit(1);
-  const priceUgx = getDeveloperApiPriceUgx(access?.customPriceUgx);
+  const priceUgx = getDeveloperApiPriceUgx(access?.customPriceUgx, await getDeveloperApiBasePriceUgx());
   const transactionRef = randomUUID();
   const expiresAt = new Date(Date.now() + PAYMENT_CONFIRMATION_TIMEOUT_MS);
   const [payment] = await db.insert(paymentRequestsTable).values({

@@ -29,16 +29,25 @@ export default function DeveloperApiPage() {
   const [, setLocation] = useLocation();
   const autoTrialStarted = useRef(false);
   const [data, setData] = useState<any>(null);
+  const [standardPriceUgx, setStandardPriceUgx] = useState(DEFAULT_API_PRICE_UGX);
   const [name, setName] = useState("");
   const [secret, setSecret] = useState("");
   const [keyCopied, setKeyCopied] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
-  const priceUgx = Number(data?.priceUgx ?? DEFAULT_API_PRICE_UGX);
+  const priceUgx = Number(data?.priceUgx ?? standardPriceUgx);
   useEffect(() => {
     const interval = window.setInterval(() => setClock(Date.now()), 60_000);
     return () => window.clearInterval(interval);
+  }, []);
+  useEffect(() => {
+    fetch(`${basePath}/api/developer/pricing`)
+      .then((response) => response.ok ? response.json() : null)
+      .then((result) => {
+        if (Number.isSafeInteger(result?.priceUgx) && result.priceUgx > 0) setStandardPriceUgx(result.priceUgx);
+      })
+      .catch(() => {});
   }, []);
   const refresh = useCallback(async () => {
     const token = await getToken();
@@ -127,7 +136,7 @@ export default function DeveloperApiPage() {
   }, [isLoaded, isSignedIn]);
   if (!isLoaded) return <main className="container mx-auto max-w-4xl p-8" aria-busy="true">Loading account…</main>;
   if (!isSignedIn) return <main className="container mx-auto max-w-4xl space-y-6 p-8">
-    <header><p className="text-sm font-semibold uppercase tracking-widest text-primary">Vitu Movies</p><h1 className="mt-2 text-3xl font-bold">Developer API</h1><p className="mt-3 text-muted-foreground">Fetch all published Vitu movies for your website or app, including metadata and signed video-file URLs. Standard API access costs UGX 70,000 per month after the free trial; your account page shows your current price.</p></header>
+    <header><p className="text-sm font-semibold uppercase tracking-widest text-primary">Vitu Movies</p><h1 className="mt-2 text-3xl font-bold">Developer API</h1><p className="mt-3 text-muted-foreground">Fetch all published Vitu movies for your website or app, including metadata and signed video-file URLs. Standard API access costs {formatUgx(standardPriceUgx)} per month after the free trial; your account page shows your current price.</p></header>
     <section className="rounded-xl border border-border bg-card p-6"><h2 className="text-xl font-semibold">Quick start</h2><p className="mt-2 text-muted-foreground">Create a revocable API key from your profile. Activate access before making API requests. Keep the key on your server and send it in the <code>x-api-key</code> header.</p>
       <pre className="mt-4 overflow-x-auto rounded-lg bg-muted p-4 text-sm">{`GET ${window.location.origin}${basePath}/api/developer/v1/movies\nx-api-key: vitu_live_YOUR_KEY`}</pre>
       <p className="mt-3 text-sm">The listing includes all published movies, including cast, VJ attribution, optional TMDB/IMDb source IDs, and clear-copy/linked-translation fields. Each response includes a signed <code>videoFileUrl</code> that opens the actual video file; <code>videoUrl</code> remains available for compatibility. Series episodes include the same file link on each episode. Links expire after one hour; check <code>videoUrlExpiresAt</code>. Use <code>limit</code>, <code>offset</code>, and <code>q</code> to browse or search. Movie detail: <code>GET /api/developer/v1/movies/:id</code>.</p>
@@ -244,6 +253,7 @@ export function AdminDeveloperApiPage() {
   const [editLicenseIds, setEditLicenseIds] = useState<number[]>([]);
   const [email, setEmail] = useState("");
   const [days, setDays] = useState("30");
+  const [standardPrice, setStandardPrice] = useState(String(DEFAULT_API_PRICE_UGX));
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -258,11 +268,14 @@ export function AdminDeveloperApiPage() {
       fetch(`${basePath}/api/developer/admin/usage`, { headers }),
       fetch(`${basePath}/api/developer/admin/developers`, { headers }),
       fetch(`${basePath}/api/developer/admin/movies`, { headers }),
-    ]).then(async ([activityResponse, developerResponse, movieResponse]) => {
-      if (!activityResponse.ok || !developerResponse.ok || !movieResponse.ok) throw new Error("Admin session expired. Sign in again.");
+      fetch(`${basePath}/api/developer/admin/pricing`, { headers }),
+    ]).then(async ([activityResponse, developerResponse, movieResponse, pricingResponse]) => {
+      if (!activityResponse.ok || !developerResponse.ok || !movieResponse.ok || !pricingResponse.ok) throw new Error("Admin session expired. Sign in again.");
       setRows(await activityResponse.json());
       setDevelopers(await developerResponse.json());
       setMovieCatalog(await movieResponse.json());
+      const pricing = await pricingResponse.json();
+      setStandardPrice(String(pricing.priceUgx));
     }).catch((e) => setError(e instanceof Error ? e.message : "Could not load developer API data."));
   }, [refreshKey]);
   const adminRequest = async (path: string, init: RequestInit = {}) => {
@@ -280,6 +293,27 @@ export function AdminDeveloperApiPage() {
     return result;
   };
   const refresh = () => setRefreshKey((v) => v + 1);
+  const saveStandardPrice = async () => {
+    const priceUgx = Number(standardPrice);
+    if (!Number.isSafeInteger(priceUgx) || priceUgx < 1 || priceUgx > 1_000_000_000) {
+      setError("Enter a whole-number monthly price from UGX 1 to UGX 1,000,000,000.");
+      return;
+    }
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const result = await adminRequest("/admin/pricing", {
+        method: "PUT",
+        body: JSON.stringify({ priceUgx }),
+      });
+      setMessage(
+        result.notifiedAccounts > 0
+          ? `Standard API price updated to ${formatUgx(result.priceUgx)}. ${result.notifiedAccounts} developer account(s) using the standard price will see a two-day notice.`
+          : `Standard API price updated to ${formatUgx(result.priceUgx)}.`,
+      );
+      refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not update the standard API price."); }
+    finally { setBusy(false); }
+  };
   const saveMovieLicenses = async (userId: number) => {
     setBusy(true); setError(""); setMessage("");
     try {
@@ -352,6 +386,16 @@ export function AdminDeveloperApiPage() {
     <header><h1 className="text-3xl font-bold">Developer API</h1><p className="text-muted-foreground">Create and manage developer access, pause or resume API keys, and review request activity.</p></header>
     {error && <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
     {message && <p role="status" className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">{message}</p>}
+    <section className="rounded-xl border border-border bg-card p-5">
+      <h2 className="text-lg font-semibold">Standard API monthly price</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Set the default amount developers pay after their free trial. Accounts with an individual price override keep that price. Developers on the standard price receive a two-day change notice.</p>
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <label className="text-sm text-muted-foreground">Monthly amount (UGX)
+          <Input data-testid="input-standard-developer-api-price" className="mt-1 w-48" type="number" min="1" max="1000000000" step="1" value={standardPrice} onChange={(event) => setStandardPrice(event.target.value)} />
+        </label>
+        <Button data-testid="button-save-standard-developer-api-price" disabled={busy || !Number.isSafeInteger(Number(standardPrice)) || Number(standardPrice) < 1 || Number(standardPrice) > 1_000_000_000} onClick={() => void saveStandardPrice()}>{busy ? "Saving…" : "Save standard price"}</Button>
+      </div>
+    </section>
     <section className="rounded-xl border border-border bg-card p-5">
       <h2 className="text-lg font-semibold">Create developer API account</h2>
       <p className="mt-1 text-sm text-muted-foreground">The developer must already have a Vitu login. This grants API access only and does not create login credentials.</p>
