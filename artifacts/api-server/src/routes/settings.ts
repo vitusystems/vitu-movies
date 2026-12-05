@@ -18,6 +18,7 @@ const ALLOWED_KEYS = [
   "instagram_url",
   "get_app_banner_enabled",
   "christmas_design_enabled",
+  "christmas_greeting_text",
   "whatsapp_group_invite_url",
   "whatsapp_channel_invite_url",
   "movie_category_themes",
@@ -39,6 +40,7 @@ const DEFAULTS: Record<AllowedKey, string> = {
   instagram_url: "",
   get_app_banner_enabled: "true",
   christmas_design_enabled: "false",
+  christmas_greeting_text: "Season’s greetings from Vitu Movies",
   whatsapp_group_invite_url: "https://chat.whatsapp.com/Htym7w93Tg952UDspnoA6G",
   whatsapp_channel_invite_url: "https://whatsapp.com/channel/0029Vb8lj1yLSmbhFPiwIV44",
   movie_category_themes: "{}",
@@ -81,6 +83,11 @@ router.put("/", requireAdmin, async (req, res) => {
   const updates = req.body as Record<string, string>;
   if (!updates || typeof updates !== "object") {
     return res.status(400).json({ error: "Invalid body" });
+  }
+  const christmasGreeting = updates.christmas_greeting_text;
+  if (christmasGreeting !== undefined
+    && (typeof christmasGreeting !== "string" || !christmasGreeting.trim() || christmasGreeting.length > 100)) {
+    return res.status(400).json({ error: "Christmas greeting must contain 1 to 100 characters." });
   }
 
   try {

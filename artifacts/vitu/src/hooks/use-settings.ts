@@ -13,6 +13,7 @@ export type SiteSettings = {
   instagram_url: string;
   get_app_banner_enabled: string;
   christmas_design_enabled: string;
+  christmas_greeting_text: string;
   whatsapp_group_invite_url: string;
   whatsapp_channel_invite_url: string;
   movie_category_themes: string;

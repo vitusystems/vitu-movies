@@ -46,6 +46,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const isAdmin = user?.emailAddresses?.[0]?.emailAddress === ADMIN_EMAIL;
   const { data: settings } = useSiteSettings();
   const christmasDesignEnabled = settings?.christmas_design_enabled === "true";
+  const christmasGreeting = settings?.christmas_greeting_text?.trim() || "Season’s greetings from Vitu Movies";
   const handleSignOut = async () => {
     try {
       const token = await getToken();
@@ -201,7 +202,7 @@ export function Layout({ children }: { children: ReactNode }) {
           data-testid="banner-christmas-greeting"
         >
           <Snowflake size={15} aria-hidden="true" />
-          <span>Season’s greetings from Vitu Movies</span>
+          <span>{christmasGreeting}</span>
           <Snowflake size={15} aria-hidden="true" />
         </div>
       )}

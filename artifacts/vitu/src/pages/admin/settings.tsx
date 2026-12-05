@@ -25,6 +25,7 @@ type Settings = {
   instagram_url: string;
   get_app_banner_enabled: string;
   christmas_design_enabled: string;
+  christmas_greeting_text: string;
   whatsapp_group_invite_url: string;
   whatsapp_channel_invite_url: string;
 };
@@ -40,6 +41,7 @@ const EMPTY: Settings = {
   instagram_url: "",
   get_app_banner_enabled: "true",
   christmas_design_enabled: "false",
+  christmas_greeting_text: "Season’s greetings from Vitu Movies",
   whatsapp_group_invite_url: "https://chat.whatsapp.com/Htym7w93Tg952UDspnoA6G",
   whatsapp_channel_invite_url: "https://whatsapp.com/channel/0029Vb8lj1yLSmbhFPiwIV44",
 };
@@ -176,6 +178,20 @@ export default function AdminSettings() {
                 Apply festive colors and a seasonal greeting across user-facing pages. Admin pages stay unchanged.
                 Save all changes to apply the design.
               </p>
+              <div className="mt-4 max-w-xl space-y-1.5">
+                <Label htmlFor="christmas-greeting-text">Christmas greeting</Label>
+                <Input
+                  id="christmas-greeting-text"
+                  value={settings.christmas_greeting_text}
+                  onChange={(event) => update("christmas_greeting_text", event.target.value)}
+                  maxLength={100}
+                  placeholder="Season’s greetings from Vitu Movies"
+                  data-testid="input-christmas-greeting"
+                />
+                <p className="text-xs text-muted-foreground">
+                  {settings.christmas_greeting_text.length}/100 characters
+                </p>
+              </div>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-3">
