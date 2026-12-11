@@ -65,6 +65,22 @@ function isValidMovieCategoryThemes(value: string): boolean {
   }
 }
 
+function isValidWhatsAppInviteUrl(value: string, kind: "group" | "channel"): boolean {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:") return false;
+    const segments = url.pathname.split("/").filter(Boolean);
+    if (kind === "group") {
+      return url.hostname === "chat.whatsapp.com" && Boolean(segments[0]);
+    }
+    return (url.hostname === "whatsapp.com" || url.hostname === "www.whatsapp.com")
+      && segments[0] === "channel"
+      && Boolean(segments[1]);
+  } catch {
+    return false;
+  }
+}
+
 router.get("/", async (_req, res) => {
   try {
     const rows = await db.select().from(siteSettingsTable);
@@ -88,6 +104,16 @@ router.put("/", requireAdmin, async (req, res) => {
   if (christmasGreeting !== undefined
     && (typeof christmasGreeting !== "string" || !christmasGreeting.trim() || christmasGreeting.length > 100)) {
     return res.status(400).json({ error: "Christmas greeting must contain 1 to 100 characters." });
+  }
+  for (const [key, kind] of [
+    ["whatsapp_group_invite_url", "group"],
+    ["whatsapp_channel_invite_url", "channel"],
+  ] as const) {
+    const value = updates[key];
+    if (value !== undefined && (typeof value !== "string" || !isValidWhatsAppInviteUrl(value, kind))) {
+      const label = kind === "group" ? "group" : "channel";
+      return res.status(400).json({ error: `Enter a valid WhatsApp ${label} invite URL.` });
+    }
   }
 
   try {

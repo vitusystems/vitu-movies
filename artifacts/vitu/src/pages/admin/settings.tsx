@@ -91,13 +91,20 @@ export default function AdminSettings() {
         },
         body: JSON.stringify(settings),
       });
-      if (!res.ok) throw new Error("Failed");
+      if (!res.ok) {
+        const responseBody = await res.json().catch(() => null) as { error?: unknown } | null;
+        throw new Error(typeof responseBody?.error === "string" ? responseBody.error : "Failed to save settings.");
+      }
       const saved = await res.json();
       setSettings({ ...EMPTY, ...saved });
       queryClient.setQueryData(["site-settings"], saved);
       toast({ title: "Saved", description: "Site settings updated successfully." });
-    } catch {
-      toast({ title: "Error", description: "Failed to save settings.", variant: "destructive" });
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to save settings.",
+        variant: "destructive",
+      });
     } finally {
       setSaving(false);
     }
@@ -210,6 +217,41 @@ export default function AdminSettings() {
 
         <WhatsAppPairingCard />
 
+        <Card className="space-y-5 p-6">
+          <div>
+            <h2 className="text-xl font-semibold">WhatsApp group and channel</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Update the invite links included in subscription messages. Save all changes to apply new links.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="whatsapp-group-invite">WhatsApp group invite link</Label>
+              <Input
+                id="whatsapp-group-invite"
+                type="url"
+                value={settings.whatsapp_group_invite_url}
+                onChange={(event) => update("whatsapp_group_invite_url", event.target.value)}
+                placeholder="https://chat.whatsapp.com/..."
+                data-testid="input-whatsapp-group-invite"
+              />
+              <p className="text-xs text-muted-foreground">Paste the group invite link from WhatsApp.</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="whatsapp-channel-invite">WhatsApp channel link</Label>
+              <Input
+                id="whatsapp-channel-invite"
+                type="url"
+                value={settings.whatsapp_channel_invite_url}
+                onChange={(event) => update("whatsapp_channel_invite_url", event.target.value)}
+                placeholder="https://whatsapp.com/channel/..."
+                data-testid="input-whatsapp-channel-invite"
+              />
+              <p className="text-xs text-muted-foreground">Paste the public channel link from WhatsApp.</p>
+            </div>
+          </div>
+        </Card>
+
         <Card className="p-6 space-y-6">
           <div className="flex items-center gap-2 mb-2">
             <Share2 size={18} className="text-primary" />
@@ -236,14 +278,6 @@ export default function AdminSettings() {
             <div className="md:col-span-2">
               <Label htmlFor="instagram">Instagram URL (optional)</Label>
               <Input id="instagram" value={settings.instagram_url} onChange={(e) => update("instagram_url", e.target.value)} placeholder="https://instagram.com/yourhandle" />
-            </div>
-            <div>
-              <Label htmlFor="whatsapp-group-invite">Vitu WhatsApp group invite</Label>
-              <Input id="whatsapp-group-invite" value={settings.whatsapp_group_invite_url} onChange={(e) => update("whatsapp_group_invite_url", e.target.value)} placeholder="https://chat.whatsapp.com/..." />
-            </div>
-            <div>
-              <Label htmlFor="whatsapp-channel-invite">Vitu WhatsApp channel invite</Label>
-              <Input id="whatsapp-channel-invite" value={settings.whatsapp_channel_invite_url} onChange={(e) => update("whatsapp_channel_invite_url", e.target.value)} placeholder="https://whatsapp.com/channel/..." />
             </div>
           </div>
         </Card>
