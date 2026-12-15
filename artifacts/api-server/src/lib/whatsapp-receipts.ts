@@ -1,5 +1,5 @@
-import { inArray } from "drizzle-orm";
-import { db, siteSettingsTable } from "@workspace/db";
+import { eq, inArray } from "drizzle-orm";
+import { db, siteSettingsTable, usersTable } from "@workspace/db";
 import { logger } from "./logger";
 import { getWhatsAppSocket } from "./whatsapp-session";
 
@@ -103,6 +103,7 @@ export async function sendWhatsAppSubscriptionReceipt(receipt: SubscriptionRecei
 export async function sendWhatsAppPaymentFailureHelp(payment: {
   paymentId: number;
   phone: string | null;
+  clerkUserId: string;
 }): Promise<void> {
   const phoneDigits = payment.phone?.replace(/\D/g, "");
   if (!phoneDigits) return;
@@ -122,14 +123,33 @@ export async function sendWhatsAppPaymentFailureHelp(payment: {
     }
 
     const support = await getWhatsAppSupportSettings();
+    const [user] = await db.select({ name: usersTable.name })
+      .from(usersTable)
+      .where(eq(usersTable.clerkUserId, payment.clerkUserId))
+      .limit(1);
+    const userName = user?.name
+      ?.replace(/[\r\n\t]+/g, " ")
+      .replace(/[*_~`]/g, "")
+      .trim()
+      .slice(0, 80) || "there";
     const lines = [
-      "Vitu Movies payment help",
-      "Your subscription payment was not completed. Please check your payment status before trying again.",
+      `Hello ${userName},`,
+      "",
+      "*━━━━━━━━━━━━━━━━━━━━*",
+      "*VITU MOVIES | PAYMENT SUPPORT*",
+      "*━━━━━━━━━━━━━━━━━━━━*",
+      "",
+      "Your subscription payment was not completed. Please check its status before trying again.",
+      "",
+      "*NEED HELP?*",
       support.helpLine
-        ? `Need help? Call or WhatsApp us at ${support.helpLine}.`
-        : "Need help? Open Help in the Vitu Movies app to contact support.",
-      `Join the Vitu Movies WhatsApp group: ${support.group}`,
-      `Follow the Vitu Movies WhatsApp channel: ${support.channel}`,
+        ? `Call or WhatsApp our support line: *${support.helpLine}*`
+        : "Open Help in the Vitu Movies app to contact support.",
+      "",
+      "*STAY CONNECTED*",
+      `Group: ${support.group}`,
+      `Channel: ${support.channel}`,
+      "━━━━━━━━━━━━━━━━━━━━━━━━",
     ];
     await wa.sendMessage(recipient.jid, { text: lines.join("\n") });
   } catch (err) {

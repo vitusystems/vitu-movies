@@ -308,7 +308,11 @@ async function recheckPendingPayment(
       );
       if (updated) {
         sendPaymentPush(updated, "Payment failed", updated.statusReason ?? "Please try the payment again.");
-        void sendWhatsAppPaymentFailureHelp({ paymentId: updated.id, phone: payment.whatsappPhone });
+        void sendWhatsAppPaymentFailureHelp({
+          paymentId: updated.id,
+          phone: payment.whatsappPhone,
+          clerkUserId: payment.clerkUserId,
+        });
       }
       return updated ? "failed" : "pending";
     }
@@ -580,7 +584,11 @@ router.post("/nylon/checkout", async (req, res) => {
       if (updated) {
         sendPaymentPush(updated, checkout.status === "cancelled" ? "Payment cancelled" : "Payment failed", reason);
         if (checkout.status === "failed") {
-          void sendWhatsAppPaymentFailureHelp({ paymentId: updated.id, phone: payment.whatsappPhone });
+          void sendWhatsAppPaymentFailureHelp({
+            paymentId: updated.id,
+            phone: payment.whatsappPhone,
+            clerkUserId: payment.clerkUserId,
+          });
         }
       }
       return res.status(502).json({ error: reason });
@@ -640,6 +648,7 @@ router.post("/nylon/webhook", async (req, res) => {
           void sendWhatsAppPaymentFailureHelp({
             paymentId: updated.id,
             phone: updated.whatsappPhone,
+            clerkUserId: updated.clerkUserId,
           });
         }
       }
