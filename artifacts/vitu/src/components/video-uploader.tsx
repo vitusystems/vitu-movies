@@ -1,7 +1,7 @@
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { UploadCloud, X, CheckCircle2 } from "lucide-react";
+import { UploadCloud, X, CheckCircle2, Pause, Play } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -9,13 +9,38 @@ const VIDEO_FILE_ACCEPT = "video/*,.3g2,.3gp,.asf,.avi,.f4v,.flv,.m2v,.m2ts,.m4v
 const MAX_IMAGE_UPLOAD_BYTES = 20 * 1024 * 1024;
 const MAX_CONCURRENT_VIDEO_PART_UPLOADS = 2;
 
+export interface UploadProgressInfo {
+  filename: string;
+  percent: number;
+  active: boolean;
+  status: string;
+  totalBytes?: number;
+  remainingBytes?: number;
+  paused?: boolean;
+}
+
+class UploadPausedError extends Error {}
+class UploadNetworkError extends Error {}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toFixed(value >= 100 ? 0 : 1)} ${units[unit]}`;
+}
+
 interface Props {
   kind: "video" | "image";
   /** Either an admin token or VJ token will be attached automatically */
   authMode?: "admin" | "vj";
   onUploaded: (publicUrl: string, previewUrl?: string) => void;
   onUploadStateChange?: (uploading: boolean) => void;
-  onProgressChange?: (progress: { filename: string; percent: number; active: boolean; status: string } | null) => void;
+  onProgressChange?: (progress: UploadProgressInfo | null) => void;
   accept?: string;
   label?: string;
 }
@@ -28,11 +53,63 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
   const [finalizing, setFinalizing] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [uploadedVideoUrl, setUploadedVideoUrl] = useState<string | null>(null);
+  const [fileSizeBytes, setFileSizeBytes] = useState<number | null>(null);
+  const [remainingBytes, setRemainingBytes] = useState<number | null>(null);
+  const [uploadPaused, setUploadPaused] = useState(false);
   const operationRef = useRef(0);
   const xhrsRef = useRef(new Set<XMLHttpRequest>());
-  const retryFileRef = useRef<File | null>(null);
+  const activePartXhrsRef = useRef(new Set<XMLHttpRequest>());
+  const manualPauseRef = useRef(false);
+  const offlineRef = useRef(false);
+  const resumeWaitersRef = useRef(new Set<() => void>());
+  const transferRef = useRef<UploadProgressInfo | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const retryFileRef = useRef<File | null>(null);
   const { toast } = useToast();
+
+  const publishProgress = (next: UploadProgressInfo) => {
+    transferRef.current = next;
+    setProgress(next.percent);
+    setFileSizeBytes(next.totalBytes ?? null);
+    setRemainingBytes(next.remainingBytes ?? null);
+    setUploadPaused(next.paused === true);
+    onProgressChange?.(next);
+  };
+
+  const wakeResumeWaiters = () => {
+    for (const wake of resumeWaitersRef.current) wake();
+  };
+
+  useEffect(() => {
+    if (kind !== "video") return;
+    const handleOffline = () => {
+      offlineRef.current = true;
+      setUploadPaused(true);
+      const current = transferRef.current;
+      if (current?.active) {
+        publishProgress({ ...current, paused: true, status: "Paused · waiting for internet" });
+      }
+      activePartXhrsRef.current.forEach((xhr) => xhr.abort());
+    };
+    const handleOnline = () => {
+      offlineRef.current = false;
+      if (!manualPauseRef.current) {
+        setUploadPaused(false);
+        const current = transferRef.current;
+        if (current?.active) {
+          publishProgress({ ...current, paused: false, status: "Internet restored · resuming" });
+        }
+        wakeResumeWaiters();
+      }
+    };
+    if (!navigator.onLine) handleOffline();
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("online", handleOnline);
+    return () => {
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("online", handleOnline);
+    };
+  }, [kind]);
 
   const requestHeaders = (contentType: string): Record<string, string> => {
     const h: Record<string, string> = { "Content-Type": contentType };
@@ -75,23 +152,80 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
     const operation = ++operationRef.current;
     let multipartSession: { key: string; uploadId: string } | null = null;
     retryFileRef.current = file;
+    manualPauseRef.current = false;
+    offlineRef.current = kind === "video" && !navigator.onLine;
     if (kind === "video") onUploadStateChange?.(true);
     setFilename(file.name);
     setUploadedVideoUrl(null);
     setDone(false);
     setUploadFailed(false);
     setFinalizing(false);
-    setProgress(0);
-    onProgressChange?.({ filename: file.name, percent: 0, active: true, status: "Starting upload" });
+    setFileSizeBytes(kind === "video" ? file.size : null);
+    setRemainingBytes(kind === "video" ? file.size : null);
+    setUploadPaused(offlineRef.current);
+    publishProgress({
+      filename: file.name, percent: 0, active: true,
+      status: offlineRef.current ? "Paused · waiting for internet" : "Starting upload",
+      ...(kind === "video" ? { totalBytes: file.size, remainingBytes: file.size, paused: offlineRef.current } : {}),
+    });
     try {
       let publicUrl: string;
       let previewUrl: string | undefined;
       if (kind === "video") {
-        const session = await uploadApi("/api/uploads/multipart/start", {
+        const waitUntilResumed = async () => {
+          while (
+            operation === operationRef.current
+            && (manualPauseRef.current || offlineRef.current || !navigator.onLine)
+          ) {
+            if (!navigator.onLine) offlineRef.current = true;
+            await new Promise<void>((resolve) => {
+              const wake = () => {
+                if (
+                  operation !== operationRef.current
+                  || (!manualPauseRef.current && !offlineRef.current && navigator.onLine)
+                ) {
+                  resumeWaitersRef.current.delete(wake);
+                  resolve();
+                }
+              };
+              resumeWaitersRef.current.add(wake);
+            });
+          }
+          if (operation !== operationRef.current) throw new Error("Upload cancelled");
+          setUploadPaused(false);
+        };
+        const retryNetworkRequest = async <T,>(request: () => Promise<T>): Promise<T> => {
+          let delay = 1_000;
+          while (operation === operationRef.current) {
+            await waitUntilResumed();
+            try {
+              const result = await request();
+              await waitUntilResumed();
+              return result;
+            } catch (error) {
+              if (operation !== operationRef.current) throw error;
+              if (error instanceof TypeError) {
+                const current = transferRef.current;
+                if (current) publishProgress({ ...current, status: "Connection interrupted · retrying" });
+                if (!navigator.onLine) {
+                  offlineRef.current = true;
+                  setUploadPaused(true);
+                  continue;
+                }
+                await new Promise((resolve) => window.setTimeout(resolve, delay));
+                delay = Math.min(delay * 2, 10_000);
+                continue;
+              }
+              throw error;
+            }
+          }
+          throw new Error("Upload cancelled");
+        };
+        const session = await retryNetworkRequest(() => uploadApi("/api/uploads/multipart/start", {
           filename: file.name,
           contentType: file.type || "application/octet-stream",
           size: file.size,
-        });
+        }));
         multipartSession = { key: session.key, uploadId: session.uploadId };
         if (operation !== operationRef.current) throw new Error("Upload cancelled");
         if (
@@ -112,8 +246,19 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
           if (operation !== operationRef.current) return;
           const loaded = [...loadedByPart.values()].reduce((sum, value) => sum + value, 0);
           const percent = Math.min(99, Math.floor((loaded / file.size) * 100));
-          setProgress(percent);
-          onProgressChange?.({ filename: file.name, percent, active: true, status: "Uploading" });
+          publishProgress({
+            filename: file.name,
+            percent,
+            active: true,
+            status: manualPauseRef.current
+              ? "Upload paused"
+              : offlineRef.current
+                ? "Paused · waiting for internet"
+                : "Uploading",
+            totalBytes: file.size,
+            remainingBytes: Math.max(0, file.size - loaded),
+            paused: manualPauseRef.current || offlineRef.current,
+          });
         };
 
         const uploadPart = async (partNumber: number): Promise<{ partNumber: number; etag: string }> => {
@@ -121,17 +266,21 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
           const part = file.slice(offset, Math.min(file.size, offset + session.partSize));
           let lastError: unknown;
 
-          for (let attempt = 0; attempt < 4; attempt += 1) {
+          let attempt = 0;
+          let retryDelay = 1_000;
+          while (operation === operationRef.current) {
+            await waitUntilResumed();
             if (operation !== operationRef.current) throw new Error("Upload cancelled");
             try {
-              const signed = await uploadApi("/api/uploads/multipart/part-url", {
+              const signed = await retryNetworkRequest(() => uploadApi("/api/uploads/multipart/part-url", {
                 key: session.key,
                 uploadId: session.uploadId,
                 partNumber,
-              });
+              }));
               return await new Promise((resolve, reject) => {
                 const xhr = new XMLHttpRequest();
                 xhrsRef.current.add(xhr);
+                activePartXhrsRef.current.add(xhr);
                 xhr.open("PUT", signed.uploadUrl);
                 xhr.timeout = 5 * 60 * 1000;
                 xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
@@ -143,6 +292,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
                 };
                 xhr.onload = () => {
                   xhrsRef.current.delete(xhr);
+                  activePartXhrsRef.current.delete(xhr);
                   if (xhr.status < 200 || xhr.status >= 300) {
                     reject(new Error(`Video part ${partNumber} failed (${xhr.status})`));
                     return;
@@ -158,28 +308,52 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
                 };
                 xhr.onerror = () => {
                   xhrsRef.current.delete(xhr);
-                  reject(new Error(`Network error while uploading video part ${partNumber}`));
+                  activePartXhrsRef.current.delete(xhr);
+                  reject(new UploadNetworkError(`Network error while uploading video part ${partNumber}`));
                 };
                 xhr.ontimeout = () => {
                   xhrsRef.current.delete(xhr);
-                  reject(new Error(`Video part ${partNumber} timed out`));
+                  activePartXhrsRef.current.delete(xhr);
+                  reject(new UploadNetworkError(`Video part ${partNumber} timed out`));
                 };
                 xhr.onabort = () => {
                   xhrsRef.current.delete(xhr);
-                  reject(new Error("Upload cancelled"));
+                  activePartXhrsRef.current.delete(xhr);
+                  if (operation !== operationRef.current) reject(new Error("Upload cancelled"));
+                  else if (manualPauseRef.current || offlineRef.current || !navigator.onLine) reject(new UploadPausedError("Upload paused"));
+                  else reject(new Error("Upload cancelled"));
                 };
                 xhr.send(part);
               });
             } catch (error) {
               if (operation !== operationRef.current) throw error;
-              lastError = error;
               loadedByPart.set(partNumber, 0);
               updateUploadProgress();
-              if (attempt < 3) {
-                await new Promise((resolve) => window.setTimeout(resolve, 750 * (attempt + 1)));
+              if (error instanceof UploadPausedError) {
+                await waitUntilResumed();
+                continue;
               }
+              if (error instanceof UploadNetworkError) {
+                const current = transferRef.current;
+                if (current) publishProgress({ ...current, status: "Connection interrupted · retrying" });
+                if (!navigator.onLine) {
+                  offlineRef.current = true;
+                  setUploadPaused(true);
+                } else {
+                  await new Promise((resolve) => window.setTimeout(resolve, retryDelay));
+                  retryDelay = Math.min(retryDelay * 2, 10_000);
+                }
+                continue;
+              }
+              lastError = error;
+              if (attempt++ < 3) {
+                await new Promise((resolve) => window.setTimeout(resolve, 750 * attempt));
+                continue;
+              }
+              break;
             }
           }
+          if (operation !== operationRef.current) throw new Error("Upload cancelled");
           throw lastError instanceof Error ? lastError : new Error(`Video part ${partNumber} failed`);
         };
 
@@ -198,12 +372,12 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
         if (operation !== operationRef.current) throw new Error("Upload cancelled");
 
         setFinalizing(true);
-        const completed = await uploadApi("/api/uploads/multipart/complete", {
+        const completed = await retryNetworkRequest(() => uploadApi("/api/uploads/multipart/complete", {
           key: session.key,
           uploadId: session.uploadId,
           expectedSize: file.size,
           parts: uploadedParts,
-        });
+        }));
         publicUrl = completed.publicUrl;
         multipartSession = null;
       } else {
@@ -265,9 +439,14 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
       setDone(true);
       setUploadFailed(false);
       setStatusMessage(null);
+      manualPauseRef.current = false;
+      offlineRef.current = false;
       onUploaded(publicUrl, previewUrl);
       if (kind === "video") setUploadedVideoUrl(publicUrl);
-      onProgressChange?.({ filename: file.name, percent: 100, active: false, status: "Upload complete" });
+      publishProgress({
+        filename: file.name, percent: 100, active: false, status: "Upload complete",
+        ...(kind === "video" ? { totalBytes: file.size, remainingBytes: 0, paused: false } : {}),
+      });
       if (kind === "video") onUploadStateChange?.(false);
       toast({
         title: `${kind === "video" ? "Video" : "Image"} uploaded`,
@@ -281,12 +460,20 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
       }
       if (operation === operationRef.current) {
         const failureMessage = err?.message ?? "The transfer stopped. Retry to upload the file again.";
+        const lastProgress = transferRef.current;
         toast({ title: "Upload failed", description: failureMessage, variant: "destructive" });
         setUploadFailed(true);
         setFinalizing(false);
         setDone(false);
         setStatusMessage(failureMessage);
-        onProgressChange?.({ filename: file.name, percent: progress ?? 0, active: false, status: "Upload failed" });
+        publishProgress({
+          filename: file.name, percent: lastProgress?.percent ?? progress ?? 0, active: false, status: "Upload failed",
+          ...(kind === "video" ? {
+            totalBytes: file.size,
+            remainingBytes: lastProgress?.remainingBytes ?? file.size,
+            paused: false,
+          } : {}),
+        });
         if (kind === "video") {
           onUploadStateChange?.(false);
         }
@@ -297,20 +484,49 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
   const reset = () => {
     if (finalizing) return;
     operationRef.current += 1;
+    manualPauseRef.current = false;
+    offlineRef.current = false;
+    wakeResumeWaiters();
     const activeXhrs = [...xhrsRef.current];
     xhrsRef.current.clear();
     activeXhrs.forEach((xhr) => xhr.abort());
+    activePartXhrsRef.current.clear();
     if (kind === "video") onUploadStateChange?.(false);
     setProgress(null);
     setFilename(null);
+    setFileSizeBytes(null);
+    setRemainingBytes(null);
+    setUploadPaused(false);
     setUploadedVideoUrl(null);
     setDone(false);
     setUploadFailed(false);
     setFinalizing(false);
     retryFileRef.current = null;
+    transferRef.current = null;
     setStatusMessage(null);
     onProgressChange?.(null);
     if (inputRef.current) inputRef.current.value = "";
+  };
+
+  const toggleUploadPause = () => {
+    if (manualPauseRef.current) {
+      manualPauseRef.current = false;
+      if (!navigator.onLine) {
+        offlineRef.current = true;
+        setUploadPaused(true);
+        return;
+      }
+      setUploadPaused(false);
+      const current = transferRef.current;
+      if (current?.active) publishProgress({ ...current, paused: false, status: "Resuming upload" });
+      wakeResumeWaiters();
+      return;
+    }
+    manualPauseRef.current = true;
+    setUploadPaused(true);
+    const current = transferRef.current;
+    if (current?.active) publishProgress({ ...current, paused: true, status: "Upload paused" });
+    activePartXhrsRef.current.forEach((xhr) => xhr.abort());
   };
 
   return (
@@ -337,11 +553,32 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
               {done ? <CheckCircle2 size={14} className="text-primary" /> : <UploadCloud size={14} />}
               <span className="truncate">{filename}</span>
             </span>
-            <button type="button" data-testid="button-reset-upload" aria-label={done ? "Dismiss upload status" : uploadFailed ? "Remove failed upload" : "Cancel upload"} onClick={reset} disabled={finalizing} className="text-muted-foreground hover:text-destructive disabled:opacity-50">
-              <X size={14} />
-            </button>
+            <span className="flex shrink-0 items-center gap-2">
+              {kind === "video" && !done && !uploadFailed && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 gap-1 px-2"
+                  data-testid={uploadPaused ? "button-resume-upload" : "button-pause-upload"}
+                  onClick={toggleUploadPause}
+                  disabled={finalizing || (!manualPauseRef.current && !navigator.onLine)}
+                >
+                  {uploadPaused ? <Play size={13} /> : <Pause size={13} />}
+                  {uploadPaused ? "Resume" : "Pause"}
+                </Button>
+              )}
+              <button type="button" data-testid="button-reset-upload" aria-label={done ? "Dismiss upload status" : uploadFailed ? "Remove failed upload" : "Cancel upload"} onClick={reset} disabled={finalizing} className="text-muted-foreground hover:text-destructive disabled:opacity-50">
+                <X size={14} />
+              </button>
+            </span>
           </div>
           <Progress value={progress} className="h-2" />
+          {kind === "video" && fileSizeBytes !== null && (
+            <p data-testid="status-upload-size" className="text-xs text-muted-foreground tabular-nums">
+              File size: {formatFileSize(fileSizeBytes)} · Remaining: {formatFileSize(remainingBytes ?? fileSizeBytes)}
+            </p>
+          )}
           <p data-testid="status-upload-progress" className="text-xs text-muted-foreground tabular-nums">
              {done
                 ? "Uploaded"
@@ -349,7 +586,11 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
                   ? `Upload failed at ${progress}%`
                   : finalizing
                     ? "Finishing upload…"
-                    : `${progress}%`}
+                    : uploadPaused
+                      ? (offlineRef.current ? "Waiting for internet connection…" : "Paused")
+                      : transferRef.current?.status.includes("Connection interrupted")
+                        ? transferRef.current.status
+                        : `${progress}%`}
           </p>
            {uploadFailed && (
              <div className="space-y-2" role="alert" data-testid="upload-failed">

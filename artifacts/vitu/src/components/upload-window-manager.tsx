@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Maximize2, Minimize2, X, Maximize, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { UploadProgressInfo } from "@/components/video-uploader";
 
 type UploadRole = "admin" | "vj";
 type UploadWindow = {
@@ -11,11 +12,20 @@ type UploadWindow = {
   top: number;
   maximized: boolean;
   minimized: boolean;
-  progress: { filename: string; percent: number; status: string; active: boolean } | null;
+  progress: UploadProgressInfo | null;
 };
 
 const MAX_UPLOAD_WINDOWS = 3;
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+function formatUploadBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
+  return `${value.toFixed(value >= 100 ? 0 : 1)} ${units[unit]}`;
+}
 
 export function openUploadWindow(role: UploadRole, series = false) {
   window.dispatchEvent(new CustomEvent("vitu:open-upload-window", { detail: { role, series } }));
@@ -137,7 +147,7 @@ export function UploadWindowManager() {
       <div className="pointer-events-auto fixed bottom-4 left-4 flex max-w-[65vw] flex-wrap gap-2">
         {windows.filter((item) => item.minimized).map((item) => (
           <Button key={item.id} size="sm" variant="secondary" data-testid={`button-restore-upload-${item.id}`} onClick={() => setWindows((current) => current.map((w) => w.id === item.id ? { ...w, minimized: false } : w))}>
-            <Maximize size={14} className="mr-1" />{item.progress?.filename ?? (item.role === "admin" ? "Admin upload" : "VJ upload")} {item.progress?.active ? `${item.progress.percent}%` : ""}
+            <Maximize size={14} className="mr-1" />{item.progress?.filename ?? (item.role === "admin" ? "Admin upload" : "VJ upload")} {item.progress?.active ? `${item.progress.percent}%${item.progress.remainingBytes !== undefined && item.progress.totalBytes !== undefined ? ` · ${formatUploadBytes(item.progress.remainingBytes)} left` : ""}` : ""}
           </Button>
         ))}
       </div>

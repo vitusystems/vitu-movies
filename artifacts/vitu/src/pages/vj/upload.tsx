@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { MediaUploader } from "@/components/video-uploader";
+import { MediaUploader, type UploadProgressInfo } from "@/components/video-uploader";
 import { useToast } from "@/hooks/use-toast";
 import { vjJson } from "@/lib/vj-fetch";
 import { useLocation } from "wouter";
@@ -57,7 +57,7 @@ export default function VjUpload() {
       return next;
     });
   const hasVideoUpload = Object.values(videoUploads).some(Boolean);
-  const reportUploadProgress = (_key: string, progress: { filename: string; percent: number; active: boolean; status: string } | null) =>
+  const reportUploadProgress = (_key: string, progress: UploadProgressInfo | null) =>
     {
       if (isUploadWindow) window.parent.postMessage({ type: "vitu-upload-progress", progress }, window.location.origin);
     };
@@ -400,7 +400,7 @@ function MediaField({
   onChange: (value: string) => void;
   onUploaded?: (value: string) => void;
   onUploadStateChange?: (uploading: boolean) => void;
-  onProgressChange?: (progress: { filename: string; percent: number; active: boolean; status: string } | null) => void;
+  onProgressChange?: (progress: UploadProgressInfo | null) => void;
   kind: "image" | "video";
 }) {
   const [imageSource, setImageSource] = useState<"upload" | "link">("upload");

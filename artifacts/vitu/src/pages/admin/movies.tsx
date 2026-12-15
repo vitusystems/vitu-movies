@@ -18,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Plus, Edit, Trash2, Search, PlusCircle, Minus, ChevronDown, ChevronUp, Eye, Heart, Download, ChevronLeft, ChevronRight, Tv, Minimize2, Maximize2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
-import { MediaUploader } from "@/components/video-uploader";
+import { MediaUploader, type UploadProgressInfo } from "@/components/video-uploader";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminJson } from "@/lib/vj-fetch";
 import { Progress } from "@/components/ui/progress";
@@ -51,7 +51,7 @@ export default function AdminMovies() {
   const [videoSource, setVideoSource] = useState<"upload" | "link">("upload");
   const [imageSource, setImageSource] = useState<"upload" | "link">("upload");
   const [duplicateMatches, setDuplicateMatches] = useState<Array<{ id: number; title: string; vj: string | null }>>([]);
-  const [uploadProgress, setUploadProgress] = useState<Record<string, { filename: string; percent: number; active: boolean; status: string }>>({});
+  const [uploadProgress, setUploadProgress] = useState<Record<string, UploadProgressInfo>>({});
   const [isCreateMinimized, setIsCreateMinimized] = useState(false);
   const PAGE_SIZE = 15;
   const { toast } = useToast();
@@ -170,7 +170,7 @@ export default function AdminMovies() {
       delete next[key];
       return next;
     });
-  const reportUploadProgress = (key: string, progress: { filename: string; percent: number; active: boolean; status: string } | null) => {
+  const reportUploadProgress = (key: string, progress: UploadProgressInfo | null) => {
     if (isUploadWindow) window.parent.postMessage({ type: "vitu-upload-progress", progress }, window.location.origin);
     setUploadProgress((current) => {
       if (progress) return { ...current, [key]: progress };
@@ -642,6 +642,7 @@ export default function AdminMovies() {
                       <div key={key} className="space-y-1">
                         <div className="flex justify-between gap-2 text-xs"><span className="truncate">{item.filename}</span><span>{item.percent}%</span></div>
                         <Progress value={item.percent} className="h-2" />
+                        {item.totalBytes !== undefined && <p className="text-xs text-muted-foreground">Remaining {formatUploadBytes(item.remainingBytes ?? item.totalBytes)} of {formatUploadBytes(item.totalBytes)}</p>}
                         <p className="text-xs text-muted-foreground">{item.status}</p>
                       </div>
                     ))}
@@ -859,4 +860,13 @@ export default function AdminMovies() {
       </div>
     </AdminLayout>
   );
+}
+
+function formatUploadBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
+  return `${value.toFixed(value >= 100 ? 0 : 1)} ${units[unit]}`;
 }
