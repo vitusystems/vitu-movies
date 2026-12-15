@@ -28,6 +28,7 @@ type Settings = {
   christmas_greeting_text: string;
   whatsapp_group_invite_url: string;
   whatsapp_channel_invite_url: string;
+  whatsapp_help_line: string;
 };
 
 const EMPTY: Settings = {
@@ -44,6 +45,7 @@ const EMPTY: Settings = {
   christmas_greeting_text: "Season’s greetings from Vitu Movies",
   whatsapp_group_invite_url: "https://chat.whatsapp.com/Htym7w93Tg952UDspnoA6G",
   whatsapp_channel_invite_url: "https://whatsapp.com/channel/0029Vb8lj1yLSmbhFPiwIV44",
+  whatsapp_help_line: "",
 };
 
 export default function AdminSettings() {
@@ -219,9 +221,9 @@ export default function AdminSettings() {
 
         <Card className="space-y-5 p-6">
           <div>
-            <h2 className="text-xl font-semibold">WhatsApp group and channel</h2>
+            <h2 className="text-xl font-semibold">WhatsApp community and payment help</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Update the invite links included in subscription messages. Save all changes to apply new links.
+              Set the links sent with receipts and payment-failure help messages. Add a help-line number for users to contact.
             </p>
           </div>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -248,6 +250,21 @@ export default function AdminSettings() {
                 data-testid="input-whatsapp-channel-invite"
               />
               <p className="text-xs text-muted-foreground">Paste the public channel link from WhatsApp.</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="whatsapp-help-line">Help-line phone number</Label>
+              <Input
+                id="whatsapp-help-line"
+                type="tel"
+                value={settings.whatsapp_help_line}
+                onChange={(event) => update("whatsapp_help_line", event.target.value)}
+                maxLength={32}
+                placeholder="Example: +256 700 000 000"
+                data-testid="input-whatsapp-help-line"
+              />
+              <p className="text-xs text-muted-foreground">
+                Included in WhatsApp messages when a subscription payment fails. Use the country code.
+              </p>
             </div>
           </div>
         </Card>

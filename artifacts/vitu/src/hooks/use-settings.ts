@@ -16,6 +16,7 @@ export type SiteSettings = {
   christmas_greeting_text: string;
   whatsapp_group_invite_url: string;
   whatsapp_channel_invite_url: string;
+  whatsapp_help_line: string;
   movie_category_themes: string;
 };
 

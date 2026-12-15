@@ -5,6 +5,7 @@ import { getWhatsAppSocket } from "./whatsapp-session";
 
 const DEFAULT_GROUP_INVITE = "https://chat.whatsapp.com/Htym7w93Tg952UDspnoA6G";
 const DEFAULT_CHANNEL_INVITE = "https://whatsapp.com/channel/0029Vb8lj1yLSmbhFPiwIV44";
+const DEFAULT_PAYMENT_HELP_LINE = "";
 
 type SubscriptionReceipt = {
   paymentId: number;
@@ -27,8 +28,8 @@ function inviteCode(inviteUrl: string): string | null {
   }
 }
 
-async function getInviteLinks(): Promise<{ group: string; channel: string }> {
-  const keys = ["whatsapp_group_invite_url", "whatsapp_channel_invite_url"];
+async function getWhatsAppSupportSettings(): Promise<{ group: string; channel: string; helpLine: string }> {
+  const keys = ["whatsapp_group_invite_url", "whatsapp_channel_invite_url", "whatsapp_help_line"];
   const rows = await db.select({ key: siteSettingsTable.key, value: siteSettingsTable.value })
     .from(siteSettingsTable)
     .where(inArray(siteSettingsTable.key, keys));
@@ -36,6 +37,7 @@ async function getInviteLinks(): Promise<{ group: string; channel: string }> {
   return {
     group: values.get(keys[0]) || DEFAULT_GROUP_INVITE,
     channel: values.get(keys[1]) || DEFAULT_CHANNEL_INVITE,
+    helpLine: values.get(keys[2]) || DEFAULT_PAYMENT_HELP_LINE,
   };
 }
 
@@ -57,7 +59,7 @@ export async function sendWhatsAppSubscriptionReceipt(receipt: SubscriptionRecei
       return;
     }
 
-    const links = await getInviteLinks();
+    const links = await getWhatsAppSupportSettings();
     let groupJoinLink = links.group;
     let groupAdded = false;
 
@@ -95,5 +97,42 @@ export async function sendWhatsAppSubscriptionReceipt(receipt: SubscriptionRecei
     await wa.sendMessage(recipient.jid, { text: lines.join("\n") });
   } catch (err) {
     logger.warn({ err, paymentId: receipt.paymentId }, "WhatsApp subscription receipt could not be sent");
+  }
+}
+
+export async function sendWhatsAppPaymentFailureHelp(payment: {
+  paymentId: number;
+  phone: string | null;
+}): Promise<void> {
+  const phoneDigits = payment.phone?.replace(/\D/g, "");
+  if (!phoneDigits) return;
+
+  const wa = getWhatsAppSocket();
+  if (!wa) {
+    logger.warn({ paymentId: payment.paymentId }, "WhatsApp payment help skipped because sender is not connected");
+    return;
+  }
+
+  try {
+    const recipients = await wa.onWhatsApp(phoneDigits);
+    const recipient = recipients?.[0];
+    if (!recipient?.exists || !recipient.jid) {
+      logger.info({ paymentId: payment.paymentId }, "WhatsApp payment help skipped because subscriber is not on WhatsApp");
+      return;
+    }
+
+    const support = await getWhatsAppSupportSettings();
+    const lines = [
+      "Vitu Movies payment help",
+      "Your subscription payment was not completed. Please check your payment status before trying again.",
+      support.helpLine
+        ? `Need help? Call or WhatsApp us at ${support.helpLine}.`
+        : "Need help? Open Help in the Vitu Movies app to contact support.",
+      `Join the Vitu Movies WhatsApp group: ${support.group}`,
+      `Follow the Vitu Movies WhatsApp channel: ${support.channel}`,
+    ];
+    await wa.sendMessage(recipient.jid, { text: lines.join("\n") });
+  } catch (err) {
+    logger.warn({ err, paymentId: payment.paymentId }, "WhatsApp payment help message could not be sent");
   }
 }

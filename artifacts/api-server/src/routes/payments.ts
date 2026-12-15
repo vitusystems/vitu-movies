@@ -11,7 +11,7 @@ import { requireAdmin } from "../lib/admin-auth";
 import { getPlanDurationDays, isSubscriptionActive, normalizePlanDuration, subscriptionPeriodStartedAt } from "../lib/subscription-entitlements";
 import { sendPushToUser } from "../lib/push-helpers";
 import { getDeveloperApiBasePriceUgx, getDeveloperApiPriceUgx } from "../lib/developer-api-pricing";
-import { sendWhatsAppSubscriptionReceipt } from "../lib/whatsapp-receipts";
+import { sendWhatsAppPaymentFailureHelp, sendWhatsAppSubscriptionReceipt } from "../lib/whatsapp-receipts";
 
 const router = Router();
 const PROVIDER_RECHECK_COOLDOWN_MS = 60_000;
@@ -306,7 +306,10 @@ async function recheckPendingPayment(
         "failed",
         nylonFailureReason(transaction.failureReason, "Nylon Pay reported that the payment failed. Check your mobile-money balance and try again."),
       );
-      if (updated) sendPaymentPush(updated, "Payment failed", updated.statusReason ?? "Please try the payment again.");
+      if (updated) {
+        sendPaymentPush(updated, "Payment failed", updated.statusReason ?? "Please try the payment again.");
+        void sendWhatsAppPaymentFailureHelp({ paymentId: updated.id, phone: payment.whatsappPhone });
+      }
       return updated ? "failed" : "pending";
     }
     if (status === "cancelled") {
@@ -574,7 +577,12 @@ router.post("/nylon/checkout", async (req, res) => {
     if (checkout.status === "failed" || checkout.status === "cancelled") {
       const reason = `Nylon Pay ${checkout.status} the payment request.`;
       const updated = await updatePendingPaymentStatus(transactionRef, checkout.status, reason);
-      if (updated) sendPaymentPush(updated, checkout.status === "cancelled" ? "Payment cancelled" : "Payment failed", reason);
+      if (updated) {
+        sendPaymentPush(updated, checkout.status === "cancelled" ? "Payment cancelled" : "Payment failed", reason);
+        if (checkout.status === "failed") {
+          void sendWhatsAppPaymentFailureHelp({ paymentId: updated.id, phone: payment.whatsappPhone });
+        }
+      }
       return res.status(502).json({ error: reason });
     }
 
@@ -628,6 +636,12 @@ router.post("/nylon/webhook", async (req, res) => {
       const updated = await updatePendingPaymentStatus(transactionRef, status, reason);
       if (updated) {
         sendPaymentPush(updated, status === "cancelled" ? "Payment cancelled" : "Payment failed", reason);
+        if (status === "failed") {
+          void sendWhatsAppPaymentFailureHelp({
+            paymentId: updated.id,
+            phone: updated.whatsappPhone,
+          });
+        }
       }
       return res.json({ success: true, ignored: !updated });
     } catch (err) {

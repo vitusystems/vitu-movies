@@ -21,6 +21,7 @@ const ALLOWED_KEYS = [
   "christmas_greeting_text",
   "whatsapp_group_invite_url",
   "whatsapp_channel_invite_url",
+  "whatsapp_help_line",
   "movie_category_themes",
 ] as const;
 
@@ -43,6 +44,7 @@ const DEFAULTS: Record<AllowedKey, string> = {
   christmas_greeting_text: "Season’s greetings from Vitu Movies",
   whatsapp_group_invite_url: "https://chat.whatsapp.com/Htym7w93Tg952UDspnoA6G",
   whatsapp_channel_invite_url: "https://whatsapp.com/channel/0029Vb8lj1yLSmbhFPiwIV44",
+  whatsapp_help_line: "",
   movie_category_themes: "{}",
 };
 
@@ -81,6 +83,11 @@ function isValidWhatsAppInviteUrl(value: string, kind: "group" | "channel"): boo
   }
 }
 
+function isValidWhatsAppHelpLine(value: string): boolean {
+  const digits = value.replace(/\D/g, "");
+  return digits.length >= 7 && digits.length <= 15;
+}
+
 router.get("/", async (_req, res) => {
   try {
     const rows = await db.select().from(siteSettingsTable);
@@ -114,6 +121,11 @@ router.put("/", requireAdmin, async (req, res) => {
       const label = kind === "group" ? "group" : "channel";
       return res.status(400).json({ error: `Enter a valid WhatsApp ${label} invite URL.` });
     }
+  }
+  const helpLine = updates.whatsapp_help_line;
+  if (helpLine !== undefined
+    && (typeof helpLine !== "string" || (helpLine.trim() && !isValidWhatsAppHelpLine(helpLine)))) {
+    return res.status(400).json({ error: "Enter a valid WhatsApp help-line phone number." });
   }
 
   try {
