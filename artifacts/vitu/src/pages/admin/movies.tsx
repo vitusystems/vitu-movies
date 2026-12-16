@@ -27,6 +27,7 @@ import { openUploadWindow } from "@/components/upload-window-manager";
 import { MovieShareButton } from "@/components/movie-share-button";
 import { DEFAULT_MOVIE_CATEGORY_THEME, normalizeMovieCategory, parseMovieCategoryThemes, type MovieCategoryTheme } from "@/components/movie-category-theme";
 import { useSiteSettings } from "@/hooks/use-settings";
+import { getVideoUploadRecovery } from "@/lib/video-upload-recovery";
 
 interface Episode { ep: number; title: string; url: string; }
 interface Season { season: number; episodes: Episode[]; }
@@ -39,9 +40,13 @@ const hasCompleteSeriesEpisodes = (seasons: Season[]) =>
   );
 
 export default function AdminMovies() {
-  const isUploadWindow = new URLSearchParams(window.location.search).has("windowMode");
-  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("search") ?? "");
-  const [isCreateOpen, setIsCreateOpen] = useState(() => new URLSearchParams(window.location.search).get("newUpload") === "1");
+  const uploadParams = new URLSearchParams(window.location.search);
+  const isUploadWindow = uploadParams.has("windowMode");
+  const resumeUploadId = uploadParams.get("resumeUploadId");
+  const resumeTarget = uploadParams.get("resumeTarget") ?? "movie";
+  const [isRecoveryReady, setIsRecoveryReady] = useState(!resumeUploadId);
+  const [search, setSearch] = useState(() => uploadParams.get("search") ?? "");
+  const [isCreateOpen, setIsCreateOpen] = useState(() => uploadParams.get("newUpload") === "1" || !!resumeUploadId);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [page, setPage] = useState(1);
@@ -145,10 +150,9 @@ export default function AdminMovies() {
   };
 
   const [formData, setFormData] = useState(() => {
-    const params = new URLSearchParams(window.location.search);
-    return params.get("series") === "1"
+    return uploadParams.get("series") === "1"
       ? { ...defaultMovieForm, isSeries: true, seasons: [defaultSeason(1)], duration: "" }
-      : { ...defaultMovieForm, title: params.get("title") ?? "" };
+      : { ...defaultMovieForm, title: uploadParams.get("title") ?? "" };
   });
   useEffect(() => {
     const title = formData.title.trim();
@@ -161,6 +165,29 @@ export default function AdminMovies() {
     return () => window.clearTimeout(timer);
   }, [formData.title, formData.videoUrl]);
   const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
+  useEffect(() => {
+    if (!resumeUploadId) return;
+    let cancelled = false;
+    void getVideoUploadRecovery(resumeUploadId).then((stored) => {
+      if (cancelled) return;
+      const metadata = stored?.recovery.metadata;
+      if (metadata && typeof metadata === "object") {
+        const restored = { ...defaultMovieForm, ...(metadata as Partial<typeof defaultMovieForm>) };
+        if (!Array.isArray(restored.seasons)) restored.seasons = [];
+        setFormData(restored);
+        setVideoSource("upload");
+        if (resumeTarget.startsWith("episode-")) {
+          const seasonNumber = Number(resumeTarget.split("-")[1]);
+          if (Number.isInteger(seasonNumber)) setExpandedSeason(seasonNumber);
+        }
+      }
+    }).catch((error) => {
+      console.error("Could not restore the saved movie form", error);
+    }).finally(() => {
+      if (!cancelled) setIsRecoveryReady(true);
+    });
+    return () => { cancelled = true; };
+  }, [resumeUploadId]);
   const hasVideoUpload = Object.values(videoUploads).some(Boolean);
   const videosBlockSubmit = hasVideoUpload;
   const setVideoUploadState = (key: string, uploading: boolean) =>
@@ -403,6 +430,9 @@ export default function AdminMovies() {
               onUploaded={(url) => setFormData(f => ({ ...f, videoUrl: url }))}
               onUploadStateChange={(uploading) => setVideoUploadState("movie", uploading)}
               onProgressChange={(progress) => reportUploadProgress("movie", progress)}
+              recoveryId={resumeTarget === "movie" ? resumeUploadId ?? undefined : undefined}
+              recoveryTarget="movie"
+              recoveryMetadata={formData}
               label={formData.isClearCopy ? "Upload Clear-Copy Video to Wasabi" : "Upload Video to Wasabi"}
             />}
           </div>
@@ -536,6 +566,9 @@ export default function AdminMovies() {
                         <MediaUploader
                           kind="video"
                           authMode="admin"
+                          recoveryId={resumeTarget === `episode-${season.season}-${ep.ep}` ? resumeUploadId ?? undefined : undefined}
+                          recoveryTarget={`episode-${season.season}-${ep.ep}`}
+                          recoveryMetadata={formData}
                           onUploaded={(url) => updateEpisode(season.season, ep.ep, "url", url)}
                           onUploadStateChange={(uploading) =>
                             setVideoUploadState(`episode-${season.season}-${ep.ep}`, uploading)
@@ -578,7 +611,9 @@ export default function AdminMovies() {
       <AdminLayout>
         <div className="mx-auto max-w-3xl space-y-4">
           <h1 className="text-2xl font-bold">Upload Movie</h1>
-          {renderForm(handleCreate, formData.isSeries ? "Upload Series" : "Upload Movie", isSaving)}
+          {isRecoveryReady
+            ? renderForm(handleCreate, formData.isSeries ? "Upload Series" : "Upload Movie", isSaving)
+            : <p role="status" className="py-8 text-center text-sm text-muted-foreground">Restoring saved upload details…</p>}
         </div>
       </AdminLayout>
     );
@@ -633,7 +668,9 @@ export default function AdminMovies() {
                   </Button>}
                 </DialogHeader>
                 <div style={{ display: isCreateMinimized ? "none" : undefined }}>
-                  {renderForm(handleCreate, formData.isSeries ? "Upload Series" : "Upload Movie", isSaving)}
+                  {isRecoveryReady
+                    ? renderForm(handleCreate, formData.isSeries ? "Upload Series" : "Upload Movie", isSaving)
+                    : <p role="status" className="py-8 text-center text-sm text-muted-foreground">Restoring saved upload details…</p>}
                 </div>
                 {isCreateMinimized && (
                   <div className="space-y-3">

@@ -3,6 +3,14 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { UploadCloud, X, CheckCircle2, Pause, Play } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import {
+  createVideoUploadRecovery,
+  deleteVideoUploadRecovery,
+  getVideoUploadRecovery,
+  updateVideoUploadRecovery,
+  type UploadedPartReceipt,
+  type VideoUploadRecovery,
+} from "@/lib/video-upload-recovery";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 const VIDEO_FILE_ACCEPT = "video/*,.3g2,.3gp,.asf,.avi,.f4v,.flv,.m2v,.m2ts,.m4v,.mkv,.mov,.mp4,.mpeg,.mpg,.mts,.mxf,.ogv,.rm,.rmvb,.ts,.vob,.webm,.wmv";
@@ -43,9 +51,23 @@ interface Props {
   onProgressChange?: (progress: UploadProgressInfo | null) => void;
   accept?: string;
   label?: string;
+  recoveryId?: string;
+  recoveryTarget?: string;
+  recoveryMetadata?: unknown;
 }
 
-export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadStateChange, onProgressChange, accept, label }: Props) {
+export function MediaUploader({
+  kind,
+  authMode = "admin",
+  onUploaded,
+  onUploadStateChange,
+  onProgressChange,
+  accept,
+  label,
+  recoveryId,
+  recoveryTarget = "movie",
+  recoveryMetadata,
+}: Props) {
   const [progress, setProgress] = useState<number | null>(null);
   const [filename, setFilename] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -65,6 +87,11 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
   const transferRef = useRef<UploadProgressInfo | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const retryFileRef = useRef<File | null>(null);
+  const recoveryRef = useRef<VideoUploadRecovery | null>(null);
+  const multipartSessionRef = useRef<{ key: string; uploadId: string } | null>(null);
+  const restoreStartedRef = useRef(false);
+  const recoveryMetadataRef = useRef(recoveryMetadata);
+  recoveryMetadataRef.current = recoveryMetadata;
   const { toast } = useToast();
 
   const publishProgress = (next: UploadProgressInfo) => {
@@ -138,7 +165,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
     return result;
   };
 
-  const handleFile = async (file: File) => {
+  const handleFile = async (file: File, existingRecovery?: VideoUploadRecovery) => {
     if (kind === "image" && file.size > MAX_IMAGE_UPLOAD_BYTES) {
       toast({
         title: "Image is too large",
@@ -152,8 +179,21 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
     const operation = ++operationRef.current;
     let multipartSession: { key: string; uploadId: string } | null = null;
     retryFileRef.current = file;
+    let recovery = existingRecovery ?? recoveryRef.current;
     manualPauseRef.current = false;
     offlineRef.current = kind === "video" && !navigator.onLine;
+    const restoredBytes = recovery?.multipart?.partSize
+      ? Math.min(file.size, recovery.completedParts.reduce((sum, part) => {
+        const partBytes = Math.min(
+          recovery!.multipart!.partSize,
+          file.size - (part.partNumber - 1) * recovery!.multipart!.partSize,
+        );
+        return sum + Math.max(0, partBytes);
+      }, 0))
+      : 0;
+    const initialPercent = kind === "video" && restoredBytes > 0
+      ? Math.min(99, Math.floor((restoredBytes / file.size) * 100))
+      : 0;
     if (kind === "video") onUploadStateChange?.(true);
     setFilename(file.name);
     setUploadedVideoUrl(null);
@@ -164,14 +204,55 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
     setRemainingBytes(kind === "video" ? file.size : null);
     setUploadPaused(offlineRef.current);
     publishProgress({
-      filename: file.name, percent: 0, active: true,
-      status: offlineRef.current ? "Paused · waiting for internet" : "Starting upload",
-      ...(kind === "video" ? { totalBytes: file.size, remainingBytes: file.size, paused: offlineRef.current } : {}),
+      filename: file.name, percent: initialPercent, active: true,
+      status: offlineRef.current
+        ? "Paused · waiting for internet"
+        : restoredBytes > 0 ? "Resuming saved upload" : "Starting upload",
+      ...(kind === "video" ? {
+        totalBytes: file.size,
+        remainingBytes: Math.max(0, file.size - restoredBytes),
+        paused: offlineRef.current,
+      } : {}),
     });
     try {
       let publicUrl: string;
       let previewUrl: string | undefined;
       if (kind === "video") {
+        if (authMode === "admin" && !recovery) {
+          const now = Date.now();
+          recovery = {
+            id: crypto.randomUUID(),
+            role: "admin",
+            target: recoveryTarget,
+            filename: file.name,
+            contentType: file.type || "application/octet-stream",
+            size: file.size,
+            lastModified: file.lastModified,
+            multipart: null,
+            completedParts: [],
+            metadata: recoveryMetadata ?? null,
+            createdAt: now,
+            updatedAt: now,
+          };
+          recoveryRef.current = recovery;
+        }
+        if (authMode === "admin" && recovery) {
+          recoveryRef.current = recovery;
+          if (recovery.multipart) {
+            multipartSession = { key: recovery.multipart.key, uploadId: recovery.multipart.uploadId };
+            multipartSessionRef.current = multipartSession;
+          }
+          if (!existingRecovery && !recovery.multipart) {
+            const current = transferRef.current;
+            if (current) publishProgress({ ...current, status: "Saving temporary recovery copy" });
+            await createVideoUploadRecovery(recovery, file);
+            if (recoveryMetadataRef.current) {
+              await updateVideoUploadRecovery(recovery.id, { metadata: recoveryMetadataRef.current });
+            }
+          } else if (!existingRecovery && recovery.multipart) {
+            await updateVideoUploadRecovery(recovery.id, { metadata: recoveryMetadata ?? recovery.metadata });
+          }
+        }
         const waitUntilResumed = async () => {
           while (
             operation === operationRef.current
@@ -221,12 +302,32 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
           }
           throw new Error("Upload cancelled");
         };
-        const session = await retryNetworkRequest(() => uploadApi("/api/uploads/multipart/start", {
-          filename: file.name,
-          contentType: file.type || "application/octet-stream",
-          size: file.size,
-        }));
+        let session: { key: string; uploadId: string; partSize: number };
+        const savedSession = recovery?.multipart;
+        if (
+          savedSession
+          && typeof savedSession.key === "string"
+          && typeof savedSession.uploadId === "string"
+          && Number.isInteger(savedSession.partSize)
+          && savedSession.partSize >= 5 * 1024 * 1024
+        ) {
+          session = { ...savedSession };
+        } else {
+          session = await retryNetworkRequest(() => uploadApi("/api/uploads/multipart/start", {
+            filename: file.name,
+            contentType: file.type || "application/octet-stream",
+            size: file.size,
+          }));
+          recovery = recovery
+            ? { ...recovery, multipart: { key: session.key, uploadId: session.uploadId, partSize: session.partSize } }
+            : null;
+          if (recovery) {
+            recoveryRef.current = recovery;
+            await updateVideoUploadRecovery(recovery.id, { multipart: recovery.multipart });
+          }
+        }
         multipartSession = { key: session.key, uploadId: session.uploadId };
+        multipartSessionRef.current = multipartSession;
         if (operation !== operationRef.current) throw new Error("Upload cancelled");
         if (
           typeof session.key !== "string"
@@ -357,13 +458,36 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
           throw lastError instanceof Error ? lastError : new Error(`Video part ${partNumber} failed`);
         };
 
-        const uploadedParts: Array<{ partNumber: number; etag: string } | undefined> = new Array(partCount);
+        const uploadedParts: Array<UploadedPartReceipt | undefined> = new Array(partCount);
+        for (const receipt of recovery?.completedParts ?? []) {
+          if (
+            Number.isInteger(receipt.partNumber)
+            && receipt.partNumber >= 1
+            && receipt.partNumber <= partCount
+            && typeof receipt.etag === "string"
+          ) uploadedParts[receipt.partNumber - 1] = receipt;
+        }
+        uploadedParts.forEach((receipt, index) => {
+          if (!receipt) return;
+          const offset = index * session.partSize;
+          loadedByPart.set(receipt.partNumber, Math.min(session.partSize, file.size - offset));
+        });
+        updateUploadProgress();
+        let saveReceipts = Promise.resolve();
         let nextPartNumber = 1;
         const uploadWorker = async () => {
           while (true) {
             const partNumber = nextPartNumber++;
             if (partNumber > partCount) return;
+            if (uploadedParts[partNumber - 1]) continue;
             uploadedParts[partNumber - 1] = await uploadPart(partNumber);
+            if (recovery) {
+              const completedParts = uploadedParts.filter((part): part is UploadedPartReceipt => !!part);
+              saveReceipts = saveReceipts.then(() =>
+                updateVideoUploadRecovery(recovery!.id, { completedParts }),
+              );
+              await saveReceipts;
+            }
           }
         };
         await Promise.all(
@@ -380,6 +504,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
         }));
         publicUrl = completed.publicUrl;
         multipartSession = null;
+        multipartSessionRef.current = null;
       } else {
         const imageUpload = await new Promise<{ publicUrl: string; previewUrl?: string }>((resolve, reject) => {
           const xhr = new XMLHttpRequest();
@@ -441,6 +566,10 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
       setStatusMessage(null);
       manualPauseRef.current = false;
       offlineRef.current = false;
+      if (recovery) {
+        await deleteVideoUploadRecovery(recovery.id).catch(() => {});
+        if (recoveryRef.current?.id === recovery.id) recoveryRef.current = null;
+      }
       onUploaded(publicUrl, previewUrl);
       if (kind === "video") setUploadedVideoUrl(publicUrl);
       publishProgress({
@@ -455,9 +584,6 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
           : file.name,
       });
     } catch (err: any) {
-      if (multipartSession) {
-        await uploadApi("/api/uploads/multipart/abort", multipartSession).catch(() => {});
-      }
       if (operation === operationRef.current) {
         const failureMessage = err?.message ?? "The transfer stopped. Retry to upload the file again.";
         const lastProgress = transferRef.current;
@@ -491,6 +617,16 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
     xhrsRef.current.clear();
     activeXhrs.forEach((xhr) => xhr.abort());
     activePartXhrsRef.current.clear();
+    const sessionToAbort = multipartSessionRef.current;
+    const recoveryToDelete = recoveryRef.current;
+    multipartSessionRef.current = null;
+    recoveryRef.current = null;
+    if (sessionToAbort) {
+      void uploadApi("/api/uploads/multipart/abort", sessionToAbort).catch(() => {});
+    }
+    if (recoveryToDelete) {
+      void deleteVideoUploadRecovery(recoveryToDelete.id).catch(() => {});
+    }
     if (kind === "video") onUploadStateChange?.(false);
     setProgress(null);
     setFilename(null);
@@ -528,6 +664,39 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
     if (current?.active) publishProgress({ ...current, paused: true, status: "Upload paused" });
     activePartXhrsRef.current.forEach((xhr) => xhr.abort());
   };
+
+  useEffect(() => {
+    const current = recoveryRef.current;
+    if (kind !== "video" || authMode !== "admin" || !current || !recoveryMetadata) return;
+    void updateVideoUploadRecovery(current.id, { metadata: recoveryMetadata }).catch(() => {});
+  }, [authMode, kind, recoveryMetadata]);
+
+  useEffect(() => {
+    if (!recoveryId || kind !== "video" || authMode !== "admin" || restoreStartedRef.current) return;
+    restoreStartedRef.current = true;
+    void getVideoUploadRecovery(recoveryId).then((stored) => {
+      if (!stored) {
+        setStatusMessage("The saved browser copy is missing. Choose the original file to start again.");
+        setUploadFailed(true);
+        setFilename("Upload needs the original file");
+        setProgress(0);
+        return;
+      }
+      const { recovery, file } = stored;
+      const restoredFile = new File([file], recovery.filename, {
+        type: recovery.contentType,
+        lastModified: recovery.lastModified,
+      });
+      recoveryRef.current = recovery;
+      retryFileRef.current = restoredFile;
+      void handleFile(restoredFile, recovery);
+    }).catch((error) => {
+      setStatusMessage(error instanceof Error ? error.message : "Could not restore this upload.");
+      setUploadFailed(true);
+      setFilename("Could not restore upload");
+      setProgress(0);
+    });
+  }, [authMode, kind, recoveryId]);
 
   return (
     <div className="space-y-2">
@@ -588,7 +757,7 @@ export function MediaUploader({ kind, authMode = "admin", onUploaded, onUploadSt
                     ? "Finishing upload…"
                     : uploadPaused
                       ? (offlineRef.current ? "Waiting for internet connection…" : "Paused")
-                      : transferRef.current?.status.includes("Connection interrupted")
+                      : transferRef.current?.status && transferRef.current.status !== "Uploading"
                         ? transferRef.current.status
                         : `${progress}%`}
           </p>
