@@ -103,6 +103,7 @@ export function MediaUploader({
   const [fileSizeBytes, setFileSizeBytes] = useState<number | null>(null);
   const [remainingBytes, setRemainingBytes] = useState<number | null>(null);
   const [uploadPaused, setUploadPaused] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
   const operationRef = useRef(0);
   const xhrsRef = useRef(new Set<XMLHttpRequest>());
   const activePartXhrsRef = useRef(new Set<XMLHttpRequest>());
@@ -111,6 +112,7 @@ export function MediaUploader({
   const resumeWaitersRef = useRef(new Set<() => void>());
   const transferRef = useRef<UploadProgressInfo | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dropZoneRef = useRef<HTMLDivElement>(null);
   const retryFileRef = useRef<File | null>(null);
   const recoveryRef = useRef<VideoUploadRecovery | null>(null);
   const multipartSessionRef = useRef<{ key: string; uploadId: string } | null>(null);
@@ -764,6 +766,32 @@ export function MediaUploader({
     activePartXhrsRef.current.forEach((xhr) => xhr.abort());
   };
 
+  const handleDroppedFile = (file?: File) => {
+    setDragOver(false);
+    if (!file || progress !== null) return;
+
+    const acceptedTypes = (accept ?? (kind === "video" ? VIDEO_FILE_ACCEPT : "image/*"))
+      .split(",")
+      .map((item) => item.trim().toLowerCase())
+      .filter(Boolean);
+    const fileName = file.name.toLowerCase();
+    const matchesAccept = acceptedTypes.length === 0 || acceptedTypes.some((type) => {
+      if (type.startsWith(".")) return fileName.endsWith(type);
+      if (type.endsWith("/*")) return file.type.toLowerCase().startsWith(type.slice(0, -1));
+      return file.type.toLowerCase() === type;
+    });
+
+    if (!matchesAccept) {
+      toast({
+        title: kind === "video" ? "Choose a video file" : "Choose an image file",
+        description: `This upload accepts: ${acceptedTypes.join(", ")}`,
+        variant: "destructive",
+      });
+      return;
+    }
+    handleFile(file);
+  };
+
   useEffect(() => {
     const current = recoveryRef.current;
     if (kind !== "video" || authMode !== "admin" || !current || !recoveryMetadata) return;
@@ -798,7 +826,27 @@ export function MediaUploader({
   }, [authMode, kind, recoveryId]);
 
   return (
-    <div className="space-y-2">
+    <div
+      ref={dropZoneRef}
+      className="space-y-2"
+      onDragEnter={(event) => {
+        event.preventDefault();
+        if (progress === null) setDragOver(true);
+      }}
+      onDragOver={(event) => {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = progress === null ? "copy" : "none";
+      }}
+      onDragLeave={(event) => {
+        if (!dropZoneRef.current?.contains(event.relatedTarget as Node | null)) {
+          setDragOver(false);
+        }
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        handleDroppedFile(event.dataTransfer.files[0]);
+      }}
+    >
       <input
         ref={inputRef}
         type="file"
@@ -811,9 +859,29 @@ export function MediaUploader({
         }}
       />
       {progress === null ? (
-        <Button type="button" data-testid={`button-choose-${kind}-upload`} variant="outline" className="gap-2 w-full" onClick={() => inputRef.current?.click()}>
-          <UploadCloud size={16} /> {label ?? `Upload ${kind === "video" ? "Video" : "Image"} to Wasabi`}
-        </Button>
+        <div className="relative">
+          <Button
+            type="button"
+            data-testid={`button-choose-${kind}-upload`}
+            variant="outline"
+            className={`gap-2 w-full ${kind === "video" ? "min-h-24 flex-col border-dashed py-5" : ""} ${dragOver ? "border-primary bg-primary/10 text-primary ring-2 ring-primary/30" : ""}`}
+            onClick={() => inputRef.current?.click()}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                inputRef.current?.click();
+              }
+            }}
+          >
+            <UploadCloud size={kind === "video" ? 22 : 16} />
+            <span>{label ?? `Upload ${kind === "video" ? "Video" : "Image"} to Wasabi`}</span>
+            {kind === "video" && (
+              <span className="text-xs font-normal text-muted-foreground">
+                {dragOver ? "Release to add this video" : "Drag and drop a video here, or click to browse"}
+              </span>
+            )}
+          </Button>
+        </div>
       ) : (
         <div className="space-y-2 border border-border/50 rounded-lg p-3 bg-muted/20">
           <div className="flex items-center justify-between gap-2 text-sm">
