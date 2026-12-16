@@ -5,6 +5,7 @@ import {
   DeleteObjectCommand,
   DeleteObjectsCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   CreateMultipartUploadCommand,
   UploadPartCommand,
   CompleteMultipartUploadCommand,
@@ -112,6 +113,79 @@ export async function headObject(key: string, signal?: AbortSignal) {
   return client().send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }), {
     abortSignal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(30_000)]),
   });
+}
+
+function safeVideoFilename(originalName: string): string {
+  return originalName.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(-80);
+}
+
+async function sha256ForStoredVideo(key: string): Promise<string> {
+  const { body } = await getObject(key, AbortSignal.timeout(30 * 60 * 1000));
+  const hash = createHash("sha256");
+  for await (const chunk of body) {
+    hash.update(chunk as Buffer);
+  }
+  return hash.digest("hex");
+}
+
+export async function findHashIndexedVideoDuplicate(
+  sha256: string,
+  size: number,
+): Promise<{ key: string; publicUrl: string; size: number } | null> {
+  let continuationToken: string | undefined;
+  do {
+    const page = await client().send(new ListObjectsV2Command({
+      Bucket: BUCKET,
+      Prefix: `videos/by-hash/${sha256}/`,
+      ContinuationToken: continuationToken,
+      MaxKeys: 100,
+    }));
+    const match = page.Contents?.find((object) => object.Key && object.Size === size);
+    if (match?.Key) {
+      return { key: match.Key, publicUrl: publicUrlFor(match.Key), size };
+    }
+    continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (continuationToken);
+  return null;
+}
+
+/** Find exact duplicates from hash-indexed uploads and legacy same-name/size uploads. */
+export async function findVideoDuplicate(
+  sha256: string,
+  size: number,
+  originalName: string,
+): Promise<{ key: string; publicUrl: string; size: number } | null> {
+  if (!isWasabiConfigured) throw new Error("Wasabi not configured");
+
+  const indexedDuplicate = await findHashIndexedVideoDuplicate(sha256, size);
+  if (indexedDuplicate) return indexedDuplicate;
+
+  const safeName = safeVideoFilename(originalName);
+  if (!safeName) return null;
+  let continuationToken: string | undefined;
+  do {
+    const page = await client().send(new ListObjectsV2Command({
+      Bucket: BUCKET,
+      Prefix: "videos/",
+      ContinuationToken: continuationToken,
+      MaxKeys: 1000,
+    }));
+    const candidates = (page.Contents ?? []).filter((object) =>
+      object.Key
+      && !object.Key.startsWith("videos/by-hash/")
+      && object.Size === size
+      && object.Key.endsWith(`-${safeName}`),
+    );
+    for (const candidate of candidates) {
+      if (!candidate.Key) continue;
+      if (await sha256ForStoredVideo(candidate.Key) === sha256) {
+        return { key: candidate.Key, publicUrl: publicUrlFor(candidate.Key), size };
+      }
+    }
+    continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (continuationToken);
+
+  return null;
 }
 
 export async function getObject(

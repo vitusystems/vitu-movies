@@ -14,6 +14,7 @@ export interface VideoUploadRecovery {
   size: number;
   lastModified: number;
   multipart: { key: string; uploadId: string; partSize: number } | null;
+  sha256?: string;
   completedParts: UploadedPartReceipt[];
   metadata: unknown;
   createdAt: number;

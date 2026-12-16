@@ -1533,6 +1533,29 @@ paths:
               schema:
                 $ref: "#/components/schemas/MultipartUploadStartResponse"
 
+  /uploads/duplicates/check:
+    post:
+      operationId: checkVideoUploadDuplicate
+      tags: [uploads]
+      summary: Check whether an identical video already exists in Wasabi
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VideoDuplicateCheckInput"
+      responses:
+        "200":
+          description: Duplicate check result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoDuplicateCheckResponse"
+        "401":
+          description: Admin or VJ authentication required
+        "503":
+          description: Video storage is not configured
+
   /uploads/multipart/part-url:
     post:
       operationId: presignMultipartUploadPart
@@ -2439,11 +2462,16 @@ components:
           type: integer
           minimum: 1
           maximum: 5497558138880
-      required: [filename, contentType, size]
+        sha256:
+          type: string
+          pattern: "^[a-f0-9]{64}$"
+      required: [filename, contentType, size, sha256]
 
     MultipartUploadStartResponse:
       type: object
       properties:
+        duplicate:
+          type: boolean
         uploadId:
           type: string
         key:
@@ -2452,7 +2480,36 @@ components:
           type: string
         partSize:
           type: integer
-      required: [uploadId, key, publicUrl, partSize]
+      required: [duplicate, key, publicUrl]
+
+    VideoDuplicateCheckInput:
+      type: object
+      properties:
+        filename:
+          type: string
+          minLength: 1
+          maxLength: 255
+        size:
+          type: integer
+          minimum: 1
+          maximum: 5497558138880
+        sha256:
+          type: string
+          pattern: "^[a-f0-9]{64}$"
+      required: [filename, size, sha256]
+
+    VideoDuplicateCheckResponse:
+      type: object
+      properties:
+        duplicate:
+          type: boolean
+        key:
+          type: string
+        publicUrl:
+          type: string
+        size:
+          type: integer
+      required: [duplicate]
 
     MultipartUploadPartUrlBody:
       type: object

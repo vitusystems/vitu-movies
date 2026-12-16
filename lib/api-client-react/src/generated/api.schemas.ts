@@ -231,13 +231,38 @@ export interface MultipartUploadStartBody {
    * @maximum 5497558138880
    */
   size: number;
+  /** @pattern ^[a-f0-9]{64}$ */
+  sha256: string;
 }
 
 export interface MultipartUploadStartResponse {
-  uploadId: string;
+  duplicate: boolean;
+  uploadId?: string;
   key: string;
   publicUrl: string;
-  partSize: number;
+  partSize?: number;
+}
+
+export interface VideoDuplicateCheckInput {
+  /**
+   * @minLength 1
+   * @maxLength 255
+   */
+  filename: string;
+  /**
+   * @minimum 1
+   * @maximum 5497558138880
+   */
+  size: number;
+  /** @pattern ^[a-f0-9]{64}$ */
+  sha256: string;
+}
+
+export interface VideoDuplicateCheckResponse {
+  duplicate: boolean;
+  key?: string;
+  publicUrl?: string;
+  size?: number;
 }
 
 export interface MultipartUploadPartUrlBody {

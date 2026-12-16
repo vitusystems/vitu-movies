@@ -111,6 +111,8 @@ import type {
   User,
   UserDownloadHistoryResponse,
   UserModerationInput,
+  VideoDuplicateCheckInput,
+  VideoDuplicateCheckResponse,
   VjAnalytics,
   VjEarnings,
   VjLoginBody,
@@ -6153,6 +6155,96 @@ export const useStartMultipartUpload = <
   TContext
 > => {
   return useMutation(getStartMultipartUploadMutationOptions(options));
+};
+
+/**
+ * @summary Check whether an identical video already exists in Wasabi
+ */
+export const getCheckVideoUploadDuplicateUrl = () => {
+  return `/api/uploads/duplicates/check`;
+};
+
+export const checkVideoUploadDuplicate = async (
+  videoDuplicateCheckInput: VideoDuplicateCheckInput,
+  options?: RequestInit,
+): Promise<VideoDuplicateCheckResponse> => {
+  return customFetch<VideoDuplicateCheckResponse>(
+    getCheckVideoUploadDuplicateUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(videoDuplicateCheckInput),
+    },
+  );
+};
+
+export const getCheckVideoUploadDuplicateMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof checkVideoUploadDuplicate>>,
+    TError,
+    { data: BodyType<VideoDuplicateCheckInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof checkVideoUploadDuplicate>>,
+  TError,
+  { data: BodyType<VideoDuplicateCheckInput> },
+  TContext
+> => {
+  const mutationKey = ["checkVideoUploadDuplicate"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof checkVideoUploadDuplicate>>,
+    { data: BodyType<VideoDuplicateCheckInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return checkVideoUploadDuplicate(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CheckVideoUploadDuplicateMutationResult = NonNullable<
+  Awaited<ReturnType<typeof checkVideoUploadDuplicate>>
+>;
+export type CheckVideoUploadDuplicateMutationBody =
+  BodyType<VideoDuplicateCheckInput>;
+export type CheckVideoUploadDuplicateMutationError = ErrorType<void>;
+
+/**
+ * @summary Check whether an identical video already exists in Wasabi
+ */
+export const useCheckVideoUploadDuplicate = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof checkVideoUploadDuplicate>>,
+    TError,
+    { data: BodyType<VideoDuplicateCheckInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof checkVideoUploadDuplicate>>,
+  TError,
+  { data: BodyType<VideoDuplicateCheckInput> },
+  TContext
+> => {
+  return useMutation(getCheckVideoUploadDuplicateMutationOptions(options));
 };
 
 /**

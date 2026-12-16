@@ -1692,17 +1692,47 @@ export const RetryUploadedStreamingBody = zod.object({
 
 export const startMultipartUploadBodySizeMax = 5497558138880;
 
+export const startMultipartUploadBodySha256RegExp = new RegExp(
+  "^[a-f0-9]{64}$",
+);
+
 export const StartMultipartUploadBody = zod.object({
   filename: zod.string().min(1),
   contentType: zod.string().min(1),
   size: zod.number().min(1).max(startMultipartUploadBodySizeMax),
+  sha256: zod.string().regex(startMultipartUploadBodySha256RegExp),
 });
 
 export const StartMultipartUploadResponse = zod.object({
-  uploadId: zod.string(),
+  duplicate: zod.boolean(),
+  uploadId: zod.string().optional(),
   key: zod.string(),
   publicUrl: zod.string(),
-  partSize: zod.number(),
+  partSize: zod.number().optional(),
+});
+
+/**
+ * @summary Check whether an identical video already exists in Wasabi
+ */
+export const checkVideoUploadDuplicateBodyFilenameMax = 255;
+
+export const checkVideoUploadDuplicateBodySizeMax = 5497558138880;
+
+export const checkVideoUploadDuplicateBodySha256RegExp = new RegExp(
+  "^[a-f0-9]{64}$",
+);
+
+export const CheckVideoUploadDuplicateBody = zod.object({
+  filename: zod.string().min(1).max(checkVideoUploadDuplicateBodyFilenameMax),
+  size: zod.number().min(1).max(checkVideoUploadDuplicateBodySizeMax),
+  sha256: zod.string().regex(checkVideoUploadDuplicateBodySha256RegExp),
+});
+
+export const CheckVideoUploadDuplicateResponse = zod.object({
+  duplicate: zod.boolean(),
+  key: zod.string().optional(),
+  publicUrl: zod.string().optional(),
+  size: zod.number().optional(),
 });
 
 /**

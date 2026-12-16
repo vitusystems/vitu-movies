@@ -6,6 +6,8 @@ import {
   CompleteMultipartUploadResponse,
   PresignMultipartUploadPartBody,
   PresignMultipartUploadPartResponse,
+  CheckVideoUploadDuplicateBody,
+  CheckVideoUploadDuplicateResponse,
   StartMultipartUploadBody,
   StartMultipartUploadResponse,
 } from "@workspace/api-zod";
@@ -13,6 +15,8 @@ import {
   abortMultipartUpload,
   completeMultipartUpload,
   createMultipartUpload,
+  findVideoDuplicate,
+  findHashIndexedVideoDuplicate,
   headObject,
   isValidVideoKey,
   isWasabiConfigured,
@@ -140,6 +144,31 @@ router.post("/presign", requireAdminOrSubAdmin, async (req, res) => {
   }
 });
 
+router.post("/duplicates/check", requireAdminOrSubAdmin, async (req: SubAdminAuthedRequest, res): Promise<void> => {
+  if (!isWasabiConfigured) {
+    res.status(503).json({ error: "Storage not configured" });
+    return;
+  }
+  const parsed = CheckVideoUploadDuplicateBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  try {
+    const duplicate = await findVideoDuplicate(
+      parsed.data.sha256,
+      parsed.data.size,
+      parsed.data.filename,
+    );
+    res.json(CheckVideoUploadDuplicateResponse.parse(duplicate
+      ? { duplicate: true, ...duplicate }
+      : { duplicate: false }));
+  } catch (err) {
+    req.log?.error?.({ err }, "video duplicate check failed");
+    res.status(500).json({ error: "Could not check storage for an identical video" });
+  }
+});
+
 router.post("/multipart/start", requireAdminOrSubAdmin, async (req: SubAdminAuthedRequest, res): Promise<void> => {
   if (!isWasabiConfigured) {
     res.status(503).json({ error: "Storage not configured" });
@@ -154,13 +183,24 @@ router.post("/multipart/start", requireAdminOrSubAdmin, async (req: SubAdminAuth
     res.status(400).json({ error: "Video size must be a valid integer" });
     return;
   }
-  const key = makeKey("videos", parsed.data.filename);
   try {
-    const uploadId = await createMultipartUpload(key, parsed.data.contentType);
+    const duplicate = await findHashIndexedVideoDuplicate(parsed.data.sha256, parsed.data.size);
+    if (duplicate) {
+      res.json(StartMultipartUploadResponse.parse({
+        duplicate: true,
+        key: duplicate.key,
+        publicUrl: duplicate.publicUrl,
+      }));
+      return;
+    }
+    const extension = parsed.data.filename.match(/\.([a-zA-Z0-9]{1,8})$/)?.[1]?.toLowerCase() ?? "mp4";
+    const hashedKey = `videos/by-hash/${parsed.data.sha256}/source.${extension}`;
+    const uploadId = await createMultipartUpload(hashedKey, parsed.data.contentType);
     res.status(200).json(StartMultipartUploadResponse.parse({
+      duplicate: false,
       uploadId,
-      key,
-      publicUrl: publicUrlFor(key),
+      key: hashedKey,
+      publicUrl: publicUrlFor(hashedKey),
       partSize: multipartVideoPartSizeForFile(parsed.data.size),
     }));
   } catch (err) {

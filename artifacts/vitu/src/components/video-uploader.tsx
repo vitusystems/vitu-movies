@@ -2,6 +2,8 @@ import { useEffect, useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { UploadCloud, X, CheckCircle2, Pause, Play } from "lucide-react";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import { useToast } from "@/hooks/use-toast";
 import {
   createVideoUploadRecovery,
@@ -42,6 +44,28 @@ function formatFileSize(bytes: number): string {
   return `${value.toFixed(value >= 100 ? 0 : 1)} ${units[unit]}`;
 }
 
+async function hashFileSha256(file: File, isCancelled: () => boolean): Promise<string> {
+  const reader = file.stream().getReader();
+  const hash = sha256.create();
+  let bytesSinceYield = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (isCancelled()) throw new Error("Upload cancelled");
+      hash.update(value);
+      bytesSinceYield += value.byteLength;
+      if (bytesSinceYield >= 16 * 1024 * 1024) {
+        bytesSinceYield = 0;
+        await new Promise((resolve) => window.setTimeout(resolve, 0));
+      }
+    }
+    return bytesToHex(hash.digest());
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
 interface Props {
   kind: "video" | "image";
   /** Either an admin token or VJ token will be attached automatically */
@@ -71,6 +95,7 @@ export function MediaUploader({
   const [progress, setProgress] = useState<number | null>(null);
   const [filename, setFilename] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [duplicateFound, setDuplicateFound] = useState(false);
   const [uploadFailed, setUploadFailed] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -198,6 +223,7 @@ export function MediaUploader({
     setFilename(file.name);
     setUploadedVideoUrl(null);
     setDone(false);
+    setDuplicateFound(false);
     setUploadFailed(false);
     setFinalizing(false);
     setFileSizeBytes(kind === "video" ? file.size : null);
@@ -242,14 +268,7 @@ export function MediaUploader({
             multipartSession = { key: recovery.multipart.key, uploadId: recovery.multipart.uploadId };
             multipartSessionRef.current = multipartSession;
           }
-          if (!existingRecovery && !recovery.multipart) {
-            const current = transferRef.current;
-            if (current) publishProgress({ ...current, status: "Saving temporary recovery copy" });
-            await createVideoUploadRecovery(recovery, file);
-            if (recoveryMetadataRef.current) {
-              await updateVideoUploadRecovery(recovery.id, { metadata: recoveryMetadataRef.current });
-            }
-          } else if (!existingRecovery && recovery.multipart) {
+          if (!existingRecovery && recovery.multipart) {
             await updateVideoUploadRecovery(recovery.id, { metadata: recoveryMetadata ?? recovery.metadata });
           }
         }
@@ -302,6 +321,68 @@ export function MediaUploader({
           }
           throw new Error("Upload cancelled");
         };
+        let fileSha256 = recovery?.sha256;
+        if (!fileSha256) {
+          const current = transferRef.current;
+          if (current) publishProgress({ ...current, status: "Checking this video for duplicates" });
+          fileSha256 = await hashFileSha256(file, () => operation !== operationRef.current);
+          if (recovery) {
+            recovery = { ...recovery, sha256: fileSha256 };
+            recoveryRef.current = recovery;
+            if (existingRecovery) {
+              await updateVideoUploadRecovery(recovery.id, { sha256: fileSha256 });
+            }
+          }
+        }
+        const finishDuplicate = async (existingUrl: string) => {
+          if (multipartSession) {
+            await uploadApi("/api/uploads/multipart/abort", multipartSession).catch(() => {});
+            multipartSession = null;
+            multipartSessionRef.current = null;
+          }
+          if (recovery) {
+            await deleteVideoUploadRecovery(recovery.id).catch(() => {});
+            if (recoveryRef.current?.id === recovery.id) recoveryRef.current = null;
+          }
+          if (operation !== operationRef.current) return;
+          setProgress(100);
+          setFinalizing(false);
+          setDone(true);
+          setDuplicateFound(true);
+          setUploadFailed(false);
+          setStatusMessage(null);
+          manualPauseRef.current = false;
+          offlineRef.current = false;
+          onUploaded(existingUrl);
+          setUploadedVideoUrl(existingUrl);
+          publishProgress({
+            filename: file.name, percent: 100, active: false,
+            status: "Identical video found · URL filled",
+            totalBytes: file.size, remainingBytes: 0, paused: false,
+          });
+          onUploadStateChange?.(false);
+          toast({
+            title: "Duplicate video found",
+            description: "The existing Wasabi video URL has been filled in. No upload was needed.",
+          });
+        };
+        const duplicateCheck = await retryNetworkRequest(() => uploadApi("/api/uploads/duplicates/check", {
+          filename: file.name,
+          size: file.size,
+          sha256: fileSha256,
+        }));
+        if (duplicateCheck.duplicate && typeof duplicateCheck.publicUrl === "string") {
+          await finishDuplicate(duplicateCheck.publicUrl);
+          return;
+        }
+        if (recovery && !existingRecovery && !recovery.multipart) {
+          const current = transferRef.current;
+          if (current) publishProgress({ ...current, status: "Saving temporary recovery copy" });
+          await createVideoUploadRecovery(recovery, file);
+          if (recoveryMetadataRef.current) {
+            await updateVideoUploadRecovery(recovery.id, { metadata: recoveryMetadataRef.current });
+          }
+        }
         let session: { key: string; uploadId: string; partSize: number };
         const savedSession = recovery?.multipart;
         if (
@@ -313,11 +394,28 @@ export function MediaUploader({
         ) {
           session = { ...savedSession };
         } else {
-          session = await retryNetworkRequest(() => uploadApi("/api/uploads/multipart/start", {
+          const started = await retryNetworkRequest(() => uploadApi("/api/uploads/multipart/start", {
             filename: file.name,
             contentType: file.type || "application/octet-stream",
             size: file.size,
+            sha256: fileSha256,
           }));
+          if (started.duplicate && typeof started.publicUrl === "string") {
+            await finishDuplicate(started.publicUrl);
+            return;
+          }
+          if (
+            typeof started.key !== "string"
+            || typeof started.uploadId !== "string"
+            || !Number.isInteger(started.partSize)
+          ) {
+            throw new Error("The server returned an invalid multipart upload session");
+          }
+          session = {
+            key: started.key,
+            uploadId: started.uploadId,
+            partSize: started.partSize,
+          };
           recovery = recovery
             ? { ...recovery, multipart: { key: session.key, uploadId: session.uploadId, partSize: session.partSize } }
             : null;
@@ -635,6 +733,7 @@ export function MediaUploader({
     setUploadPaused(false);
     setUploadedVideoUrl(null);
     setDone(false);
+    setDuplicateFound(false);
     setUploadFailed(false);
     setFinalizing(false);
     retryFileRef.current = null;
@@ -749,8 +848,8 @@ export function MediaUploader({
             </p>
           )}
           <p data-testid="status-upload-progress" className="text-xs text-muted-foreground tabular-nums">
-             {done
-                ? "Uploaded"
+              {done
+                 ? (duplicateFound ? "Identical file found in Wasabi · URL filled" : "Uploaded")
                 : uploadFailed
                   ? `Upload failed at ${progress}%`
                   : finalizing
