@@ -182,12 +182,12 @@ export default function Home() {
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.7 }}
-                className="absolute inset-0 z-0"
+                className="absolute inset-0 z-0 bg-black/20"
               >
                 <img
                   src={heroMovie.imageUrl}
                   alt={heroMovie.title}
-                  className="w-full h-full object-cover object-top opacity-100 md:opacity-75"
+                  className="h-full w-full max-w-full object-contain object-top opacity-100 md:object-cover md:opacity-75"
                 />
                 <div className="absolute inset-0 hidden bg-gradient-to-t from-background via-background/50 to-transparent md:block" />
                 <div className="absolute inset-0 hidden bg-gradient-to-r from-background/70 via-background/20 to-transparent md:block" />
