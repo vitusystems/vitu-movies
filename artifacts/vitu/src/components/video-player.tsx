@@ -810,6 +810,7 @@ export function VideoPlayer({
         className="w-full h-full object-contain"
         onTimeUpdate={handleTimeUpdate}
         onLoadedMetadata={handleLoadedMetadata}
+        onLoadedData={handlePlaybackReady}
         onCanPlay={handlePlaybackReady}
         onPlay={() => setIsPlaying(true)}
         onPause={() => {
