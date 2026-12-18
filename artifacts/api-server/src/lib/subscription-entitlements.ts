@@ -13,6 +13,7 @@ const PLAN_DAYS: Record<string, number> = {
 
 const WEEKLY_PLANS = new Set(["1week", "3weeks"]);
 const UNLIMITED_PLANS = new Set(["1month", "1year", "lifetime"]);
+const OFFLINE_DOWNLOAD_PLANS = new Set(["3days", "1week", "3weeks", "1month", "1year", "lifetime"]);
 
 export function normalizePlanDuration(plan: string | null | undefined): string | null {
   if (!plan) return null;
@@ -28,12 +29,12 @@ export function getPlanDurationDays(plan: string | null | undefined): number | u
 }
 
 export function canDownloadWithPlan(plan: string | null | undefined): boolean {
-  return normalizePlanDuration(plan) !== null;
+  return OFFLINE_DOWNLOAD_PLANS.has(normalizePlanDuration(plan) ?? "");
 }
 
 export function downloadLimitForUser(user: Pick<User, "subscriptionPlan" | "subscriptionSource">): number | null {
   const duration = normalizePlanDuration(user.subscriptionPlan);
-  return duration ? null : 0;
+  return duration && OFFLINE_DOWNLOAD_PLANS.has(duration) ? null : 0;
 }
 
 export function subscriptionPeriodStartedAt(

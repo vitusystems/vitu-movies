@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { planAllowsOfflineDownloads } from "@/hooks/use-subscription";
 
 interface Plan {
   id: number;
@@ -388,10 +389,17 @@ export default function Subscribe() {
                             <span className="text-sm text-gray-300">{deviceAllowance}</span>
                           </li>
                           <li className="flex items-start gap-3">
-                            <CheckCircle2 className="text-primary mt-0.5" size={18} />
-                            <span className="text-sm text-gray-300">
-                              Unlimited offline downloads included
-                            </span>
+                            {planAllowsOfflineDownloads(plan.duration) ? (
+                              <>
+                                <CheckCircle2 className="text-primary mt-0.5" size={18} />
+                                <span className="text-sm text-gray-300">Unlimited offline downloads</span>
+                              </>
+                            ) : (
+                              <>
+                                <CircleX className="text-muted-foreground mt-0.5" size={18} />
+                                <span className="text-sm text-muted-foreground">Offline downloads start with the 3-day plan</span>
+                              </>
+                            )}
                           </li>
                         </ul>
                       </CardContent>

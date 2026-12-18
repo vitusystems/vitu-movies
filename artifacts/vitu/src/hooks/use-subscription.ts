@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useAuth, useUser } from "@clerk/react";
 
 const DOWNLOAD_ELIGIBLE_PLANS = new Set([
-  "4hours", "1day", "3days", "1week", "3weeks", "1month", "1year", "lifetime",
+  "3days", "1week", "3weeks", "1month", "1year", "lifetime",
 ]);
 
 function normalizePlan(plan: string): string | null {
@@ -10,6 +10,10 @@ function normalizePlan(plan: string): string | null {
   return [...DOWNLOAD_ELIGIBLE_PLANS]
     .sort((left, right) => right.length - left.length)
     .find((duration) => normalized === duration || normalized.startsWith(duration)) ?? null;
+}
+
+export function planAllowsOfflineDownloads(plan: string | null | undefined): boolean {
+  return !!plan && DOWNLOAD_ELIGIBLE_PLANS.has(normalizePlan(plan) ?? "");
 }
 
 export interface UserSubscription {
@@ -68,7 +72,7 @@ export function useSubscription(): UserSubscription {
 
         const isExpired = expiresAt ? new Date(expiresAt) < new Date() : false;
         const activeSubscription = isSubscribed && !isExpired;
-        const canDownload = activeSubscription && !!plan && DOWNLOAD_ELIGIBLE_PLANS.has(normalizePlan(plan) ?? "");
+        const canDownload = activeSubscription && planAllowsOfflineDownloads(plan);
 
         setData({ isSubscribed: activeSubscription, plan, expiresAt, canDownload, isLoading: false });
       } catch {

@@ -229,7 +229,7 @@ export default function MovieDetailsScreen() {
     if (!isDownloadEligible(sub.data.plan)) {
       Alert.alert(
         "Download unavailable",
-        "Downloads are included with every active subscription plan. Check that your subscription is active.",
+        "Offline downloads are available with an active 3-day plan or longer.",
         [
           { text: "Cancel", style: "cancel" },
           { text: "View plans", onPress: () => router.push("/subscribe") },
@@ -360,7 +360,7 @@ export default function MovieDetailsScreen() {
           <Text style={[styles.meta, { color: colors.mutedForeground }]}>
             {[m.year, m.genre, m.rating, m.duration].filter(Boolean).join("  ·  ")}
           </Text>
-          {sub.data?.isSubscribed && sub.data.downloadLimit === null ? (
+            {sub.data?.isSubscribed && isDownloadEligible(sub.data.plan) && sub.data.downloadLimit === null ? (
             <Text style={[styles.meta, { color: colors.primary, marginTop: 4 }]}>Unlimited downloads</Text>
           ) : sub.data?.isSubscribed
             && sub.data.downloadLimit !== undefined
@@ -379,18 +379,20 @@ export default function MovieDetailsScreen() {
                 {playing ? "Restart" : "Watch"}
               </Text>
             </RemotePressable>
-            <RemotePressable
-              onPress={onDownload}
-              style={[styles.actionBtnSec, { backgroundColor: colors.card, borderColor: colors.border }, isTV && styles.tvDownloadBtn]}
-              accessibilityRole="button"
-              accessibilityLabel={dlStatus.state === "done" ? "Remove download" : "Download movie"}
-            >
-              {dlStatus.state === "downloading" ? (
-                <ActivityIndicator color={colors.primary} size="small" />
-              ) : (
-                <Feather name={downloadIcon} size={18} color={downloadColor} />
-              )}
-            </RemotePressable>
+            {(dlStatus.state === "done" || (sub.data?.isSubscribed && isDownloadEligible(sub.data.plan))) && (
+              <RemotePressable
+                onPress={onDownload}
+                style={[styles.actionBtnSec, { backgroundColor: colors.card, borderColor: colors.border }, isTV && styles.tvDownloadBtn]}
+                accessibilityRole="button"
+                accessibilityLabel={dlStatus.state === "done" ? "Remove download" : "Download movie"}
+              >
+                {dlStatus.state === "downloading" ? (
+                  <ActivityIndicator color={colors.primary} size="small" />
+                ) : (
+                  <Feather name={downloadIcon} size={18} color={downloadColor} />
+                )}
+              </RemotePressable>
+            )}
           </View>
 
           {dlStatus.state === "downloading" ? (

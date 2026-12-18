@@ -27,7 +27,7 @@ export type DownloadStatus =
   | { state: "done"; localUri: string }
   | { state: "error"; message: string };
 
-const DOWNLOAD_ELIGIBLE_PLANS = ["4hours", "1day", "3days", "1week", "3weeks", "1month", "1year", "lifetime"];
+const DOWNLOAD_ELIGIBLE_PLANS = ["3days", "1week", "3weeks", "1month", "1year", "lifetime"];
 
 export function isDownloadEligible(plan: string | null | undefined): boolean {
   if (!plan) return false;

@@ -626,7 +626,7 @@ router.post("/:id/download", async (req, res) => {
     return res.status(403).json({ error: "An active subscription is required to download.", code: "SUBSCRIPTION_REQUIRED" });
   }
   if (!canDownloadWithPlan(user.subscriptionPlan)) {
-    return res.status(403).json({ error: "Downloads are included with every active subscription plan.", code: "DOWNLOAD_NOT_INCLUDED" });
+    return res.status(403).json({ error: "Offline downloads are available with active plans of 3 days or longer.", code: "DOWNLOAD_NOT_INCLUDED" });
   }
 
   const [movie] = await db
@@ -666,7 +666,7 @@ router.post("/:id/download", async (req, res) => {
   });
   if (!downloadAllowed) {
     return res.status(403).json({
-      error: "An active subscription with downloads is required.",
+      error: "Offline downloads require an active subscription of 3 days or longer.",
       code: "SUBSCRIPTION_REQUIRED",
     });
   }

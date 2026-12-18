@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
 import { useUser } from "@/lib/user";
+import { isDownloadEligible } from "@/lib/downloads";
 import {
   customFetch,
   useGetUserSubscription,
@@ -89,7 +90,7 @@ export default function SubscribeScreen() {
     >
       <Text style={[styles.h1, { color: colors.foreground }]}>Choose a plan</Text>
       <Text style={[styles.sub, { color: colors.mutedForeground }]}>
-        Unlock unlimited streaming and downloads.
+        Unlimited streaming. Offline downloads start with the 3-day plan.
       </Text>
 
       {subStatus.data?.isSubscribed ? (
@@ -136,7 +137,9 @@ export default function SubscribeScreen() {
                   {p.duration} · {deviceAllowance(p.duration)}
                 </Text>
                 <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 11, marginTop: 3 }}>
-                  Unlimited offline downloads included
+                  {isDownloadEligible(p.duration)
+                    ? "Unlimited offline downloads included"
+                    : "Offline downloads start with the 3-day plan"}
                 </Text>
               </View>
               <View style={{ alignItems: "flex-end" }}>
