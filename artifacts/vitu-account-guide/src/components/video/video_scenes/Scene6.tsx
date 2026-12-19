@@ -1,40 +1,43 @@
-import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { VituDevice } from '../AccountPhone';
+import { VituWebScreen } from '../WebAppScreens';
 
 export function Scene6() {
   return (
     <motion.section
-      className="scene app-journey-scene"
-      initial={{ opacity: 1, clipPath: 'circle(18% at 50% 56%)' }}
-      animate={{ opacity: 1, clipPath: 'circle(120% at 50% 56%)' }}
+      className="scene web-journey-scene"
+      initial={{ opacity: 1, clipPath: 'circle(15% at 50% 49%)' }}
+      animate={{ opacity: 1, clipPath: 'circle(120% at 50% 49%)' }}
       exit={{ opacity: 1 }}
       transition={{ duration: 0.56, ease: [0.16, 1, 0.3, 1] }}
     >
       <motion.p
-        className="journey-caption-kicker"
-        initial={{ opacity: 0, x: -12 }}
+        className="web-scene-kicker"
+        initial={{ opacity: 0, x: -10 }}
         animate={{ opacity: 1, x: 0 }}
-        transition={{ delay: 0.32, duration: 0.4 }}
+        transition={{ delay: 0.28, duration: 0.36 }}
       >
-        05 / PROFILE
+        05 / MY PROFILE
       </motion.p>
       <motion.div
-        className="journey-phone-slot journey-phone-profile"
-        initial={{ scale: 0.99, y: 20 }}
-        animate={{ scale: [0.99, 1, 1.008], y: [20, 0, -4] }}
-        transition={{ duration: 3.77, ease: 'easeInOut', times: [0, 0.36, 1] }}
+        className="web-screen-world"
+        initial={{ scale: 0.99, y: 17 }}
+        animate={{ scale: [0.99, 1, 1.01], y: [17, 0, -3] }}
+        transition={{ duration: 3.75, ease: 'easeInOut', times: [0, 0.34, 1] }}
       >
-        <VituDevice screen="profile" focus="profile-library" focusDelay={1.15} />
+        <VituWebScreen
+          screen="profile"
+          focus="profile-account"
+          extraFocus={{ area: 'profile-subscription', delay: 1.7, duration: 1.5 }}
+        />
       </motion.div>
-      <motion.div
-        className="journey-caption"
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: [0, 1, 1, 0], y: [10, 0, 0, -5] }}
-        transition={{ delay: 2.1, duration: 1.35, times: [0, 0.18, 0.8, 1] }}
+      <motion.p
+        className="web-scene-caption web-scene-caption-small"
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: [0, 1, 1, 0], y: [8, 0, 0, -5] }}
+        transition={{ delay: 1.55, duration: 1.85, times: [0, 0.18, 0.82, 1] }}
       >
-        Your profile, subscription, and library.
-      </motion.div>
+        My Profile: account info, email, and subscription.
+      </motion.p>
     </motion.section>
   );
 }

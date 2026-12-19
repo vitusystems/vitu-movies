@@ -3,12 +3,12 @@ import { ChevronDown, ChevronUp, Pause, Play, Repeat, Volume2, VolumeX } from 'l
 import VideoTemplate, { SCENE_DURATIONS } from './VideoTemplate';
 
 const DETAILS = [
-  { name: 'App launch', path: 'src/components/video/video_scenes/Scene1.tsx' },
-  { name: 'Home', path: 'src/components/video/video_scenes/Scene2.tsx' },
-  { name: 'Guest profile', path: 'src/components/video/video_scenes/Scene3.tsx' },
-  { name: 'Sign in', path: 'src/components/video/video_scenes/Scene4.tsx' },
-  { name: 'Choose sign-in method', path: 'src/components/video/video_scenes/Scene5.tsx' },
-  { name: 'Profile', path: 'src/components/video/video_scenes/Scene6.tsx' },
+  { name: 'Website Home', path: 'src/components/video/video_scenes/Scene1.tsx' },
+  { name: 'Open Sign In', path: 'src/components/video/video_scenes/Scene2.tsx' },
+  { name: 'Sign-in options', path: 'src/components/video/video_scenes/Scene3.tsx' },
+  { name: 'Email sign-in', path: 'src/components/video/video_scenes/Scene4.tsx' },
+  { name: 'Post-sign-in route', path: 'src/components/video/video_scenes/Scene5.tsx' },
+  { name: 'My Profile', path: 'src/components/video/video_scenes/Scene6.tsx' },
 ];
 const FULL_KEYS = Object.keys(SCENE_DURATIONS);
 

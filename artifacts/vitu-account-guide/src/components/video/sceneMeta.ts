@@ -16,10 +16,10 @@ export interface SceneDetails {
 }
 
 export const SCENE_DETAILS: Record<string, SceneDetails> = {
-  intro: { title: 'App launch', filePath: 'src/components/video/video_scenes/Scene1.tsx' },
-  home: { title: 'Home', filePath: 'src/components/video/video_scenes/Scene2.tsx' },
-  guest_profile: { title: 'Guest profile', filePath: 'src/components/video/video_scenes/Scene3.tsx' },
-  sign_in: { title: 'Sign-in screen', filePath: 'src/components/video/video_scenes/Scene4.tsx' },
-  sign_in_action: { title: 'Choose sign-in method', filePath: 'src/components/video/video_scenes/Scene5.tsx' },
-  profile: { title: 'Profile', filePath: 'src/components/video/video_scenes/Scene6.tsx' },
+  website_home: { title: 'Website Home', filePath: 'src/components/video/video_scenes/Scene1.tsx' },
+  open_sign_in: { title: 'Open Sign In', filePath: 'src/components/video/video_scenes/Scene2.tsx' },
+  sign_in_options: { title: 'Sign-in options', filePath: 'src/components/video/video_scenes/Scene3.tsx' },
+  email_sign_in: { title: 'Email sign-in', filePath: 'src/components/video/video_scenes/Scene4.tsx' },
+  post_sign_in_route: { title: 'Post-sign-in route', filePath: 'src/components/video/video_scenes/Scene5.tsx' },
+  profile: { title: 'My Profile', filePath: 'src/components/video/video_scenes/Scene6.tsx' },
 };

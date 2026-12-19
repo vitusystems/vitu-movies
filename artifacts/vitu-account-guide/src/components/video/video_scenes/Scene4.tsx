@@ -1,43 +1,43 @@
 import { motion } from 'framer-motion';
-import { VituDevice } from '../AccountPhone';
+import { VituWebScreen } from '../WebAppScreens';
 
 export function Scene4() {
   return (
     <motion.section
-      className="scene app-journey-scene"
-      initial={{ opacity: 1 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0, clipPath: 'inset(0 0 0 100%)', transition: { duration: 0.34 } }}
+      className="scene web-journey-scene"
+      initial={{ opacity: 1, clipPath: 'inset(0 82% 0 0)' }}
+      animate={{ opacity: 1, clipPath: 'inset(0 0 0 0)' }}
+      exit={{ opacity: 0, scale: 1.055, transition: { duration: 0.32 } }}
+      transition={{ clipPath: { duration: 0.52, ease: [0.16, 1, 0.3, 1] } }}
     >
-      <motion.div
-        className="journey-caption-kicker"
-        initial={{ opacity: 0, y: -12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.22, duration: 0.34 }}
+      <motion.p
+        className="web-scene-kicker"
+        initial={{ opacity: 0, x: -10 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ delay: 0.22, duration: 0.32 }}
       >
-        03 / EXISTING ACCOUNT
-      </motion.div>
+        03 / EMAIL SIGN IN
+      </motion.p>
       <motion.div
-        className="journey-phone-slot journey-phone-profile"
-        initial={{ scale: 0.985, y: 76, rotateZ: 0.4 }}
-        animate={{ scale: [0.985, 1, 1.01], rotateZ: [0.4, 0, -0.25], y: [76, 0, -3] }}
-        transition={{ duration: 0.72, ease: [0.16, 1, 0.3, 1] }}
+        className="web-screen-world"
+        initial={{ scale: 1.015 }}
+        animate={{ scale: [1.015, 1.035, 1] }}
+        transition={{ duration: 3.7, ease: 'easeInOut', times: [0, 0.45, 1] }}
       >
-        <VituDevice
+        <VituWebScreen
           screen="sign-in"
-          focus="auth-identifier"
-          focusDelay={0.8}
-          extraFocus={{ area: 'auth-password', delay: 1.65, duration: 1.45 }}
+          focus="sign-in-email"
+          extraFocus={{ area: 'sign-in-continue', delay: 1.3, duration: 1.35 }}
         />
       </motion.div>
-      <motion.div
-        className="journey-caption"
+      <motion.p
+        className="web-scene-caption"
         initial={{ opacity: 0, y: 9 }}
         animate={{ opacity: [0, 1, 1, 0], y: [9, 0, 0, -5] }}
-        transition={{ delay: 2.0, duration: 1.35, times: [0, 0.2, 0.8, 1] }}
+        transition={{ delay: 0.5, duration: 2.75, times: [0, 0.16, 0.8, 1] }}
       >
-        Use the email or username on your Vitu account.
-      </motion.div>
+        Enter your email address, then choose <strong>Continue</strong>.
+      </motion.p>
     </motion.section>
   );
 }

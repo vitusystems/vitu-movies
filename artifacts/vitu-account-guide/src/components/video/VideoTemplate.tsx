@@ -9,22 +9,22 @@ import { Scene5 } from './video_scenes/Scene5';
 import { Scene6 } from './video_scenes/Scene6';
 
 export const SCENE_DURATIONS = {
-  intro: 3333,
-  home: 4445,
-  guest_profile: 5555,
-  sign_in: 3889,
-  sign_in_action: 3889,
+  website_home: 3333,
+  open_sign_in: 4445,
+  sign_in_options: 5555,
+  email_sign_in: 3889,
+  post_sign_in_route: 3889,
   profile: 3889,
 };
 
 export const VIDEO_ASPECT_RATIO: VideoAspectRatio = '9:16';
 
 const SCENE_COMPONENTS = {
-  intro: Scene1,
-  home: Scene2,
-  guest_profile: Scene3,
-  sign_in: Scene4,
-  sign_in_action: Scene5,
+  website_home: Scene1,
+  open_sign_in: Scene2,
+  sign_in_options: Scene3,
+  email_sign_in: Scene4,
+  post_sign_in_route: Scene5,
   profile: Scene6,
 };
 

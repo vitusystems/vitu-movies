@@ -1,43 +1,43 @@
 import { motion } from 'framer-motion';
-import { VituDevice } from '../AccountPhone';
+import { VituWebScreen } from '../WebAppScreens';
 
 export function Scene3() {
   return (
     <motion.section
-      className="scene app-journey-scene"
-      initial={{ opacity: 1, scale: 1.04, clipPath: 'inset(0 0 100% 0)' }}
-      animate={{ opacity: 1, scale: [1.04, 1, 1.012], clipPath: 'inset(0 0 0% 0)' }}
-      exit={{ opacity: 0, y: -18, transition: { duration: 0.32 } }}
-      transition={{
-        default: { duration: 5.3, ease: 'easeOut' },
-        clipPath: { duration: 0.62, ease: [0.16, 1, 0.3, 1] },
-        scale: { duration: 5.3, ease: 'easeOut' },
-      }}
+      className="scene web-journey-scene"
+      initial={{ opacity: 1, clipPath: 'inset(0 46% 0 46%)' }}
+      animate={{ opacity: 1, clipPath: 'inset(0 0 0 0)' }}
+      exit={{ opacity: 0, y: -14, scale: 1.025, transition: { duration: 0.3 } }}
+      transition={{ clipPath: { duration: 0.62, ease: [0.16, 1, 0.3, 1] } }}
     >
-      <motion.div
-        className="journey-caption-kicker"
-        initial={{ opacity: 0, x: -12 }}
+      <motion.p
+        className="web-scene-kicker"
+        initial={{ opacity: 0, x: -10 }}
         animate={{ opacity: 1, x: 0 }}
-        transition={{ delay: 0.28, duration: 0.36 }}
+        transition={{ delay: 0.3, duration: 0.34 }}
       >
-        02 / YOUR PROFILE
-      </motion.div>
+        02 / SIGN IN TO VITU
+      </motion.p>
       <motion.div
-        className="journey-phone-slot journey-phone-profile"
-        initial={{ y: 28, scale: 1.02 }}
-        animate={{ y: [28, 0, -6], scale: [1.02, 1, 1.01] }}
-        transition={{ duration: 5.2, ease: 'easeInOut', times: [0, 0.32, 1] }}
+        className="web-screen-world"
+        initial={{ scale: 0.985, y: 16 }}
+        animate={{ scale: [0.985, 1, 1.01], y: [16, 0, -3] }}
+        transition={{ duration: 5.1, ease: 'easeInOut', times: [0, 0.34, 1] }}
       >
-        <VituDevice screen="guest-profile" focus="guest-signin" focusDelay={0.88} />
+        <VituWebScreen
+          screen="sign-in"
+          focus="sign-in-google"
+          extraFocus={{ area: 'sign-in-email', delay: 1.9, duration: 1.5 }}
+        />
       </motion.div>
-      <motion.div
-        className="journey-caption"
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: [0, 1, 1, 0], y: [12, 0, 0, -7] }}
-        transition={{ delay: 2.15, duration: 2.05, times: [0, 0.16, 0.8, 1] }}
+      <motion.p
+        className="web-scene-caption"
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: [0, 1, 1, 0], y: [8, 0, 0, -5] }}
+        transition={{ delay: 1.05, duration: 2.7, times: [0, 0.18, 0.82, 1] }}
       >
-        Open Profile, then choose Sign in.
-      </motion.div>
+        Choose Google or enter your email address.
+      </motion.p>
     </motion.section>
   );
 }

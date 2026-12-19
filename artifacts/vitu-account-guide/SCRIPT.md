@@ -1,96 +1,95 @@
-# Vitu Movies — App launch to profile
+# Vitu Movies — Website sign-in to My Profile
 
 ## Director's treatment
-- **Promise:** Let a new viewer recognize the real Vitu app, move from its actual launch splash through Home and the guest Profile entry, sign in with an existing Vitu account, and arrive at the Profile page.
-- **Identity:** Match the mobile app's own forest background `#0b1410`, panel `#111d17`, Vitu green `#22c35d`, muted green `#7e9a88`, and native Inter UI type. Outfit/DM Sans label only the film, never the reconstructed screens.
-- **Hero:** One realistic 393:839 handset carries the entire journey. The exact Expo splash icon and in-app placeholder artwork come from the mobile app's own assets.
-- **Motion:** A logo-to-device aperture, matched screen-space camera moves, and one precise focus frame migrating from Home's Profile tab to its sign-in action and finally the account destination.
-- **Arc:** Launch → browse → open the guest Profile tab → reveal the real sign-in methods → show where a successful sign-in leads.
-- **Payoff:** The actual profile features appear inside the same handset. Personal account data is left generic; no credentials, account identity, movie title, or successful auth response is fabricated.
-- **Format:** 9:16 vertical; one front-facing graphite handset with a 393:839 screen ratio at approximately 75% of frame height. No hand, touch gesture, browser sign-in page, or invented app feature.
+- **Promise:** Show a visitor exactly where website sign-in begins, which real methods the page offers, and how an authenticated viewer subsequently finds My Profile.
+- **Identity:** Faithful Vitu website interface: forest-dark surfaces, Vitu green, Inter UI typography, and the source site's compact mobile-web navigation. Outfit marks the film's short editorial captions only.
+- **Hero:** The responsive Vitu website itself, reconstructed from the supplied web screenshots and the Home, layout, sign-in, and Profile source files.
+- **Motion:** A web-page reveal, source-control focus frames, and a menu-to-profile route reveal.
+- **Arc:** Website Home → Sign In → choose Google or email → post-sign-in Home menu → My Profile.
+- **Payoff:** The real website Profile form and subscription structure; account-specific values remain blank.
+- **Format:** Preserve the existing 9:16 canvas and 25-second runtime. Show the site's portrait responsive web viewport, without handset hardware, app status chrome, splash screen, touch gesture, or cursor.
 
-## Product source and interface inventory
-- **Launch:** `artifacts/mobile/app.json` names `assets/images/icon.png` as the Expo icon and splash image, with `resizeMode: "contain"` and background `#0b1410`. `public/images/vitu-app-icon.webp` is a compressed, artwork-preserving copy for the film.
-- **Home:** Faithfully use the app's real `VITU` wordmark, search affordance, featured-image area, “Browse Library”, “Stories worth staying up for”, and bottom tabs “Home”, “Plans”, “Translated”, “Clear copies”, “Profile”.
-- **Featured image:** `artifacts/mobile/assets/images/hero-placeholder.png`, the app's existing image fallback; its compressed film copy is `public/images/vitu-home-placeholder.webp`. No movie name, genre, year, view count, or plan price is invented.
-- **Guest Profile:** The actual unauthenticated state says “Welcome to Vitu”, “Sign in to track your subscription and manage your account.”, and “Sign in”.
-- **Sign in:** The app's native `/sign-in` route shows “Welcome back”, “Use the same Vitu account you use on the website.”, “Email or username”, placeholder “you@example.com or username”, “Password”, placeholder “Enter your password”, “Sign in”, “Continue with Google”, “New to Vitu? Create an account”, and the cross-device account note.
-- **Destination:** A successful Clerk/Google or password sign-in routes to `/(tabs)/profile` (`finish()` in the app source). The real page includes “Subscription”, “Library”, “Downloads”, “Download history”, “Account”, and “Sign out”. Profile name, email, subscription, and history are account-dependent, so the film uses a non-personal Vitu avatar/header and no fabricated values.
-- **Method:** The native app screens are a source-driven composition in the handset, using the exact source strings and app colors/layout. They are not the unrelated website sign-in screenshot. Green outlines point to real controls; they are not simulated presses or extra controls. Dynamic Home/Profile data is intentionally not requested from an API. Download rows use the app's own literal empty-state text, not invented titles or records.
+## Product fidelity and authentication boundary
+- **Home reference:** `attached_assets/vitu-web-home-reference.jpg`, interpreted alongside `artifacts/vitu/src/pages/home.tsx` and `src/components/layout.tsx`. Match the responsive website's VITU / Sign In / Get Started header, Browse Library heading, search field, and fixed five-item web navigation.
+- **Catalog restraint:** The screenshot includes temporary `test` movie records. Do not use, repeat, or invent movie titles, metadata, posters, counts, or account data. The homepage shows the source's actual “No featured movies available” state and unpopulated “Most Watched” loading placeholders; neither requires movie API data.
+- **Sign-in reference:** `attached_assets/vitu-signin-reference.jpg` and `SignInPage` in `artifacts/vitu/src/App.tsx`. Preserve the actual web card sequence: VITU, “Welcome back to Vitu”, “Sign in to access premium African cinema”, “Continue with Google”, “or”, “Email address”, “Enter your email address”, “Continue”, “Don’t have an account? Sign up”, and “Development mode”. No email is entered and no password screen is fabricated.
+- **Route:** Website sign-in defaults to `/`. Successful sign-in therefore returns to `/`; only then does the signed-in header menu expose “My Profile”. Unauthenticated visits to `/profile` redirect to `/sign-in`. Scene 05 is explicitly an **illustrative route guide**, not a recorded successful login or session. Scene 06 is the real Profile source UI structure presented without an identity or personal values.
+- **Profile source:** `artifacts/vitu/src/pages/profile.tsx` and `src/components/layout.tsx`. Match “My Profile”, “Manage your account settings and preferences”, Account Info, Email Address, Subscription, and the actual blank input placeholders. Do not assert a plan, name, email, subscription status, or payment/history data.
+- **Motion constraint:** Web interface elements are noninteractive film artwork. Green focus frames explain where to look; there are no buttons wired to clicks, credentials, authentication result, hand, or touch effect.
 
 ## Shot timeline
 
 | Time | Viewer focus | Composition / motion | Handoff |
 |---|---|---|---|
-| 0.000–3.333 | Expo launch splash | Actual square Vitu Movies app icon resolves inside a true handset | Square icon opens into the full Home screen |
-| 3.333–7.778 | Home and five real tabs | Featured-image area leads down to Browse Library; outline lands on Profile tab | Profile tab's icon persists as its screen expands |
-| 7.778–13.333 | Guest Profile | Real welcome copy and Sign in action fill the device; outline tracks to CTA | CTA frame becomes the top edge of the sign-in modal |
-| 13.333–17.222 | Native sign-in screen | Welcome, account guidance, username/email and password fields appear | Focus moves from account identifier to password |
-| 17.222–21.111 | Choose a real sign-in method | Focus reaches actual Sign in CTA, then the existing Google alternative | CTA line becomes a full-screen aperture |
-| 21.111–25.000 | Profile destination | Actual account sections settle in the same handset | Profile avatar closes back into the app-icon circle |
+| 0.000–3.333 | Vitu website Home | Responsive website opens in a tall webpage viewport; actual empty hero state, Browse Library search, loading placeholders | Header's real “Sign In” label brightens and carries through |
+| 3.333–7.778 | Where sign-in begins | Home holds while an outline settles over header “Sign In” | The website's sign-in panel opens through that exact header region |
+| 7.778–13.333 | Available sign-in methods | Source Clerk card; focus moves from Google to the email option | Email field remains in the same on-screen position |
+| 13.333–17.222 | Email route | Focus moves from “Email address” to “Continue”; no input is populated | Green CTA geometry opens to a labelled post-auth route |
+| 17.222–21.111 | Home menu / My Profile | Editorial route guide and source header menu; no authentication result is shown | Actual “My Profile” menu item becomes the page reveal aperture |
+| 21.111–25.000 | Website Profile | Source account form, blank identity values and subscription card | The instructional loop returns to the real website Home |
 
-### Shot 01 / 0.000–3.333s / 3.333s — “THE APP OPENS.”
-**Purpose:** Establish Vitu as the app itself from the first frame; this is a launch-to-profile walkthrough, not a sign-in-only promo.
-**Exact content:** The entire screen displays the exact Vitu Movies app icon artwork from `artifacts/mobile/assets/images/icon.png` against the configured `#0b1410` Expo splash background. Do not add a second tagline or replace the artwork.
-**Composition:** Near-black forest stage; single front-facing graphite handset centered at 12% from the top, 76% frame height, 0.46:1 outside aspect. Inside it, the square icon is centered at contain scale just as the Expo splash uses `resizeMode: "contain"`.
-**Artistic idea:** A square emerald light aperture grows from the icon's existing play-mark, then reveals the real Home interface behind the artwork.
-**Timed choreography:** 0.00–0.30s the app-icon square snaps on as the device silhouette resolves from a narrow graphite rail. 0.30–1.55s the logo artwork holds; the camera makes a restrained 1.04x move toward the Vitu mark. 1.55–2.38s the device settles into its centered splash framing with the thin outer rail fixed. 2.38–3.08s a small centered rectangular aperture opens from the play-mark into the same device's Home screen; the icon recedes behind the screen, never morphing into a different mark. 3.08–3.333s Home's VITU wordmark becomes the visual anchor for the cut.
-**Transition contract:** Keep one device position, screen aspect, and graphite rail. Combine the logo aperture with a 6% camera settle; carry the icon's green highlight into the Home Profile-tab outline.
-**Assets/technique:** Compressed artwork-preserving WebP sourced from the Expo icon at `artifacts/mobile/assets/images/icon.png`; native splash background from `app.json`; CSS handset only.
-**Sound intent:** Preserve the existing 108 BPM instrumental; keep the 3.333s cut and original 25s runtime.
+### Shot 01 / 0.000–3.333s / 3.333s — “VITU / HOME.”
+**Purpose:** Start on the requested web app, not the Expo splash or the mobile application's signed-out Profile page.
+**Exact content:** Website header “VITU”, “Sign In”, and “Get Started”; hero fallback “No featured movies available”; “Browse Library”; search placeholder “Search by title, actor, year...”; “Most Watched” with unlabeled loading-card silhouettes; fixed web navigation “Home”, “Plans”, “Translated”, “Clear copies”, “Profile”.
+**Composition:** A responsive web viewport with the same portrait proportions as the supplied mobile-web Home reference, centered in the 9:16 cinema. The page is a flat browser content plane with fine edge/radius and no physical device rails, camera island, status bar, home indicator, or app artwork. The heading and top controls remain source-readable.
+**Artistic idea:** The black-green hero's central empty state resolves into the real site header and browse/search structure, rather than filling the page with temporary catalog content.
+**Timed choreography:** 0.00–0.42s a vertical slice opens onto the already-present homepage, not an empty field. 0.42–1.05s VITU and the two signed-out header actions resolve in place. 1.05–1.75s the honest featured-movies empty state clarifies the dark hero. 1.75–2.55s the lower camera drifts to “Browse Library” and its real search placeholder. 2.55–3.10s the fixed web navigation becomes legible. 3.10–3.333s the Sign In label takes the green accent for the next shot.
+**Transition contract:** Keep the Vitu header at fixed screen coordinates; its Sign In label becomes the focus-frame target in Shot 02. Combine a crop settle and a source-anchored green edge.
+**Assets/technique:** Recompose the supplied web Home screenshot using actual JSX/source copy; no temporary title, movie poster, site API, app asset, or screenshot with test data is used.
+**Sound intent:** Preserve the existing track and 3.333-second cut.
 
-### Shot 02 / 3.333–7.778s / 4.445s — “HOME.”
-**Purpose:** Show what the user sees after launch and point out the real route to Profile.
-**Exact content:** App UI: “VITU”; search icon; featured-image area using the app's own `hero-placeholder.png`; “Browse Library”; “Stories worth staying up for”; tabs “Home”, “Plans”, “Translated”, “Clear copies”, “Profile”. No movie metadata or API-driven title is added.
-**Composition:** Same handset, fully readable screen. A tall photographic featured panel occupies the top half; the real Home heading and subtitle sit below; the five-item app tab bar anchors the bottom. Only the external editorial label “HOME” appears in the open top margin.
-**Artistic idea:** The green rule that ended the splash straightens into Home's selected tab indicator, guiding the eye across the real navigation rather than showing a touch.
-**Timed choreography:** 0.00–0.48s the centered rectangular reveal completes; the VITU/search header and hero photo resolve as one Home page. 0.48–0.80s the Home view breathes, revealing the featured image and library copy. 0.80–1.45s a fine green frame identifies the real “Browse Library” heading and its exact subtitle. 1.45–2.45s that frame releases as the Home tab bar rises into view. 2.45–3.18s a new outline draws around the actual rightmost “Profile” item. 3.18–4.00s the selected Profile tab holds in view while the device continues its quiet camera drift. 4.00–4.445s a vertical screen aperture begins revealing the guest Profile screen beneath; the bottom navigation remains at the same physical screen position.
-**Transition contract:** Keep the selected Profile tab fixed in screen-space while the guest page opens vertically behind it; combine that matched tab position with a restrained device lift. No cursor, hand, ripple, or tap animation.
-**Assets/technique:** App logo and hero fallback packaged under `public/images/`; app-derived layout and exact copy; phone-screen content contained by the realistic handset.
-**Sound intent:** Continue the existing bed; retain the 7.778s cut.
+### Shot 02 / 3.333–7.778s / 4.445s — “OPEN SIGN IN.”
+**Purpose:** Direct the visitor to the actual signed-out website action.
+**Exact content:** Home page remains visible. Its header still reads “VITU”, “Sign In”, “Get Started”; caption: “Choose Sign In in the website header.”
+**Composition:** Same web viewport and header; a thin green focus frame sits around “Sign In” only. Both actual header actions remain visible and distinguishable.
+**Artistic idea:** A responsive nav label is isolated as a route, not disguised as a mobile-app tab or a fake button press.
+**Timed choreography:** 0.00–0.35s the incoming Home aligns on the exact outgoing header position. 0.35–1.0s the Sign In frame traces around the source link. 1.0–1.7s the instructional caption enters beneath the viewport. 1.7–3.4s the actual homepage remains readable while the outline gently pulses once. 3.4–4.0s the focus frame narrows into a vertical edge. 4.0–4.445s the web sign-in card appears through that same edge.
+**Transition contract:** The highlighted Sign In control defines the next frame's opening geometry; combine a short horizontal split reveal with a restrained 2% camera settle.
+**Assets/technique:** Header labels/order from `artifacts/vitu/src/components/layout.tsx`; no interaction is simulated.
+**Sound intent:** Preserve the bed and 7.778-second cut.
 
-### Shot 03 / 7.778–13.333s / 5.555s — “YOUR PROFILE.”
-**Purpose:** Explain that the app's Profile tab first presents a guest with a direct Sign in route.
-**Exact content:** Real guest screen: user icon, “Welcome to Vitu”, “Sign in to track your subscription and manage your account.”, green “Sign in” CTA, and active “Profile” tab. External caption: “Open Profile, then choose Sign in.”
-**Composition:** Camera settles nearly front-on. The actual empty-profile layout and bottom tab bar remain visible within the screen; the selected Profile tab is at the lower-right. No invented subscription values appear.
-**Artistic idea:** The home-to-profile move lands as a single scrolling panel, then the emerald CTA outline pulls the shot vertically toward the modal destination.
-**Timed choreography:** 0.00–0.45s the profile panel resolves from the Home tab's upper edge. 0.45–1.35s the user icon and “Welcome to Vitu” resolve in order; the camera eases from the icon to the real explanatory sentence. 1.35–2.35s the “Sign in” button receives one screen-registered outline. 2.35–3.45s external instruction “Open Profile, then choose Sign in.” appears while the five-item tab row remains legible. 3.45–4.65s the button outline widens to become the opening edge of the native sign-in screen. 4.65–5.30s the screen beneath is visibly the app's “Welcome back” route; keep the outgoing Profile frame alive at the edge for the cut.
-**Transition contract:** Match the existing Sign in button bounds to the opening form's safe-area edge; combine the screen-space button frame with a short upward modal reveal.
-**Assets/technique:** Layout and strings from `app/(tabs)/profile.tsx`; familiar app tab bar; no fabricated logged-in identity.
-**Sound intent:** Existing instrumental only; retain the 13.333s beat/cut.
+### Shot 03 / 7.778–13.333s / 5.555s — “SIGN IN TO VITU.”
+**Purpose:** Show the actual website SignIn card and both available routes, rather than the app's separate two-field login screen.
+**Exact content:** “VITU”; “Welcome back to Vitu”; “Sign in to access premium African cinema”; “Continue with Google”; divider “or”; label “Email address”; placeholder “Enter your email address”; “Continue”; “Don’t have an account? Sign up”; “Development mode”.
+**Composition:** Match `attached_assets/vitu-signin-reference.jpg`: standalone centered rounded card on the site's deep forest background, no shared Home header or mobile bottom navigation. No email is typed.
+**Artistic idea:** First isolate Google's official multicolor mark and button, then let one horizontal focus box travel downward to the actual email field and separator.
+**Timed choreography:** 0.00–0.62s the panel opens through the outgoing header focus. 0.62–1.35s the real VITU lockup and “Welcome back to Vitu” settle. 1.35–2.10s the subtitle appears. 2.10–3.00s the frame identifies “Continue with Google”. 3.00–3.75s it descends past “or” and rests on “Email address”. 3.75–4.70s the complete card holds for reading. 4.70–5.25s the email input edge extends toward the CTA; keep all field contents empty for the cut.
+**Transition contract:** The form's input frame passes its lower edge to the email-led framing in Shot 04; combine a gentle scale pull-back and green-rule continuation.
+**Assets/technique:** Source Clerk localization in `artifacts/vitu/src/App.tsx` and the supplied sign-in screenshot. Render the Google mark as an SVG. The local development-mode badge is retained because it is visible in the supplied reference.
+**Sound intent:** Preserve the bed and 13.333-second cut.
 
-### Shot 04 / 13.333–17.222s / 3.889s — “USE YOUR VITU ACCOUNT.”
-**Purpose:** Show the actual native screen a viewer gets after selecting Sign in.
-**Exact content:** “Welcome back”; “Use the same Vitu account you use on the website.”; field labels/placeholders “Email or username” / “you@example.com or username” and “Password” / “Enter your password”; primary “Sign in” and alternate “Continue with Google”; “New to Vitu? Create an account”.
-**Composition:** The native-style sign-in view fills the same phone, with close icon at top-right, safe-area spacing, two bordered dark fields, green primary CTA, outlined Google option, and footer copy. Editorial caption: “Enter the email or username on your Vitu account.”
-**Artistic idea:** One hairline focus box travels between the two genuine account fields; content is never typed or prefilled.
-**Timed choreography:** 0.00–0.35s the guest CTA frame becomes the modal's leading edge. 0.35–0.90s “Welcome back” and its exact app subtitle settle. 0.90–1.75s the “Email or username” field receives the focus frame. 1.75–2.55s the frame descends to the “Password” field as the caption clarifies that both belong to the existing Vitu account. 2.55–3.25s the camera widens to bring the “Sign in” and Google buttons into a single useful view. 3.25–3.889s the primary button border becomes the lead stroke for Shot 05.
-**Transition contract:** The two field outlines join into one vertical rail; camera pulls back to reveal both existing sign-in methods. No keyboard, typed credentials, or touch gesture.
-**Assets/technique:** Native `/sign-in` source strings and route structure from `artifacts/mobile/app/sign-in.tsx`; mobile color tokens from `constants/colors.ts`; app UI type faithfully uses Inter.
-**Sound intent:** Existing music continues; retain the 17.222s cut.
+### Shot 04 / 13.333–17.222s / 3.889s — “EMAIL ADDRESS.”
+**Purpose:** Make the email route's precise next action clear without fabricating a password, OTP, or successful form submission.
+**Exact content:** The same real page copy and field; focus lands on “Email address” / “Enter your email address”, then “Continue”. Caption: “Enter your email address, then choose Continue.”
+**Composition:** A modest push-in keeps the card edges, divider, Google option, email input, and Continue CTA in the same view.
+**Artistic idea:** One thin green line traces the real email-field-to-Continue reading order without typing or pressing either control.
+**Timed choreography:** 0.00–0.42s the incoming focus lands on the empty email field. 0.42–1.10s the caption appears. 1.10–1.78s the email input outline holds as an instruction, not a selected form control. 1.78–2.55s focus travels to “Continue”. 2.55–3.12s the complete panel stays legible. 3.12–3.889s the CTA outline opens into a distinct “post-sign-in route” composition.
+**Transition contract:** CTA edge becomes the border of the route preview, but no submit action or auth-success transition is depicted.
+**Assets/technique:** Source screenshot and source copy; empty illustrative form controls only.
+**Sound intent:** Preserve the bed and 17.222-second cut.
 
-### Shot 05 / 17.222–21.111s / 3.889s — “SIGN IN.”
-**Purpose:** Give the clear final action, preserve Google as a real alternate, and set up the correct post-auth destination.
-**Exact content:** The native screen keeps “Sign in” and “Continue with Google” verbatim. External step one: “Use your Vitu account details.” Step two: “Or continue with Google.” Final caption: “After a successful sign-in, your Profile opens.” No credentials, spinner result, or authentication outcome is shown.
-**Composition:** A 1.08x close framing keeps the actual primary and Google buttons inside the handset screen, with device edges visible; no UI is reconstructed outside the screen.
-**Artistic idea:** The fine focus line makes a decisive two-stop route: first the app's existing Sign in button, then its real Google option. The screen's green CTA becomes a full-device iris.
-**Timed choreography:** 0.00–0.45s the incoming field rail resolves around “Sign in”. 0.45–1.18s the primary CTA holds under the line; “Use your Vitu account details.” appears in the exterior caption field. 1.18–2.05s the guide shifts to the real “Continue with Google” button; the caption changes to “Or continue with Google.” 2.05–2.85s the complete screen is legible again, with both real methods and the sign-up link still visible. 2.85–3.45s “After a successful sign-in, your Profile opens.” appears; this is an instruction, not a fabricated success result. 3.45–3.889s the CTA outline opens into the next screen.
-**Transition contract:** Combine a widening CTA aperture with the dissolve of the sign-in sheet; only the actual Profile destination appears inside it.
-**Assets/technique:** App source screen composition, actual button copy, no typed sample account and no fake busy state.
-**Sound intent:** Preserve the track and 21.111s cut.
+### Shot 05 / 17.222–21.111s / 3.889s — “HOME → MY PROFILE.”
+**Purpose:** Explain the real sequence after authentication while making clear it is route guidance, not a logged-in browser capture.
+**Exact content:** The signed-in Home header's generic source fallback avatar, account menu “My Profile”, “Subscription Plans”, “Sign Out”; fixed site Home navigation. Captions, in order: “After sign-in, Vitu returns to Home.” → “Open the account menu.” → “Choose My Profile.”
+**Composition:** The same real Home view returns, marked by the explicit exterior kicker “04 / POST-SIGN-IN ROUTE”. A generic icon represents the menu trigger; no account name, email, sign-in form result, personal avatar, or success toast is shown.
+**Artistic idea:** Home is the bridge between the sign-in route and the authenticated-only Profile page; the `My Profile` menu row physically opens the next page.
+**Timed choreography:** 0.00–0.55s the route label resolves over the returning Home header. 0.55–1.20s the source menu opens under the generic account icon. 1.20–1.65s copy states that a real sign-in returns to Home. 1.65–2.25s the “My Profile” row receives the focus frame. 2.25–2.75s the menu's real “Subscription Plans” and “Sign Out” entries remain legible. 2.75–3.30s “Choose My Profile.” settles. 3.30–3.889s the actual My Profile row becomes the next scene's wipe edge.
+**Transition contract:** Match the real menu item's location into the Profile title/card stack; use a row-origin wipe plus a light scale settle. The visuals are instructional source reconstructions, not proof of an authenticated session.
+**Assets/technique:** Account dropdown and item strings from `artifacts/vitu/src/components/layout.tsx`; app route/redirect behavior from `src/App.tsx`. No auth API is called.
+**Sound intent:** Preserve the bed and 21.111-second cut.
 
-### Shot 06 / 21.111–25.000s / 3.889s — “PROFILE.”
-**Purpose:** Finish at the user's real in-app destination so the full journey is explicit.
-**Exact content:** “Profile” tab selected; non-personal “Your Vitu account” header; actual sections “Subscription”, “Library”, “Downloads”, “Download history”, “Account”, and “Sign out”. Display no invented person's name, email, plan, or movie records. The download rows use the app's own literal empty-state strings. External label: “Your profile, subscription, and library.”
-**Composition:** Same straight-on handset and native app palette. The user avatar uses a neutral Vitu mark; the scrollable profile stack clearly shows the page title/head, Subscription, Downloads and Account sections. Native five-tab navigation remains fixed at the bottom with “Profile” selected.
-**Artistic idea:** A square green aperture from Shot 05 opens to the whole page; the original app avatar and active Profile tab are the two quiet endpoints. The page holds long enough to recognize the destination.
-**Timed choreography:** 0.00–0.48s the Profile page opens from the sign-in CTA aperture; the same phone rails remain fixed. 0.48–1.15s the neutral account header and green avatar resolve, without personal data. 1.15–2.20s the camera drifts down the “Subscription” then “Library / Downloads” hierarchy. 2.20–2.90s “Download history” and “Account” section labels land in the visible scroll crop. 2.90–3.45s exterior caption “Your profile, subscription, and library.” holds while the active Profile tab remains visible. 3.45–3.889s the Profile screen holds cleanly; the next autoplay loop returns to the real splash icon.
-**Transition contract:** Keep the same device position and app colors through the final hold. At the loop boundary the authenticated Profile screen dissolves back to the actual app launch icon; no false account-success animation.
-**Assets/technique:** Profile copy/order from `artifacts/mobile/app/(tabs)/profile.tsx`; tab names/order from `(tabs)/_layout.tsx`; app colors and logo asset from the Expo configuration.
-**Sound intent:** Existing 108 BPM bed and 25-second loop preserved; the last frame returns to the real launch icon.
+### Shot 06 / 21.111–25.000s / 3.889s — “MY PROFILE.”
+**Purpose:** Show the true post-auth website destination and its account-management structure without inventing personal values.
+**Exact content:** Signed-in website header with a neutral generic icon; page title “My Profile”; subtitle “Manage your account settings and preferences”; card heading “Account Info”; description “Update your name, phone and profile picture”; blank identity values; actual placeholders “First name”, “Last name”, “+256 7XX XXX XXX”; “Click the camera icon to change your photo”; “Save Changes”; “Email Address” / “Your verified email addresses”; “Subscription” / “Your current plan and access level”; fixed five-item web navigation with Profile active. No entered name/email, plan, expiry date, successful login indicator, payment, or download record.
+**Composition:** Stay inside the same responsive website viewport. The real profile card/form dominates the page; the Email and Subscription source cards are also visible above the fixed navigation. The exterior caption reads: “My Profile: account info, email, and subscription.”
+**Artistic idea:** The visitor's menu choice opens into the actual source form hierarchy; a neutral avatar silhouette and blank fields are truthful instead of made-up data.
+**Timed choreography:** 0.00–0.56s a compact aperture at the Profile menu row opens onto `/profile`. 0.56–1.15s the real page title and account info card clarify. 1.15–1.85s the blank account fields receive a single focus frame. 1.85–2.55s focus moves to the real Subscription card. 2.55–3.15s Email Address and the bottom Profile tab settle into view. 3.15–3.889s the web page holds, then its page edge folds back into Shot 01's Home viewport on the loop.
+**Transition contract:** The Profile page remains visible through its final frame; the loop returns to Home with a horizontal page fold and a 1% camera reset. No avatar-to-logo morph or authentication claim.
+**Assets/technique:** Source labels, fields, and values/order from `artifacts/vitu/src/pages/profile.tsx` and `src/components/layout.tsx`. Dynamic personal values are intentionally omitted.
+**Sound intent:** Preserve the 25-second music track and the loop boundary.
 
 ## Audio spec
-- Runtime: 25 s; canonical durations remain 3333, 4445, 5555, 3889, 3889, 3889 ms.
-- Music: Preserve `public/audio/bg_music.mp3`; existing cuts at 3.333, 7.778, 13.333, 17.222, and 21.111s stay locked. Do not regenerate or replace the bed.
+- Runtime: 25 seconds; keep canonical durations 3333, 4445, 5555, 3889, 3889, 3889 ms.
+- Music: Preserve `public/audio/bg_music.mp3`; existing cuts remain 3.333, 7.778, 13.333, 17.222, and 21.111 seconds. Do not regenerate the bed.
 - Voiceover / SFX: Not requested; omitted.
 - Playback file: `public/audio/bg_music.mp3`.
