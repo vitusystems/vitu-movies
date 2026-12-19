@@ -1,0 +1,29 @@
+kind = "video"
+videoAspectRatio = "9:16"
+previewPath = "/vitu-account-guide/"
+title = "Create a Vitu Movies Account"
+description = "A vertical, mobile-first instructional video showing viewers how to create and verify a Vitu Movies account."
+version = "1.0.0"
+id = "artifacts/vitu-account-guide"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/vitu-account-guide/" ]
+localPort = 25895
+
+[services.development]
+run = "pnpm --filter @workspace/vitu-account-guide run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/vitu-account-guide", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/vitu-account-guide/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25895"
+BASE_PATH = "/vitu-account-guide/"
