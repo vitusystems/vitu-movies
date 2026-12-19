@@ -1,17 +1,59 @@
-import { motion } from 'framer-motion';
-import { CheckMark } from '../AccountPhone';
+import { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { useSceneTimer } from '@/lib/video';
+import { SignInPhone } from '../AccountPhone';
 
 export function Scene6() {
+  const [guide, setGuide] = useState('Choose Google or use your email.');
+  useSceneTimer([
+    { time: 2110, callback: () => setGuide('Then follow the sign-in prompt.') },
+    { time: 3510, callback: () => setGuide('') },
+  ]);
+
   return (
-    <motion.section className="scene ready-field" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 1 }}>
-      <motion.div className="word-lockup" initial={{ opacity: 0, scale: 0.7, x: -35 }} animate={{ opacity: 1, scale: 1, x: 0 }} transition={{ duration: 0.64, ease: [0.16, 1, 0.3, 1] }}>VITU</motion.div>
-      <motion.div className="check-seal" initial={{ opacity: 0, rotate: -35, scale: 0.2 }} animate={{ opacity: 1, rotate: 0, scale: 1 }} transition={{ delay: 0.45, duration: 0.55, ease: [0.16, 1, 0.3, 1] }}><CheckMark size="8vmin" /></motion.div>
-      <motion.h1 className="display ready-title" initial={{ opacity: 0, y: 50, clipPath: 'inset(100% 0 0)' }} animate={{ opacity: 1, y: 0, clipPath: 'inset(0 0 0)' }} transition={{ delay: 0.38, duration: 0.6 }}>YOU’RE<br/>IN.</motion.h1>
-      <motion.p className="ready-copy" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.15, duration: 0.5 }}>
-        Your account is ready.<br/><span style={{ color: '#d8f4df' }}>Sign in and start watching.</span>
+    <motion.section
+      className="scene sign-in-scene sign-in-outro"
+      initial={{ opacity: 1, clipPath: 'circle(18% at 50% 56%)' }}
+      animate={{ opacity: 1, clipPath: 'circle(120% at 50% 56%)' }}
+      exit={{ opacity: 1 }}
+      transition={{ duration: 0.56, ease: [0.16, 1, 0.3, 1] }}
+    >
+      <motion.p
+        className="signin-outro-title"
+        initial={{ opacity: 0, y: -10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.3, duration: 0.38 }}
+      >
+        SIGN IN TO VITU
       </motion.p>
-      <motion.div className="ready-phone" initial={{ opacity: 0, scale: 1.8, rotate: -15 }} animate={{ opacity: [0, 0.5, 0.35], scale: [1.8, 1, 0.7], rotate: [-15, 0, 4] }} transition={{ delay: 0.7, duration: 1.4 }} />
-      <motion.div style={{ position: 'absolute', left: '14%', right: '14%', bottom: '16%', height: '.7vmin', borderRadius: '99px', background: '#f4f0df' }} initial={{ scaleX: 0, transformOrigin: 'left' }} animate={{ scaleX: [0, 1, 0.45], x: [0, 0, 100] }} transition={{ delay: 2.75, duration: 1.1, ease: 'easeInOut' }} />
+      <AnimatePresence mode="sync">
+        {guide && (
+          <motion.p
+            key={guide}
+            className="signin-outro-copy"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 0.82, y: 0 }}
+            exit={{ opacity: 0, y: -5, transition: { duration: 0.2 } }}
+            transition={{ duration: 0.3 }}
+          >
+            {guide}
+          </motion.p>
+        )}
+      </AnimatePresence>
+      <motion.div
+        className="signin-phone-slot signin-phone-primary"
+        initial={{ scale: 0.99, y: 12 }}
+        animate={{ scale: [0.99, 1, 1.008], y: [12, 0, -4] }}
+        transition={{ duration: 3.78, ease: 'easeInOut', times: [0, 0.35, 1] }}
+      >
+        <SignInPhone frameDelay={0.08} appearImmediately />
+      </motion.div>
+      <motion.div
+        className="signin-bottom-rail"
+        initial={{ scaleX: 0, opacity: 0 }}
+        animate={{ scaleX: [0, 1, 0.92], opacity: [0, 0.6, 0.36] }}
+        transition={{ delay: 0.28, duration: 3.35, ease: 'easeInOut' }}
+      />
     </motion.section>
   );
 }

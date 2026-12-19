@@ -1,73 +1,71 @@
 import { motion } from 'framer-motion';
+import signInReference from '@assets/vitu-signin-reference.jpg';
 
-type AccountPhoneProps = {
-  className?: string;
-  showForm?: boolean;
+export type SignInFocus = 'welcome' | 'google' | 'email' | 'continue' | 'signup';
+
+const FOCUS_AREAS: Record<SignInFocus, { top: string; left: string; width: string; height: string }> = {
+  welcome: { top: '29.8%', left: '24%', width: '52%', height: '5.4%' },
+  google: { top: '38.6%', left: '12.5%', width: '75%', height: '5.6%' },
+  email: { top: '53.8%', left: '12.5%', width: '75%', height: '4.7%' },
+  continue: { top: '61%', left: '12.2%', width: '75.6%', height: '5.1%' },
+  signup: { top: '70.8%', left: '24%', width: '53%', height: '3.4%' },
 };
 
-export function AccountPhone({ className = '', showForm = false }: AccountPhoneProps) {
-  return (
-    <motion.div
-      className={`phone ${showForm ? 'form-phone' : ''} ${className}`}
-      initial={{ opacity: 0, scale: 0.82, y: 70, rotate: -3 }}
-      animate={{ opacity: 1, scale: 1, y: 0, rotate: 0 }}
-      transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-    >
-      <div className="screen">
-        <div className="screen-mark">
-          <span className="vitu-word">VITU</span>
-          <SparkleMark />
-        </div>
-        <h2>Join Vitu Movies</h2>
-        <p className="screen-sub">Create your account to start watching.</p>
-        <div className="field-label">Email address</div>
-        <div className="field">{showForm ? 'amara@example.com' : 'Your email address'}</div>
-        {showForm && (
-          <>
-            <div className="field-label">Password</div>
-            <div className="field">••••••••••</div>
-            <div className="field-label">Confirm password</div>
-            <div className="field">••••••••••</div>
-          </>
-        )}
-        <div className="button-art">Create account</div>
-      </div>
-    </motion.div>
-  );
-}
+type FocusFrameProps = {
+  area: SignInFocus;
+  delay?: number;
+  duration?: number;
+};
 
-export function FingerTap({ className = '', delay = 0 }: { className?: string; delay?: number }) {
+export function FocusFrame({ area, delay = 0, duration = 2.2 }: FocusFrameProps) {
   return (
     <motion.div
-      className={`finger ${className}`}
-      initial={{ opacity: 0, y: 100, scale: 0.85 }}
-      animate={{ opacity: 1, y: [100, 0, -14, 0, -5], scale: [0.85, 1, 0.96, 1, 0.98] }}
-      transition={{ duration: 1.1, delay, times: [0, 0.58, 0.68, 0.8, 1], ease: 'easeOut' }}
+      className="signin-focus-frame"
+      style={FOCUS_AREAS[area]}
+      initial={{ opacity: 0, scale: 0.97 }}
+      animate={{ opacity: [0, 1, 0.72, 1], scale: [0.97, 1, 1, 1] }}
+      transition={{ delay, duration, times: [0, 0.18, 0.68, 1], ease: 'easeInOut' }}
+      aria-hidden="true"
     />
   );
 }
 
-export function SparkleMark() {
-  return (
-    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none">
-      <path d="M12 2.5 14.5 9.5 21.5 12 14.5 14.5 12 21.5 9.5 14.5 2.5 12 9.5 9.5Z" fill="#d6aa45"/>
-    </svg>
-  );
-}
+type SignInPhoneProps = {
+  focus?: SignInFocus;
+  extraFocus?: FocusFrameProps;
+  className?: string;
+  frameDelay?: number;
+  appearImmediately?: boolean;
+};
 
-export function EnvelopeGraphic({ size = '11vmin' }: { size?: string }) {
+export function SignInPhone({
+  focus,
+  extraFocus,
+  className = '',
+  frameDelay = 0.15,
+  appearImmediately = false,
+}: SignInPhoneProps) {
   return (
-    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 80 80" fill="none">
-      <rect x="9" y="17" width="62" height="46" rx="5" stroke="currentColor" strokeWidth="4"/>
-      <path d="m12 22 28 23 28-23" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
-    </svg>
-  );
-}
-
-export function CheckMark({ size = '6vmin' }: { size?: string }) {
-  return (
-    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 40 40" fill="none">
-      <path d="m7 21 8.5 8.5L33 11" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"/>
-    </svg>
+    <motion.div
+      className={`signin-device ${className}`}
+      initial={appearImmediately
+        ? { opacity: 1, y: 0, scale: 1, rotateY: 0 }
+        : { opacity: 0, y: 72, scale: 0.97, rotateY: -4 }}
+      animate={{ opacity: 1, y: 0, scale: 1, rotateY: 0 }}
+      transition={{ delay: appearImmediately ? 0 : frameDelay, duration: appearImmediately ? 0 : 0.78, ease: [0.16, 1, 0.3, 1] }}
+    >
+      <div className="signin-device-screen">
+        <img
+          src={signInReference}
+          alt="Vitu Movies sign-in screen showing Continue with Google, an email address field, Continue, and Sign up."
+          draggable="false"
+        />
+        {focus && <FocusFrame area={focus} duration={3.5} />}
+        {extraFocus && <FocusFrame {...extraFocus} />}
+        <div className="signin-camera-island" aria-hidden="true" />
+      </div>
+      <div className="signin-side-key signin-side-key-upper" aria-hidden="true" />
+      <div className="signin-side-key signin-side-key-lower" aria-hidden="true" />
+    </motion.div>
   );
 }

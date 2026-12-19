@@ -3,12 +3,12 @@ import { ChevronDown, ChevronUp, Pause, Play, Repeat, Volume2, VolumeX } from 'l
 import VideoTemplate, { SCENE_DURATIONS } from './VideoTemplate';
 
 const DETAILS = [
-  { name: 'The invitation', path: 'src/components/video/video_scenes/Scene1.tsx' },
-  { name: 'Open an account', path: 'src/components/video/video_scenes/Scene2.tsx' },
-  { name: 'Your details', path: 'src/components/video/video_scenes/Scene3.tsx' },
-  { name: 'Check your email', path: 'src/components/video/video_scenes/Scene4.tsx' },
-  { name: 'Verify your email', path: 'src/components/video/video_scenes/Scene5.tsx' },
-  { name: 'Account ready', path: 'src/components/video/video_scenes/Scene6.tsx' },
+  { name: 'Sign in', path: 'src/components/video/video_scenes/Scene1.tsx' },
+  { name: 'Welcome screen', path: 'src/components/video/video_scenes/Scene2.tsx' },
+  { name: 'Continue with Google', path: 'src/components/video/video_scenes/Scene3.tsx' },
+  { name: 'Use your email', path: 'src/components/video/video_scenes/Scene4.tsx' },
+  { name: 'Continue or sign up', path: 'src/components/video/video_scenes/Scene5.tsx' },
+  { name: 'Sign-in reminder', path: 'src/components/video/video_scenes/Scene6.tsx' },
 ];
 const FULL_KEYS = Object.keys(SCENE_DURATIONS);
 
