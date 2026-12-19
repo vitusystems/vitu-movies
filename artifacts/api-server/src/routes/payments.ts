@@ -12,6 +12,7 @@ import { getPlanDurationDays, isSubscriptionActive, normalizePlanDuration, subsc
 import { sendPushToUser } from "../lib/push-helpers";
 import { getDeveloperApiBasePriceUgx, getDeveloperApiPriceUgx } from "../lib/developer-api-pricing";
 import { sendWhatsAppPaymentFailureHelp, sendWhatsAppSubscriptionReceipt } from "../lib/whatsapp-receipts";
+import adminDisbursementsRouter, { receiveAdminDisbursementWebhook } from "./admin-disbursements";
 
 const router = Router();
 const PROVIDER_RECHECK_COOLDOWN_MS = 60_000;
@@ -628,6 +629,15 @@ router.post("/nylon/webhook", async (req, res) => {
   const body = req.body as WebhookPayload;
   const transaction = body?.payload;
   const transactionRef = transaction?.reference?.trim();
+  if (transactionRef && transaction?.type === "payout") {
+    try {
+      await receiveAdminDisbursementWebhook(transactionRef);
+      return res.json({ success: true });
+    } catch (err) {
+      logger.error({ transactionRef, err }, "Failed to reconcile Nylon Pay payout callback");
+      return res.status(500).json({ error: "Failed to process payout webhook" });
+    }
+  }
   if (!transactionRef || (
     transaction.type !== null
     && transaction.type !== "collection"
@@ -708,6 +718,8 @@ router.post("/nylon/webhook", async (req, res) => {
     return res.status(500).json({ error: "Failed to process webhook" });
   }
 });
+
+router.use("/disbursements", adminDisbursementsRouter);
 
 router.get("/mine", async (req, res) => {
   const auth = getAuth(req);

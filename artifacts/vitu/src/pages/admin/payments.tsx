@@ -1,13 +1,28 @@
 import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
 import { useLocation } from "wouter";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  getGetAdminDisbursementsQueryKey,
+  useCreateAdminDisbursement,
+  useGetAdminDisbursements,
+  useVerifyDisbursementPhone,
+  type AdminDisbursementInput,
+  type AdminDisbursementRecord,
+} from "@workspace/api-client-react";
 import { AdminLayout } from "@/components/admin-layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import { downloadPaymentReceipt, type PaymentReceiptData } from "@/lib/payment-receipt";
-import { Activity, BarChart3, CheckCircle2, Clock3, Download, RefreshCw, WalletCards } from "lucide-react";
+import { Activity, AlertCircle, Banknote, BarChart3, CheckCircle2, Clock3, Download, Loader2, Phone, RefreshCw, ShieldCheck, WalletCards } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -54,6 +69,318 @@ const formatPrice = (price: number) =>
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(price);
+
+const payoutSchema = z.object({
+  amountUgx: z.coerce.number().int().min(1, "Enter an amount greater than zero."),
+  recipientType: z.enum(["mobile_money", "bank"]),
+  phoneNumber: z.string().trim().min(9, "Enter a valid phone number.").max(20),
+  bankName: z.string().trim().optional(),
+  accountNumber: z.string().trim().optional(),
+  accountHolderName: z.string().trim().optional(),
+  description: z.string().max(240).optional(),
+}).superRefine((value, context) => {
+  if (value.recipientType === "bank") {
+    if (!value.bankName) context.addIssue({ code: z.ZodIssueCode.custom, path: ["bankName"], message: "Enter the bank name." });
+    if (!value.accountNumber || value.accountNumber.length < 4) context.addIssue({ code: z.ZodIssueCode.custom, path: ["accountNumber"], message: "Enter a valid account number." });
+    if (!value.accountHolderName) context.addIssue({ code: z.ZodIssueCode.custom, path: ["accountHolderName"], message: "Enter the account-holder name." });
+  }
+});
+type PayoutFormValues = z.infer<typeof payoutSchema>;
+
+const payoutStatusClass: Record<string, string> = {
+  successful: "bg-primary/15 text-primary",
+  paid: "bg-primary/15 text-primary",
+  failed: "bg-destructive/15 text-destructive",
+  rejected: "bg-destructive/15 text-destructive",
+  cancelled: "bg-muted text-muted-foreground",
+  approved: "bg-amber-500/15 text-amber-300",
+  pending: "bg-amber-500/15 text-amber-300",
+  processing: "bg-amber-500/15 text-amber-300",
+  initiating: "bg-amber-500/15 text-amber-300",
+  on_hold: "bg-amber-500/15 text-amber-300",
+  initiation_unknown: "bg-amber-500/15 text-amber-300",
+};
+
+function DisbursementPanel() {
+  const queryClient = useQueryClient();
+  const ledger = useGetAdminDisbursements({
+    query: {
+      queryKey: getGetAdminDisbursementsQueryKey(),
+      refetchInterval: 30_000,
+    },
+  });
+  const verifyPhone = useVerifyDisbursementPhone();
+  const createPayout = useCreateAdminDisbursement();
+  const form = useForm<PayoutFormValues>({
+    resolver: zodResolver(payoutSchema),
+    defaultValues: {
+      amountUgx: 0,
+      recipientType: "mobile_money",
+      phoneNumber: "",
+      bankName: "",
+      accountNumber: "",
+      accountHolderName: "",
+      description: "",
+    },
+  });
+  const [verified, setVerified] = useState<{ phone: string; name: string } | null>(null);
+  const [verifyError, setVerifyError] = useState("");
+  const [confirmData, setConfirmData] = useState<AdminDisbursementInput | null>(null);
+  const [submitError, setSubmitError] = useState("");
+  const [submitted, setSubmitted] = useState<AdminDisbursementRecord | null>(null);
+  const type = form.watch("recipientType");
+  const phone = form.watch("phoneNumber");
+  const verificationMatches = !!verified && verified.phone === phone.trim();
+  const amount = form.watch("amountUgx");
+
+  useEffect(() => {
+    if (verified && verified.phone !== phone.trim()) setVerified(null);
+  }, [phone, verified]);
+
+  const verify = async () => {
+    const normalizedPhone = phone.trim();
+    if (normalizedPhone.length < 9) {
+      setVerifyError("Enter a valid phone number before verification.");
+      return;
+    }
+    setVerifyError("");
+    setVerified(null);
+    try {
+      const result = await verifyPhone.mutateAsync({ data: { phoneNumber: normalizedPhone } });
+      if (!result.verified || !result.customerName) {
+        setVerifyError("The provider could not verify this number. Check it and try again.");
+        return;
+      }
+      form.setValue("phoneNumber", result.phoneNumber, { shouldValidate: true });
+      setVerified({ phone: result.phoneNumber, name: result.customerName });
+    } catch (error) {
+      setVerifyError(error instanceof Error ? error.message : "Phone verification failed. Try again.");
+    }
+  };
+
+  const reviewPayout = form.handleSubmit((values) => {
+    setSubmitError("");
+    setSubmitted(null);
+    if (!verificationMatches) {
+      setVerifyError("Verify this phone number before reviewing the payout.");
+      return;
+    }
+    const payload: AdminDisbursementInput = {
+      idempotencyKey: crypto.randomUUID(),
+      amountUgx: values.amountUgx,
+      recipientType: values.recipientType,
+      phoneNumber: values.phoneNumber.trim(),
+      ...(values.recipientType === "bank" ? {
+        bankName: values.bankName?.trim(),
+        accountNumber: values.accountNumber?.trim(),
+        accountHolderName: values.accountHolderName?.trim(),
+      } : {}),
+      ...(values.description?.trim() ? { description: values.description.trim() } : {}),
+    };
+    setConfirmData(payload);
+  });
+
+  const submitPayout = async () => {
+    if (!confirmData) return;
+    setSubmitError("");
+    try {
+      const result = await createPayout.mutateAsync({ data: confirmData });
+      setSubmitted(result);
+      setConfirmData(null);
+      form.reset();
+      setVerified(null);
+      await queryClient.invalidateQueries({ queryKey: getGetAdminDisbursementsQueryKey() });
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : "Payout could not be submitted. No status was returned.");
+    }
+  };
+
+  const summary = ledger.data?.summary;
+  const destinationMasked = (input: AdminDisbursementInput) => input.recipientType === "bank"
+    ? `${input.accountHolderName} · ${input.bankName} · account ending ${input.accountNumber?.slice(-4)}`
+    : `${input.phoneNumber.slice(0, 4)} ••• ••• ${input.phoneNumber.slice(-3)}`;
+  const statusLabel = (record: AdminDisbursementRecord) => record.statusText || record.status.replaceAll("_", " ");
+
+  return (
+    <section className="space-y-5" aria-labelledby="disbursement-heading">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Treasury · UGX</p>
+          <h2 id="disbursement-heading" className="mt-1 text-2xl font-semibold tracking-tight">Disbursements</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Payouts are sent from available collected funds. Review each destination before sending.</p>
+        </div>
+        <Button variant="outline" size="sm" onClick={() => void ledger.refetch()} disabled={ledger.isFetching} data-testid="button-refresh-disbursements">
+          <RefreshCw className={`mr-2 size-4 ${ledger.isFetching ? "animate-spin" : ""}`} /> Refresh ledger
+        </Button>
+      </div>
+
+      {ledger.isLoading ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Loading payout ledger">
+          {[0, 1, 2, 3].map((item) => <div key={item} className="h-28 animate-pulse rounded-xl border border-border/60 bg-card/70" />)}
+        </div>
+      ) : ledger.isError ? (
+        <div role="alert" data-testid="status-disbursement-ledger-error" className="flex flex-col gap-3 rounded-xl border border-destructive/40 bg-destructive/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-destructive">Ledger totals and payout records could not be loaded.</p>
+          <Button variant="outline" size="sm" onClick={() => void ledger.refetch()} data-testid="button-retry-disbursements">Retry ledger</Button>
+        </div>
+      ) : summary ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            { label: "Confirmed collections", value: summary.collectedUgx, note: "Provider-confirmed receipts", icon: WalletCards, key: "collected" },
+            { label: "Completed disbursements", value: summary.disbursedUgx, note: "Successful admin and VJ payouts", icon: CheckCircle2, key: "disbursed" },
+            { label: "Reserved payouts", value: summary.reservedUgx, note: "Pending admin and VJ payouts", icon: Clock3, key: "reserved" },
+            { label: "Available balance", value: summary.availableUgx, note: "Available for disbursement", icon: Banknote, key: "available" },
+          ].map(({ label, value, note, icon: Icon, key }) => (
+            <Card key={key} data-testid={`value-ledger-${key}`} className={key === "available" ? "border-primary/35 bg-primary/[0.06]" : "border-border/60 bg-card"}>
+              <CardContent className="p-4">
+                <div className="flex items-center justify-between text-muted-foreground">
+                  <span className="text-xs font-medium">{label}</span><Icon size={16} className={key === "available" ? "text-primary" : ""} />
+                </div>
+                <p className="mt-3 font-mono text-xl font-semibold tabular-nums">{formatPrice(value)}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{note}</p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(340px,.95fr)]">
+        <Card className="border-border/60 bg-card">
+          <CardHeader className="border-b border-border/50 pb-4">
+            <CardTitle className="flex items-center gap-2 text-lg"><Banknote className="size-5 text-primary" /> Create payout</CardTitle>
+            <CardDescription>Every payout requires an explicit review and confirmation.</CardDescription>
+          </CardHeader>
+          <CardContent className="pt-5">
+            {confirmData ? (
+              <div className="space-y-5" data-testid="panel-payout-confirmation">
+                <div className="rounded-xl border border-amber-400/30 bg-amber-400/[0.06] p-4">
+                  <div className="flex gap-3">
+                    <AlertCircle className="mt-0.5 size-5 shrink-0 text-amber-300" />
+                    <div>
+                      <h3 className="font-semibold text-amber-100">Confirm this disbursement</h3>
+                      <p className="mt-1 text-sm text-muted-foreground">This will submit a real payout request. Confirm the amount and destination carefully.</p>
+                    </div>
+                  </div>
+                </div>
+                <dl className="divide-y divide-border/60 rounded-lg border border-border/60">
+                  <div className="flex justify-between gap-4 px-4 py-3"><dt className="text-sm text-muted-foreground">Amount</dt><dd className="font-mono font-semibold tabular-nums" data-testid="value-confirm-payout-amount">{formatPrice(confirmData.amountUgx)}</dd></div>
+                  <div className="flex justify-between gap-4 px-4 py-3"><dt className="text-sm text-muted-foreground">Destination</dt><dd className="text-right text-sm font-medium" data-testid="value-confirm-payout-destination">{destinationMasked(confirmData)}</dd></div>
+                  {verified && <div className="flex justify-between gap-4 px-4 py-3"><dt className="text-sm text-muted-foreground">Phone registered name</dt><dd className="text-right text-sm">{verified.name}</dd></div>}
+                </dl>
+                {confirmData.recipientType === "bank" && <p className="text-xs text-amber-200/80">The phone number was provider-verified. Bank account details and holder name were entered by the administrator; the bank account has not been provider-verified.</p>}
+                {submitError && <p role="alert" data-testid="status-payout-submit-error" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{submitError}</p>}
+                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                  <Button type="button" variant="outline" onClick={() => setConfirmData(null)} disabled={createPayout.isPending} data-testid="button-cancel-payout-confirmation">Go back</Button>
+                  <Button type="button" onClick={() => void submitPayout()} disabled={createPayout.isPending} className="bg-primary text-primary-foreground" data-testid="button-confirm-payout">
+                    {createPayout.isPending ? <><Loader2 className="mr-2 size-4 animate-spin" /> Sending payout…</> : "Confirm and send"}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Form {...form}>
+                <form onSubmit={reviewPayout} className="space-y-4">
+                  <FormField control={form.control} name="amountUgx" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Amount to send (UGX)</FormLabel>
+                      <FormControl><Input {...field} type="number" min="1" step="1" inputMode="numeric" placeholder="e.g. 250000" data-testid="input-payout-amount" /></FormControl>
+                      <p className="text-xs text-muted-foreground">Available balance: <span className="font-mono">{formatPrice(summary?.availableUgx ?? 0)}</span></p><FormMessage />
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="recipientType" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Destination type</FormLabel>
+                      <FormControl><select {...field} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring" data-testid="select-payout-destination-type">
+                        <option value="mobile_money">Mobile money · MTN or Airtel</option>
+                        <option value="bank">Bank transfer</option>
+                      </select></FormControl><FormMessage />
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="phoneNumber" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{type === "bank" ? "Recipient phone number for verification" : "Mobile money number"}</FormLabel>
+                      <div className="flex gap-2">
+                        <FormControl><Input {...field} type="tel" autoComplete="tel" placeholder="+256 7XX XXX XXX" data-testid="input-payout-phone" /></FormControl>
+                        <Button type="button" variant="outline" onClick={() => void verify()} disabled={verifyPhone.isPending || phone.trim().length < 9} className="shrink-0" data-testid="button-verify-payout-phone">
+                          {verifyPhone.isPending ? <Loader2 className="size-4 animate-spin" /> : <><Phone className="mr-1.5 size-4" /> Verify</>}
+                        </Button>
+                      </div>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <div aria-live="polite">
+                    {verificationMatches && <div role="status" data-testid="status-phone-verified" className="flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/[0.07] p-3 text-sm">
+                      <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" /><span><strong className="text-primary">Phone number verified</strong><span className="block text-muted-foreground">Registered name: <span className="font-medium text-foreground">{verified.name}</span></span></span>
+                    </div>}
+                    {verifyError && <p role="alert" data-testid="status-phone-verification-error" className="text-sm text-destructive">{verifyError}</p>}
+                    {!verificationMatches && !verifyError && <p className="text-xs text-muted-foreground">Verify the phone number to reveal its provider-registered name before proceeding.</p>}
+                  </div>
+                  {type === "bank" && (
+                    <div className="space-y-4 rounded-lg border border-border/60 bg-background/40 p-4">
+                      <p className="text-xs text-muted-foreground">Enter bank details as supplied. The bank account is not provider-verified.</p>
+                      <FormField control={form.control} name="bankName" render={({ field }) => <FormItem><FormLabel>Bank name</FormLabel><FormControl><Input {...field} placeholder="e.g. Centenary Bank" data-testid="input-payout-bank-name" /></FormControl><FormMessage /></FormItem>} />
+                      <FormField control={form.control} name="accountNumber" render={({ field }) => <FormItem><FormLabel>Account number</FormLabel><FormControl><Input {...field} autoComplete="off" placeholder="Bank account number" data-testid="input-payout-account-number" /></FormControl><FormMessage /></FormItem>} />
+                      <FormField control={form.control} name="accountHolderName" render={({ field }) => <FormItem><FormLabel>Account-holder name</FormLabel><FormControl><Input {...field} autoComplete="name" placeholder="Name as entered by administrator" data-testid="input-payout-account-holder" /></FormControl><FormMessage /></FormItem>} />
+                    </div>
+                  )}
+                  <FormField control={form.control} name="description" render={({ field }) => <FormItem><FormLabel>Internal description <span className="font-normal text-muted-foreground">(optional)</span></FormLabel><FormControl><Textarea {...field} maxLength={240} rows={2} placeholder="Reason or payout reference" data-testid="input-payout-description" /></FormControl><FormMessage /></FormItem>} />
+                  {submitError && <p role="alert" data-testid="status-payout-submit-error" className="text-sm text-destructive">{submitError}</p>}
+                  <Button type="submit" className="w-full" disabled={createPayout.isPending || ledger.isLoading || !summary} data-testid="button-review-payout">
+                    Review payout <span className="ml-auto font-mono text-xs opacity-80">{Number(amount) > 0 ? formatPrice(Number(amount)) : "UGX"}</span>
+                  </Button>
+                </form>
+              </Form>
+            )}
+            {submitted && <div role="status" data-testid="status-payout-submitted" className="mt-4 rounded-lg border border-primary/30 bg-primary/[0.06] p-4">
+              <div className="flex items-start gap-3"><CheckCircle2 className="mt-0.5 size-5 text-primary" /><div className="min-w-0">
+                <p className="font-semibold">Payout request recorded</p>
+                <p className="mt-1 text-sm text-muted-foreground">{formatPrice(submitted.amountUgx)} · {statusLabel(submitted)}</p>
+                <p className="mt-1 text-xs text-muted-foreground">Provider status: <span className="font-medium text-foreground">{submitted.status}</span>{submitted.providerTransactionId ? ` · ${submitted.providerTransactionId}` : ""}</p>
+                {submitted.statusText && <p className="mt-1 text-xs text-muted-foreground">{submitted.statusText}</p>}
+                {submitted.failureReason && <p className="mt-1 text-xs text-destructive">{submitted.failureReason}</p>}
+              </div></div>
+            </div>}
+          </CardContent>
+        </Card>
+
+        <Card className="border-border/60 bg-card">
+          <CardHeader className="border-b border-border/50 pb-4">
+            <CardTitle className="text-lg">Recent disbursements</CardTitle>
+            <CardDescription>Admin payouts and existing VJ withdrawals, with masked destination details.</CardDescription>
+          </CardHeader>
+          <CardContent className="p-0">
+            {ledger.isLoading ? <div className="space-y-3 p-5"><div className="h-12 animate-pulse rounded bg-muted" /><div className="h-12 animate-pulse rounded bg-muted" /><div className="h-12 animate-pulse rounded bg-muted" /></div>
+              : ledger.isError ? <p className="p-6 text-sm text-destructive">Payout records are unavailable. Retry the ledger above.</p>
+              : !ledger.data?.transactions.length ? <div data-testid="status-empty-disbursements" className="px-6 py-12 text-center">
+                <div className="mx-auto flex size-11 items-center justify-center rounded-full border border-border bg-muted/50"><Banknote className="size-5 text-muted-foreground" /></div>
+                <p className="mt-3 font-medium">No payouts recorded</p><p className="mt-1 text-sm text-muted-foreground">Confirmed disbursements will appear here.</p>
+              </div>
+              : <div className="divide-y divide-border/50">
+                {ledger.data.transactions.map((record) => {
+                  const waiting = ["initiating", "pending", "processing", "on_hold", "initiation_unknown", "approved"].includes(record.status);
+                  return <article key={record.id} data-testid={`row-disbursement-${record.id}`} className="space-y-3 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0"><p className="truncate font-medium">{record.recipientName || record.phoneRegisteredName || "Recipient"}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">{record.recipientType === "bank" ? `${record.bankName || "Bank"} · ${record.accountNumberMasked || "Account masked"}` : record.recipientPhoneMasked}</p>
+                        <p className="mt-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{record.sourceType === "vj_withdrawal" ? "VJ withdrawal" : "Admin payout"}</p>
+                      </div>
+                      <div className="text-right"><p className="font-mono text-sm font-semibold tabular-nums">{formatPrice(record.amountUgx)}</p><Badge data-testid={`status-disbursement-${record.id}`} className={`mt-1 border-none capitalize ${payoutStatusClass[record.status] || "bg-muted text-muted-foreground"}`}>{record.statusText || record.status.replaceAll("_", " ")}</Badge></div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <span className="font-mono">Ref. {record.reference}</span>
+                      <time dateTime={record.createdAt}>{new Date(record.createdAt).toLocaleString("en-UG", { dateStyle: "medium", timeStyle: "short" })}</time>
+                    </div>
+                    {waiting && <p role="status" data-testid={`status-disbursement-pending-${record.id}`} className="flex items-center gap-1.5 text-xs text-amber-300"><Clock3 className="size-3.5" /> Provider processing — final status may update shortly.</p>}
+                    {record.failureReason && <p className="text-xs text-destructive">{record.failureReason}</p>}
+                    {record.description && <p className="text-xs text-muted-foreground">{record.description}</p>}
+                  </article>;
+                })}
+              </div>}
+          </CardContent>
+        </Card>
+      </div>
+    </section>
+  );
+}
 
 function formatRemaining(expiresAt: string | null, plan: string | null): string {
   if (plan === "lifetime") return "Lifetime";
@@ -200,6 +527,8 @@ export default function AdminPayments() {
             </Button>
           </div>
         )}
+
+        <DisbursementPanel />
 
         {pendingCount > 0 && (
           <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 px-4 py-3 text-sm text-amber-300">

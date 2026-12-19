@@ -22,6 +22,7 @@ await build({
     "moderation-access.test": path.resolve(artifactDir, "test/moderation-access.test.ts"),
     "stored-video-key.test": path.resolve(artifactDir, "test/stored-video-key.test.ts"),
     "vj-earnings.test": path.resolve(artifactDir, "test/vj-earnings.test.ts"),
+    "admin-disbursement-ledger.test": path.resolve(artifactDir, "test/admin-disbursement-ledger.test.ts"),
     "clear-copy-movies.test": path.resolve(artifactDir, "test/clear-copy-movies.test.ts"),
     "mp4-playback.test": path.resolve(artifactDir, "test/mp4-playback.test.ts"),
     "mp4-runner-shutdown.test": path.resolve(artifactDir, "test/mp4-runner-shutdown.test.ts"),

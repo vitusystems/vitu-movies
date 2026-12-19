@@ -17,6 +17,9 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  AdminDisbursementInput,
+  AdminDisbursementRecord,
+  AdminDisbursementsResponse,
   AdminListMoviesParams,
   AdminLoginBody,
   AdminLoginResponse,
@@ -47,6 +50,8 @@ import type {
   DeveloperMovieList,
   DeviceActivationResponse,
   DeviceSessionsResponse,
+  DisbursementPhoneInput,
+  DisbursementPhoneVerification,
   ErrorResponse,
   GetAnalyticsParams,
   GetMovieParams,
@@ -208,6 +213,261 @@ export function useListAdminPayments<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Get payout ledger and recent admin disbursements
+ */
+export const getGetAdminDisbursementsUrl = () => {
+  return `/api/payments/disbursements`;
+};
+
+export const getAdminDisbursements = async (
+  options?: RequestInit,
+): Promise<AdminDisbursementsResponse> => {
+  return customFetch<AdminDisbursementsResponse>(
+    getGetAdminDisbursementsUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetAdminDisbursementsQueryKey = () => {
+  return [`/api/payments/disbursements`] as const;
+};
+
+export const getGetAdminDisbursementsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAdminDisbursements>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminDisbursements>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAdminDisbursementsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAdminDisbursements>>
+  > = ({ signal }) => getAdminDisbursements({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminDisbursements>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetAdminDisbursementsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAdminDisbursements>>
+>;
+export type GetAdminDisbursementsQueryError = ErrorType<void>;
+
+/**
+ * @summary Get payout ledger and recent admin disbursements
+ */
+
+export function useGetAdminDisbursements<
+  TData = Awaited<ReturnType<typeof getAdminDisbursements>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminDisbursements>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAdminDisbursementsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Confirm and send a mobile-money or bank payout
+ */
+export const getCreateAdminDisbursementUrl = () => {
+  return `/api/payments/disbursements`;
+};
+
+export const createAdminDisbursement = async (
+  adminDisbursementInput: AdminDisbursementInput,
+  options?: RequestInit,
+): Promise<AdminDisbursementRecord> => {
+  return customFetch<AdminDisbursementRecord>(getCreateAdminDisbursementUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(adminDisbursementInput),
+  });
+};
+
+export const getCreateAdminDisbursementMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createAdminDisbursement>>,
+    TError,
+    { data: BodyType<AdminDisbursementInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createAdminDisbursement>>,
+  TError,
+  { data: BodyType<AdminDisbursementInput> },
+  TContext
+> => {
+  const mutationKey = ["createAdminDisbursement"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createAdminDisbursement>>,
+    { data: BodyType<AdminDisbursementInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createAdminDisbursement(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateAdminDisbursementMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createAdminDisbursement>>
+>;
+export type CreateAdminDisbursementMutationBody =
+  BodyType<AdminDisbursementInput>;
+export type CreateAdminDisbursementMutationError = ErrorType<void>;
+
+/**
+ * @summary Confirm and send a mobile-money or bank payout
+ */
+export const useCreateAdminDisbursement = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createAdminDisbursement>>,
+    TError,
+    { data: BodyType<AdminDisbursementInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createAdminDisbursement>>,
+  TError,
+  { data: BodyType<AdminDisbursementInput> },
+  TContext
+> => {
+  return useMutation(getCreateAdminDisbursementMutationOptions(options));
+};
+
+/**
+ * @summary Verify a Ugandan mobile-money number and retrieve its registered name
+ */
+export const getVerifyDisbursementPhoneUrl = () => {
+  return `/api/payments/disbursements/verify-phone`;
+};
+
+export const verifyDisbursementPhone = async (
+  disbursementPhoneInput: DisbursementPhoneInput,
+  options?: RequestInit,
+): Promise<DisbursementPhoneVerification> => {
+  return customFetch<DisbursementPhoneVerification>(
+    getVerifyDisbursementPhoneUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(disbursementPhoneInput),
+    },
+  );
+};
+
+export const getVerifyDisbursementPhoneMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof verifyDisbursementPhone>>,
+    TError,
+    { data: BodyType<DisbursementPhoneInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof verifyDisbursementPhone>>,
+  TError,
+  { data: BodyType<DisbursementPhoneInput> },
+  TContext
+> => {
+  const mutationKey = ["verifyDisbursementPhone"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof verifyDisbursementPhone>>,
+    { data: BodyType<DisbursementPhoneInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return verifyDisbursementPhone(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type VerifyDisbursementPhoneMutationResult = NonNullable<
+  Awaited<ReturnType<typeof verifyDisbursementPhone>>
+>;
+export type VerifyDisbursementPhoneMutationBody =
+  BodyType<DisbursementPhoneInput>;
+export type VerifyDisbursementPhoneMutationError = ErrorType<void>;
+
+/**
+ * @summary Verify a Ugandan mobile-money number and retrieve its registered name
+ */
+export const useVerifyDisbursementPhone = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof verifyDisbursementPhone>>,
+    TError,
+    { data: BodyType<DisbursementPhoneInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof verifyDisbursementPhone>>,
+  TError,
+  { data: BodyType<DisbursementPhoneInput> },
+  TContext
+> => {
+  return useMutation(getVerifyDisbursementPhoneMutationOptions(options));
+};
 
 /**
  * @summary List the signed-in user's payment history

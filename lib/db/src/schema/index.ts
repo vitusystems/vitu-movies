@@ -3,6 +3,7 @@ export * from "./movie_searches";
 export * from "./subscription_plans";
 export * from "./users";
 export * from "./payment_requests";
+export * from "./admin_disbursements";
 export * from "./announcements";
 export * from "./announcement_poll_votes";
 export * from "./anonymous_presence";

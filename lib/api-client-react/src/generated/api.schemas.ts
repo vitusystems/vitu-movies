@@ -100,6 +100,130 @@ export interface PaymentAnalytics {
   byPlan: PaymentAnalyticsByPlanItem[];
 }
 
+export type AdminDisbursementInputRecipientType =
+  (typeof AdminDisbursementInputRecipientType)[keyof typeof AdminDisbursementInputRecipientType];
+
+export const AdminDisbursementInputRecipientType = {
+  mobile_money: "mobile_money",
+  bank: "bank",
+} as const;
+
+export interface AdminDisbursementInput {
+  idempotencyKey: string;
+  /** @minimum 1 */
+  amountUgx: number;
+  recipientType: AdminDisbursementInputRecipientType;
+  /**
+   * @minLength 9
+   * @maxLength 20
+   */
+  phoneNumber: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  accountHolderName?: string;
+  /**
+   * @minLength 4
+   * @maxLength 40
+   */
+  accountNumber?: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  bankName?: string;
+  /** @maxLength 240 */
+  description?: string;
+}
+
+export interface DisbursementPhoneInput {
+  /**
+   * @minLength 9
+   * @maxLength 20
+   */
+  phoneNumber: string;
+}
+
+export interface DisbursementPhoneVerification {
+  phoneNumber: string;
+  verified: boolean;
+  customerName: string;
+}
+
+export type AdminDisbursementRecordSourceType =
+  (typeof AdminDisbursementRecordSourceType)[keyof typeof AdminDisbursementRecordSourceType];
+
+export const AdminDisbursementRecordSourceType = {
+  admin: "admin",
+  vj_withdrawal: "vj_withdrawal",
+} as const;
+
+export type AdminDisbursementRecordRecipientType =
+  (typeof AdminDisbursementRecordRecipientType)[keyof typeof AdminDisbursementRecordRecipientType];
+
+export const AdminDisbursementRecordRecipientType = {
+  mobile_money: "mobile_money",
+  bank: "bank",
+} as const;
+
+export type AdminDisbursementRecordStatus =
+  (typeof AdminDisbursementRecordStatus)[keyof typeof AdminDisbursementRecordStatus];
+
+export const AdminDisbursementRecordStatus = {
+  initiating: "initiating",
+  pending: "pending",
+  processing: "processing",
+  on_hold: "on_hold",
+  successful: "successful",
+  failed: "failed",
+  cancelled: "cancelled",
+  initiation_unknown: "initiation_unknown",
+  paid: "paid",
+  approved: "approved",
+  rejected: "rejected",
+} as const;
+
+export interface AdminDisbursementRecord {
+  id: number;
+  reference: string;
+  sourceType: AdminDisbursementRecordSourceType;
+  amountUgx: number;
+  recipientType: AdminDisbursementRecordRecipientType;
+  recipientName: string;
+  recipientPhoneMasked: string;
+  /** @nullable */
+  phoneRegisteredName: string | null;
+  /** @nullable */
+  accountNumberMasked: string | null;
+  /** @nullable */
+  bankName: string | null;
+  status: AdminDisbursementRecordStatus;
+  /** @nullable */
+  statusText: string | null;
+  /** @nullable */
+  failureReason: string | null;
+  description: string;
+  /** @nullable */
+  providerTransactionId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** @nullable */
+  processedAt: string | null;
+}
+
+export type AdminDisbursementsResponseSummary = {
+  collectedUgx: number;
+  disbursedUgx: number;
+  reservedUgx: number;
+  availableUgx: number;
+};
+
+export interface AdminDisbursementsResponse {
+  summary: AdminDisbursementsResponseSummary;
+  transactions: AdminDisbursementRecord[];
+}
+
 export type CreateVjMovieBodyDuplicateAction =
   (typeof CreateVjMovieBodyDuplicateAction)[keyof typeof CreateVjMovieBodyDuplicateAction];
 

@@ -36,6 +36,116 @@ export const ListAdminPaymentsResponse = zod.array(
 );
 
 /**
+ * @summary Get payout ledger and recent admin disbursements
+ */
+export const GetAdminDisbursementsResponse = zod.object({
+  summary: zod.object({
+    collectedUgx: zod.number(),
+    disbursedUgx: zod.number(),
+    reservedUgx: zod.number(),
+    availableUgx: zod.number(),
+  }),
+  transactions: zod.array(
+    zod.object({
+      id: zod.number(),
+      reference: zod.string(),
+      sourceType: zod.enum(["admin", "vj_withdrawal"]),
+      amountUgx: zod.number(),
+      recipientType: zod.enum(["mobile_money", "bank"]),
+      recipientName: zod.string(),
+      recipientPhoneMasked: zod.string(),
+      phoneRegisteredName: zod.string().nullable(),
+      accountNumberMasked: zod.string().nullable(),
+      bankName: zod.string().nullable(),
+      status: zod.enum([
+        "initiating",
+        "pending",
+        "processing",
+        "on_hold",
+        "successful",
+        "failed",
+        "cancelled",
+        "initiation_unknown",
+        "paid",
+        "approved",
+        "rejected",
+      ]),
+      statusText: zod.string().nullable(),
+      failureReason: zod.string().nullable(),
+      description: zod.string(),
+      providerTransactionId: zod.string().nullable(),
+      createdAt: zod.coerce.date(),
+      updatedAt: zod.coerce.date(),
+      processedAt: zod.coerce.date().nullable(),
+    }),
+  ),
+});
+
+/**
+ * @summary Confirm and send a mobile-money or bank payout
+ */
+
+export const createAdminDisbursementBodyPhoneNumberMin = 9;
+export const createAdminDisbursementBodyPhoneNumberMax = 20;
+
+export const createAdminDisbursementBodyAccountHolderNameMax = 120;
+
+export const createAdminDisbursementBodyAccountNumberMin = 4;
+export const createAdminDisbursementBodyAccountNumberMax = 40;
+
+export const createAdminDisbursementBodyBankNameMax = 120;
+
+export const createAdminDisbursementBodyDescriptionMax = 240;
+
+export const CreateAdminDisbursementBody = zod.object({
+  idempotencyKey: zod.string().uuid(),
+  amountUgx: zod.number().min(1),
+  recipientType: zod.enum(["mobile_money", "bank"]),
+  phoneNumber: zod
+    .string()
+    .min(createAdminDisbursementBodyPhoneNumberMin)
+    .max(createAdminDisbursementBodyPhoneNumberMax),
+  accountHolderName: zod
+    .string()
+    .min(1)
+    .max(createAdminDisbursementBodyAccountHolderNameMax)
+    .optional(),
+  accountNumber: zod
+    .string()
+    .min(createAdminDisbursementBodyAccountNumberMin)
+    .max(createAdminDisbursementBodyAccountNumberMax)
+    .optional(),
+  bankName: zod
+    .string()
+    .min(1)
+    .max(createAdminDisbursementBodyBankNameMax)
+    .optional(),
+  description: zod
+    .string()
+    .max(createAdminDisbursementBodyDescriptionMax)
+    .optional(),
+});
+
+/**
+ * @summary Verify a Ugandan mobile-money number and retrieve its registered name
+ */
+export const verifyDisbursementPhoneBodyPhoneNumberMin = 9;
+export const verifyDisbursementPhoneBodyPhoneNumberMax = 20;
+
+export const VerifyDisbursementPhoneBody = zod.object({
+  phoneNumber: zod
+    .string()
+    .min(verifyDisbursementPhoneBodyPhoneNumberMin)
+    .max(verifyDisbursementPhoneBodyPhoneNumberMax),
+});
+
+export const VerifyDisbursementPhoneResponse = zod.object({
+  phoneNumber: zod.string(),
+  verified: zod.boolean(),
+  customerName: zod.string(),
+});
+
+/**
  * @summary List the signed-in user's payment history
  */
 export const ListMyPaymentsQueryParams = zod.object({
