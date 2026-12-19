@@ -1,49 +1,53 @@
+import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { SignInPhone } from '../AccountPhone';
+import { useSceneTimer } from '@/lib/video';
+import { VituDevice } from '../AccountPhone';
 
 export function Scene5() {
+  const [caption, setCaption] = useState('Use your Vitu account details.');
+  useSceneTimer([
+    { time: 1450, callback: () => setCaption('Or continue with Google.') },
+    { time: 2740, callback: () => setCaption('A successful sign-in opens Profile.') },
+  ]);
+
   return (
     <motion.section
-      className="scene sign-in-scene"
-      initial={{ opacity: 1, scale: 0.985 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 1.055, transition: { duration: 0.32 } }}
+      className="scene app-journey-scene"
+      initial={{ opacity: 1, scale: 1.025 }}
+      animate={{ opacity: 1, scale: [1.025, 1, 0.995] }}
+      exit={{ opacity: 0, scale: 1.065, transition: { duration: 0.32 } }}
+      transition={{ duration: 3.76, ease: 'easeInOut' }}
     >
       <motion.h2
-        className="signin-step-title"
-        initial={{ opacity: 0, y: 14, clipPath: 'inset(100% 0 0)' }}
-        animate={{ opacity: 1, y: 0, clipPath: 'inset(0% 0 0)' }}
-        transition={{ delay: 0.16, duration: 0.48 }}
+        className="journey-caption-kicker"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.24, duration: 0.4 }}
       >
-        SELECT CONTINUE
+        04 / CHOOSE HOW TO SIGN IN
       </motion.h2>
       <motion.div
-        className="signin-phone-slot signin-phone-compact"
-        initial={{ scale: 1.015, y: 5 }}
-        animate={{ scale: [1.015, 1, 1.01], y: [5, 0, -4] }}
-        transition={{ duration: 3.65, ease: 'easeInOut', times: [0, 0.5, 1] }}
+        className="journey-phone-slot journey-phone-profile"
+        initial={{ scale: 1.01, y: 16 }}
+        animate={{ scale: [1.01, 1, 0.99], y: [16, 0, -7] }}
+        transition={{ duration: 3.77, ease: 'easeInOut', times: [0, 0.45, 1] }}
       >
-        <SignInPhone
-          focus="continue"
-          frameDelay={0.05}
-          appearImmediately
-          extraFocus={{ area: 'signup', delay: 1.35, duration: 1.55 }}
+        <VituDevice
+          screen="sign-in"
+          focus="auth-submit"
+          focusDelay={0.08}
+          extraFocus={{ area: 'auth-google', delay: 1.45, duration: 1.25 }}
         />
       </motion.div>
       <motion.p
-        className="signin-signup-note"
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: [0, 1, 1, 0], y: [8, 0, 0, -5] }}
-        transition={{ delay: 1.78, duration: 1.65, times: [0, 0.2, 0.78, 1] }}
+        className="journey-caption"
+        key={caption}
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: [0, 1, 1, 0], y: [10, 0, 0, -5] }}
+        transition={{ duration: 1.0, times: [0, 0.2, 0.8, 1] }}
       >
-        New to Vitu? Sign up is on this screen.
+        {caption}
       </motion.p>
-      <motion.div
-        className="signin-end-stroke"
-        initial={{ scaleX: 0, opacity: 0 }}
-        animate={{ scaleX: [0, 1, 0.4], opacity: [0, 0.75, 0] }}
-        transition={{ delay: 3.15, duration: 0.62, ease: 'easeInOut' }}
-      />
     </motion.section>
   );
 }

@@ -1,45 +1,43 @@
 import { motion } from 'framer-motion';
-import { SignInPhone } from '../AccountPhone';
+import { VituDevice } from '../AccountPhone';
 
 export function Scene4() {
   return (
     <motion.section
-      className="scene sign-in-scene"
+      className="scene app-journey-scene"
       initial={{ opacity: 1 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0, clipPath: 'inset(0 0 0 100%)', transition: { duration: 0.33 } }}
+      exit={{ opacity: 0, clipPath: 'inset(0 0 0 100%)', transition: { duration: 0.34 } }}
     >
       <motion.div
-        className="signin-option-tag signin-option-tag-compact"
+        className="journey-caption-kicker"
         initial={{ opacity: 0, y: -12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1, duration: 0.34 }}
+        transition={{ delay: 0.22, duration: 0.34 }}
       >
-        <span className="signin-option-index">B</span>
-        <span>Use your email</span>
+        03 / EXISTING ACCOUNT
       </motion.div>
       <motion.div
-        className="signin-phone-slot signin-phone-macro"
-        initial={{ scale: 1.02, rotateZ: 1.4, y: 12 }}
-        animate={{ scale: [1.02, 1, 1.015], rotateZ: [1.4, 0, -0.4], y: [12, 0, -6] }}
-        transition={{ duration: 3.7, ease: 'easeInOut', times: [0, 0.42, 1] }}
+        className="journey-phone-slot journey-phone-profile"
+        initial={{ scale: 0.985, y: 76, rotateZ: 0.4 }}
+        animate={{ scale: [0.985, 1, 1.01], rotateZ: [0.4, 0, -0.25], y: [76, 0, -3] }}
+        transition={{ duration: 0.72, ease: [0.16, 1, 0.3, 1] }}
       >
-        <SignInPhone focus="email" frameDelay={0.05} appearImmediately />
+        <VituDevice
+          screen="sign-in"
+          focus="auth-identifier"
+          focusDelay={0.8}
+          extraFocus={{ area: 'auth-password', delay: 1.65, duration: 1.45 }}
+        />
       </motion.div>
       <motion.div
-        className="signin-focus-caption signin-focus-caption-top"
+        className="journey-caption"
         initial={{ opacity: 0, y: 9 }}
         animate={{ opacity: [0, 1, 1, 0], y: [9, 0, 0, -5] }}
-        transition={{ delay: 1.35, duration: 1.35, times: [0, 0.2, 0.8, 1] }}
+        transition={{ delay: 2.0, duration: 1.35, times: [0, 0.2, 0.8, 1] }}
       >
-        Enter your email address
+        Use the email or username on your Vitu account.
       </motion.div>
-      <motion.div
-        className="signin-lens-glint signin-lens-glint-fast"
-        initial={{ scaleX: 0, opacity: 0 }}
-        animate={{ scaleX: [0, 1, 0.12], opacity: [0, 0.72, 0] }}
-        transition={{ delay: 2.85, duration: 0.76 }}
-      />
     </motion.section>
   );
 }

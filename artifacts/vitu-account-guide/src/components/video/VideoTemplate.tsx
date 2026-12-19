@@ -10,22 +10,22 @@ import { Scene6 } from './video_scenes/Scene6';
 
 export const SCENE_DURATIONS = {
   intro: 3333,
-  entry: 4445,
-  details: 5555,
-  email: 3889,
-  verify: 3889,
-  ready: 3889,
+  home: 4445,
+  guest_profile: 5555,
+  sign_in: 3889,
+  sign_in_action: 3889,
+  profile: 3889,
 };
 
 export const VIDEO_ASPECT_RATIO: VideoAspectRatio = '9:16';
 
 const SCENE_COMPONENTS = {
   intro: Scene1,
-  entry: Scene2,
-  details: Scene3,
-  email: Scene4,
-  verify: Scene5,
-  ready: Scene6,
+  home: Scene2,
+  guest_profile: Scene3,
+  sign_in: Scene4,
+  sign_in_action: Scene5,
+  profile: Scene6,
 };
 
 export const SCENE_START_SEC: Record<string, number> = (() => {

@@ -16,10 +16,10 @@ export interface SceneDetails {
 }
 
 export const SCENE_DETAILS: Record<string, SceneDetails> = {
-  intro: { title: 'Sign in', filePath: 'src/components/video/video_scenes/Scene1.tsx' },
-  entry: { title: 'Welcome screen', filePath: 'src/components/video/video_scenes/Scene2.tsx' },
-  details: { title: 'Continue with Google', filePath: 'src/components/video/video_scenes/Scene3.tsx' },
-  email: { title: 'Use your email', filePath: 'src/components/video/video_scenes/Scene4.tsx' },
-  verify: { title: 'Continue or sign up', filePath: 'src/components/video/video_scenes/Scene5.tsx' },
-  ready: { title: 'Sign-in reminder', filePath: 'src/components/video/video_scenes/Scene6.tsx' },
+  intro: { title: 'App launch', filePath: 'src/components/video/video_scenes/Scene1.tsx' },
+  home: { title: 'Home', filePath: 'src/components/video/video_scenes/Scene2.tsx' },
+  guest_profile: { title: 'Guest profile', filePath: 'src/components/video/video_scenes/Scene3.tsx' },
+  sign_in: { title: 'Sign-in screen', filePath: 'src/components/video/video_scenes/Scene4.tsx' },
+  sign_in_action: { title: 'Choose sign-in method', filePath: 'src/components/video/video_scenes/Scene5.tsx' },
+  profile: { title: 'Profile', filePath: 'src/components/video/video_scenes/Scene6.tsx' },
 };
