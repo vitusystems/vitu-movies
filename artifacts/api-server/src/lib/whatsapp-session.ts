@@ -33,6 +33,7 @@ let reconnectTimer: NodeJS.Timeout | null = null;
 let reconnectAttempt = 0;
 let shuttingDown = false;
 let authStateWrites: Promise<void> = Promise.resolve();
+let manualDisconnectPromise: Promise<void> | null = null;
 
 function enqueueAuthStateWrite(operation: () => Promise<void>): Promise<void> {
   const write = authStateWrites.then(operation);
@@ -181,6 +182,9 @@ function scheduleReconnect(): void {
 }
 
 export async function startWhatsAppConnection(): Promise<void> {
+  if (manualDisconnectPromise) {
+    throw new Error("WhatsApp disconnect is still in progress.");
+  }
   if (startPromise) return startPromise;
   if (socket && (status === "connecting" || status === "qr" || status === "connected")) return;
 
@@ -287,4 +291,50 @@ export async function stopWhatsAppConnection(): Promise<void> {
   status = "disconnected";
   if (currentSocket) await currentSocket.end(undefined);
   await authStateWrites;
+}
+
+/**
+ * Log the linked phone out and remove the saved session.
+ * Unlike process shutdown, an admin disconnect must not restore on restart.
+ */
+export async function disconnectWhatsAppConnection(): Promise<void> {
+  if (manualDisconnectPromise) return manualDisconnectPromise;
+
+  manualDisconnectPromise = (async () => {
+    shuttingDown = true;
+    if (startPromise) {
+      await startPromise.catch(() => undefined);
+    }
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+
+    const currentSocket = socket;
+    socket = null;
+    qrValue = null;
+    accountPhone = null;
+    connectionError = null;
+    status = "disconnected";
+    reconnectAttempt = 0;
+
+    if (currentSocket) {
+      try {
+        await currentSocket.logout();
+      } catch (err) {
+        logger.warn({ err }, "WhatsApp logout failed; closing the local socket");
+        currentSocket.end(undefined);
+      }
+    }
+
+    await authStateWrites;
+    await clearEncryptedState();
+    logger.info("Admin disconnected the WhatsApp sender");
+  })();
+
+  try {
+    await manualDisconnectPromise;
+  } finally {
+    manualDisconnectPromise = null;
+  }
 }

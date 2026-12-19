@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Loader2, QrCode, RefreshCw, Smartphone } from "lucide-react";
+import { CheckCircle2, Loader2, LogOut, QrCode, RefreshCw, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
@@ -17,6 +17,7 @@ export function WhatsAppPairingCard() {
   const [status, setStatus] = useState<PairingStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadStatus = useCallback(async () => {
@@ -65,6 +66,30 @@ export function WhatsAppPairingCard() {
     }
   };
 
+  const disconnect = async () => {
+    if (!window.confirm("Disconnect the linked Vitu phone? Automatic WhatsApp announcements will stop until it is paired again.")) {
+      return;
+    }
+    setDisconnecting(true);
+    setError(null);
+    try {
+      const token = localStorage.getItem(ADMIN_TOKEN_KEY);
+      const response = await fetch(`${basePath}/api/admin/whatsapp/disconnect`, {
+        method: "POST",
+        cache: "no-store",
+        headers: { "x-admin-token": token || "" },
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(body?.error ?? "Could not disconnect the WhatsApp phone.");
+      setStatus(body as PairingStatus);
+      setError((body as PairingStatus).error);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not disconnect the WhatsApp phone.");
+    } finally {
+      setDisconnecting(false);
+    }
+  };
+
   const connected = status?.state === "connected";
   const waitingForQr = status?.state === "connecting" || status?.state === "qr";
   const reconnecting = status?.state === "connecting" && Boolean(status.error);
@@ -104,10 +129,16 @@ export function WhatsAppPairingCard() {
           </Button>
         )}
         {connected && (
-          <Button variant="outline" onClick={() => void loadStatus()} disabled={loading}>
-            <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-            Refresh status
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => void loadStatus()} disabled={loading || disconnecting}>
+              <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+              Refresh status
+            </Button>
+            <Button variant="destructive" onClick={() => void disconnect()} disabled={disconnecting}>
+              {disconnecting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LogOut className="mr-2 h-4 w-4" />}
+              {disconnecting ? "Disconnecting…" : "Disconnect"}
+            </Button>
+          </div>
         )}
       </div>
 

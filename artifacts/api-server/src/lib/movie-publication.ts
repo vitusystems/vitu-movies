@@ -4,6 +4,7 @@ import { headObject, keyFromPublicUrl, isValidStoredVideoKey } from "./wasabi";
 import { normalizeMovieSearchText } from "./movie-search-normalization";
 import { sendPushToAllExcept, sendPushToUser } from "./push-helpers";
 import { logger } from "./logger";
+import { sendWhatsAppMovieAnnouncement } from "./whatsapp-movie-announcements";
 
 export class InvalidMovieVideoSourceError extends Error {}
 
@@ -71,6 +72,12 @@ export async function getMovieStreamingReadiness(
 }
 
 export async function notifyPublishedMovie(movie: typeof moviesTable.$inferSelect): Promise<void> {
+  const whatsappAnnouncement = movie.uploadedById === null
+    ? sendWhatsAppMovieAnnouncement(movie).catch((error) => {
+      logger.error({ err: error, movieId: movie.id }, "Failed to send WhatsApp movie announcement");
+    })
+    : Promise.resolve();
+
   const tagline = [movie.genre, movie.year ? String(movie.year) : null, movie.isFree ? "FREE" : null]
     .filter(Boolean)
     .join(" • ");
@@ -100,7 +107,10 @@ export async function notifyPublishedMovie(movie: typeof moviesTable.$inferSelec
   } catch (error) {
     logger.error({ err: error, movieId: movie.id }, "Failed to notify viewers who searched for this movie");
   }
-  await sendPushToAllExcept(personalizedRecipients, broadcast);
+  await Promise.all([
+    sendPushToAllExcept(personalizedRecipients, broadcast),
+    whatsappAnnouncement,
+  ]);
 }
 
 async function notifySearchersOfPublishedMovie(

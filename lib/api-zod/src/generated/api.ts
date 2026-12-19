@@ -1146,6 +1146,21 @@ export const AdminLoginResponse = zod.object({
 });
 
 /**
+ * @summary Disconnect the saved WhatsApp sender
+ */
+export const DisconnectAdminWhatsAppResponse = zod.object({
+  state: zod.enum(["disconnected", "connecting", "qr", "connected"]),
+  accountPhone: zod.string().nullable(),
+  qrDataUrl: zod.string().nullable(),
+  error: zod.string().nullable(),
+});
+
+/**
+ * @summary Read all admin settings, including WhatsApp announcement destinations
+ */
+export const GetAdminSettingsResponse = zod.record(zod.string(), zod.string());
+
+/**
  * @summary Get admin dashboard stats
  */
 export const GetAdminStatsResponse = zod.object({

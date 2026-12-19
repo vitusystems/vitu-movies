@@ -27,7 +27,9 @@ import type {
   AdminMovieSearchGroups,
   AdminNavigationCounts,
   AdminPaymentRecord,
+  AdminSettings,
   AdminStats,
+  AdminWhatsAppConnectionStatus,
   AdminWithdrawal,
   AnalyticsResponse,
   Announcement,
@@ -3767,6 +3769,166 @@ export const useAdminLogin = <
 > => {
   return useMutation(getAdminLoginMutationOptions(options));
 };
+
+/**
+ * @summary Disconnect the saved WhatsApp sender
+ */
+export const getDisconnectAdminWhatsAppUrl = () => {
+  return `/api/admin/whatsapp/disconnect`;
+};
+
+export const disconnectAdminWhatsApp = async (
+  options?: RequestInit,
+): Promise<AdminWhatsAppConnectionStatus> => {
+  return customFetch<AdminWhatsAppConnectionStatus>(
+    getDisconnectAdminWhatsAppUrl(),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getDisconnectAdminWhatsAppMutationOptions = <
+  TError = ErrorType<void | ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof disconnectAdminWhatsApp>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof disconnectAdminWhatsApp>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["disconnectAdminWhatsApp"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof disconnectAdminWhatsApp>>,
+    void
+  > = () => {
+    return disconnectAdminWhatsApp(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DisconnectAdminWhatsAppMutationResult = NonNullable<
+  Awaited<ReturnType<typeof disconnectAdminWhatsApp>>
+>;
+
+export type DisconnectAdminWhatsAppMutationError =
+  ErrorType<void | ErrorResponse>;
+
+/**
+ * @summary Disconnect the saved WhatsApp sender
+ */
+export const useDisconnectAdminWhatsApp = <
+  TError = ErrorType<void | ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof disconnectAdminWhatsApp>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof disconnectAdminWhatsApp>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getDisconnectAdminWhatsAppMutationOptions(options));
+};
+
+/**
+ * @summary Read all admin settings, including WhatsApp announcement destinations
+ */
+export const getGetAdminSettingsUrl = () => {
+  return `/api/settings/admin`;
+};
+
+export const getAdminSettings = async (
+  options?: RequestInit,
+): Promise<AdminSettings> => {
+  return customFetch<AdminSettings>(getGetAdminSettingsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetAdminSettingsQueryKey = () => {
+  return [`/api/settings/admin`] as const;
+};
+
+export const getGetAdminSettingsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAdminSettings>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminSettings>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAdminSettingsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAdminSettings>>
+  > = ({ signal }) => getAdminSettings({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminSettings>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetAdminSettingsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAdminSettings>>
+>;
+export type GetAdminSettingsQueryError = ErrorType<void>;
+
+/**
+ * @summary Read all admin settings, including WhatsApp announcement destinations
+ */
+
+export function useGetAdminSettings<
+  TData = Awaited<ReturnType<typeof getAdminSettings>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminSettings>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAdminSettingsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Get admin dashboard stats

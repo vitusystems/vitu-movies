@@ -1023,6 +1023,46 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /admin/whatsapp/disconnect:
+    post:
+      operationId: disconnectAdminWhatsApp
+      tags: [admin]
+      summary: Disconnect the saved WhatsApp sender
+      security:
+        - AdminSession: []
+      responses:
+        "200":
+          description: WhatsApp sender disconnected and saved credentials cleared
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminWhatsAppConnectionStatus"
+        "401":
+          description: Admin authentication required
+        "503":
+          description: WhatsApp sender could not be disconnected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /settings/admin:
+    get:
+      operationId: getAdminSettings
+      tags: [admin]
+      summary: Read all admin settings, including WhatsApp announcement destinations
+      security:
+        - AdminSession: []
+      responses:
+        "200":
+          description: Settings values used by the admin dashboard
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSettings"
+        "401":
+          description: Admin authentication required
+
   /admin/stats:
     get:
       operationId: getAdminStats
@@ -2287,6 +2327,10 @@ components:
       type: apiKey
       in: header
       name: x-api-key
+    AdminSession:
+      type: apiKey
+      in: header
+      name: x-admin-token
   schemas:
     StreamingRetryInput:
       type: object
@@ -3673,6 +3717,25 @@ components:
         token:
           type: string
       required: [success, token]
+
+    AdminWhatsAppConnectionStatus:
+      type: object
+      properties:
+        state:
+          type: string
+          enum: [disconnected, connecting, qr, connected]
+        accountPhone:
+          type: ["string", "null"]
+        qrDataUrl:
+          type: ["string", "null"]
+        error:
+          type: ["string", "null"]
+      required: [state, accountPhone, qrDataUrl, error]
+
+    AdminSettings:
+      type: object
+      additionalProperties:
+        type: string
 
     AdminStats:
       type: object

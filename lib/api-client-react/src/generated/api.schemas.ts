@@ -1014,6 +1014,30 @@ export interface AdminLoginResponse {
   token: string;
 }
 
+export type AdminWhatsAppConnectionStatusState =
+  (typeof AdminWhatsAppConnectionStatusState)[keyof typeof AdminWhatsAppConnectionStatusState];
+
+export const AdminWhatsAppConnectionStatusState = {
+  disconnected: "disconnected",
+  connecting: "connecting",
+  qr: "qr",
+  connected: "connected",
+} as const;
+
+export interface AdminWhatsAppConnectionStatus {
+  state: AdminWhatsAppConnectionStatusState;
+  /** @nullable */
+  accountPhone: string | null;
+  /** @nullable */
+  qrDataUrl: string | null;
+  /** @nullable */
+  error: string | null;
+}
+
+export interface AdminSettings {
+  [key: string]: string;
+}
+
 export type AdminStatsTopMoviesItem = {
   id: number;
   title: string;

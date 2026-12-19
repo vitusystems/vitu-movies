@@ -8,3 +8,9 @@ The user explicitly requested Baileys for WhatsApp receipts and accepted the lin
 **Why:** The user chose Baileys after the existing official WhatsApp Business connection remained invalid, and explicitly accepted the risk of a linked WhatsApp account.
 
 **How to apply:** Send receipts only after payment is confirmed and keep WhatsApp failures from undoing subscription activation. Get user opt-in before direct group addition because group members can see the user's number; provide the channel invite so the subscriber chooses to follow it.
+
+For movie announcements, production remains on Autoscale by the user's choice. The encrypted Baileys session can restore when the API starts, but an active phone connection is not guaranteed while Autoscale is scaled to zero.
+
+**Why:** The user chose to keep Autoscale after being told it cannot guarantee a continuously running WhatsApp socket.
+
+**How to apply:** Preserve Autoscale unless the user asks to change it. Make announcement delivery resilient to disconnections, and explain that connection persistence does not guarantee continuous availability.

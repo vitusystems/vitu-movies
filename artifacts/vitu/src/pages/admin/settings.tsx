@@ -27,6 +27,7 @@ type Settings = {
   christmas_design_enabled: string;
   christmas_greeting_text: string;
   whatsapp_group_invite_url: string;
+  whatsapp_movie_announcement_group_urls: string;
   whatsapp_channel_invite_url: string;
   whatsapp_help_line: string;
 };
@@ -44,6 +45,7 @@ const EMPTY: Settings = {
   christmas_design_enabled: "false",
   christmas_greeting_text: "Season’s greetings from Vitu Movies",
   whatsapp_group_invite_url: "https://chat.whatsapp.com/Htym7w93Tg952UDspnoA6G",
+  whatsapp_movie_announcement_group_urls: "",
   whatsapp_channel_invite_url: "https://whatsapp.com/channel/0029Vb8lj1yLSmbhFPiwIV44",
   whatsapp_help_line: "",
 };
@@ -60,7 +62,11 @@ export default function AdminSettings() {
     setLoading(true);
     setLoadError(false);
     try {
-      const response = await fetch(`${basePath}/api/settings`, { cache: "no-store" });
+      const token = localStorage.getItem(ADMIN_TOKEN_KEY);
+      const response = await fetch(`${basePath}/api/settings/admin`, {
+        cache: "no-store",
+        headers: { "x-admin-token": token || "" },
+      });
       if (!response.ok) throw new Error("Settings request failed.");
       const data: unknown = await response.json();
       if (!data || typeof data !== "object" || Array.isArray(data)) {
@@ -221,9 +227,23 @@ export default function AdminSettings() {
 
         <Card className="space-y-5 p-6">
           <div>
-            <h2 className="text-xl font-semibold">WhatsApp community and payment help</h2>
+            <h2 className="text-xl font-semibold">WhatsApp community, payment help, and movie announcements</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Set the links sent with receipts and payment-failure help messages. Add a help-line number for users to contact.
+              Set the links sent with receipts and payment-failure help messages. Add movie announcement groups and a help-line number.
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="whatsapp-movie-announcement-groups">Movie announcement groups</Label>
+            <Textarea
+              id="whatsapp-movie-announcement-groups"
+              value={settings.whatsapp_movie_announcement_group_urls}
+              onChange={(event) => update("whatsapp_movie_announcement_group_urls", event.target.value)}
+              placeholder={"https://chat.whatsapp.com/group-invite-one\nhttps://chat.whatsapp.com/group-invite-two"}
+              rows={4}
+              data-testid="input-whatsapp-movie-announcement-groups"
+            />
+            <p className="text-xs text-muted-foreground">
+              Paste one group invite link per line, up to 20. The connected Vitu phone must already be a member of each group. Published admin uploads will be announced there.
             </p>
           </div>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -237,7 +257,7 @@ export default function AdminSettings() {
                 placeholder="https://chat.whatsapp.com/..."
                 data-testid="input-whatsapp-group-invite"
               />
-              <p className="text-xs text-muted-foreground">Paste the group invite link from WhatsApp.</p>
+              <p className="text-xs text-muted-foreground">Used for subscriber receipts and payment-help links.</p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="whatsapp-channel-invite">WhatsApp channel link</Label>

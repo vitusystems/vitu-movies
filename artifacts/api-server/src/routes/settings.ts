@@ -6,6 +6,7 @@ import { logger } from "../lib/logger";
 import { requireAdmin } from "../lib/admin-auth";
 
 const router = Router();
+const WHATSAPP_MOVIE_ANNOUNCEMENT_GROUPS_KEY = "whatsapp_movie_announcement_group_urls";
 
 const ALLOWED_KEYS = [
   "terms_content",
@@ -20,6 +21,7 @@ const ALLOWED_KEYS = [
   "christmas_design_enabled",
   "christmas_greeting_text",
   "whatsapp_group_invite_url",
+  WHATSAPP_MOVIE_ANNOUNCEMENT_GROUPS_KEY,
   "whatsapp_channel_invite_url",
   "whatsapp_help_line",
   "movie_category_themes",
@@ -43,6 +45,7 @@ const DEFAULTS: Record<AllowedKey, string> = {
   christmas_design_enabled: "false",
   christmas_greeting_text: "Season’s greetings from Vitu Movies",
   whatsapp_group_invite_url: "https://chat.whatsapp.com/Htym7w93Tg952UDspnoA6G",
+  [WHATSAPP_MOVIE_ANNOUNCEMENT_GROUPS_KEY]: "",
   whatsapp_channel_invite_url: "https://whatsapp.com/channel/0029Vb8lj1yLSmbhFPiwIV44",
   whatsapp_help_line: "",
   movie_category_themes: "{}",
@@ -88,17 +91,38 @@ function isValidWhatsAppHelpLine(value: string): boolean {
   return digits.length >= 7 && digits.length <= 15;
 }
 
+function isValidMovieAnnouncementGroups(value: string): boolean {
+  if (value.length > 8_000) return false;
+  const links = value.split(/\r?\n/).map((link) => link.trim()).filter(Boolean);
+  return links.length <= 20 && links.every((link) => isValidWhatsAppInviteUrl(link, "group"));
+}
+
+async function readSettings(includePrivateGroups: boolean): Promise<Record<string, string>> {
+  const rows = await db.select().from(siteSettingsTable);
+  const map: Record<string, string> = { ...DEFAULTS };
+  for (const row of rows) {
+    if (!includePrivateGroups && row.key === WHATSAPP_MOVIE_ANNOUNCEMENT_GROUPS_KEY) continue;
+    map[row.key] = row.value;
+  }
+  return map;
+}
+
 router.get("/", async (_req, res) => {
   try {
-    const rows = await db.select().from(siteSettingsTable);
-    const map: Record<string, string> = { ...DEFAULTS };
-    for (const r of rows) {
-      map[r.key] = r.value;
-    }
-    return res.json(map);
+    return res.json(await readSettings(false));
   } catch (err) {
     logger.error({ err }, "Failed to fetch settings");
     return res.status(500).json({ error: "Failed to fetch settings" });
+  }
+});
+
+router.get("/admin", requireAdmin, async (req, res): Promise<void> => {
+  try {
+    res.setHeader("Cache-Control", "no-store");
+    res.json(await readSettings(true));
+  } catch (err) {
+    req.log.error({ err }, "Failed to fetch admin settings");
+    res.status(500).json({ error: "Failed to fetch settings" });
   }
 });
 
@@ -122,6 +146,11 @@ router.put("/", requireAdmin, async (req, res) => {
       return res.status(400).json({ error: `Enter a valid WhatsApp ${label} invite URL.` });
     }
   }
+  const announcementGroups = updates[WHATSAPP_MOVIE_ANNOUNCEMENT_GROUPS_KEY];
+  if (announcementGroups !== undefined
+    && (typeof announcementGroups !== "string" || !isValidMovieAnnouncementGroups(announcementGroups))) {
+    return res.status(400).json({ error: "Enter up to 20 valid WhatsApp group invite links, one per line." });
+  }
   const helpLine = updates.whatsapp_help_line;
   if (helpLine !== undefined
     && (typeof helpLine !== "string" || (helpLine.trim() && !isValidWhatsAppHelpLine(helpLine)))) {
@@ -144,12 +173,8 @@ router.put("/", requireAdmin, async (req, res) => {
         });
     }
 
-    const rows = await db.select().from(siteSettingsTable);
-    const map: Record<string, string> = { ...DEFAULTS };
-    for (const r of rows) {
-      map[r.key] = r.value;
-    }
-    return res.json(map);
+    res.setHeader("Cache-Control", "no-store");
+    return res.json(await readSettings(true));
   } catch (err) {
     logger.error({ err }, "Failed to update settings");
     return res.status(500).json({ error: "Failed to update settings" });

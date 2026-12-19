@@ -36,7 +36,11 @@ import { getAnalytics, type Range } from "../lib/analytics";
 import { issueAdminToken, revokeAdminToken, requireAdmin } from "../lib/admin-auth";
 import { randomUUID, timingSafeEqual } from "crypto";
 import { normalizeMovieSearchText } from "../lib/movie-search-normalization";
-import { getWhatsAppConnectionStatus, startWhatsAppConnection } from "../lib/whatsapp-session";
+import {
+  disconnectWhatsAppConnection,
+  getWhatsAppConnectionStatus,
+  startWhatsAppConnection,
+} from "../lib/whatsapp-session";
 
 const ONLINE_WINDOW_MINUTES = 2;
 const ADMIN_NAV_SECTIONS = ["users", "searches", "referrals", "subAdmins", "withdrawals", "helpRequests", "payments"] as const;
@@ -100,6 +104,17 @@ router.post("/whatsapp/connect", async (req, res): Promise<void> => {
   } catch (err) {
     req.log.error({ err }, "Could not start WhatsApp pairing");
     res.status(503).json({ error: "WhatsApp pairing could not start. Check server configuration and try again." });
+  }
+});
+
+router.post("/whatsapp/disconnect", async (req, res): Promise<void> => {
+  try {
+    await disconnectWhatsAppConnection();
+    res.setHeader("Cache-Control", "no-store");
+    res.json(await getWhatsAppConnectionStatus());
+  } catch (err) {
+    req.log.error({ err }, "Could not disconnect WhatsApp sender");
+    res.status(503).json({ error: "WhatsApp could not be disconnected. Please try again." });
   }
 });
 
