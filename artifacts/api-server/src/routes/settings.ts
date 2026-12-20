@@ -7,6 +7,7 @@ import { requireAdmin } from "../lib/admin-auth";
 
 const router = Router();
 const WHATSAPP_MOVIE_ANNOUNCEMENT_GROUPS_KEY = "whatsapp_movie_announcement_group_urls";
+const WHATSAPP_MOVIE_ANNOUNCEMENT_CHANNELS_KEY = "whatsapp_movie_announcement_channel_urls";
 
 const ALLOWED_KEYS = [
   "terms_content",
@@ -22,6 +23,7 @@ const ALLOWED_KEYS = [
   "christmas_greeting_text",
   "whatsapp_group_invite_url",
   WHATSAPP_MOVIE_ANNOUNCEMENT_GROUPS_KEY,
+  WHATSAPP_MOVIE_ANNOUNCEMENT_CHANNELS_KEY,
   "whatsapp_channel_invite_url",
   "whatsapp_help_line",
   "movie_category_themes",
@@ -46,6 +48,7 @@ const DEFAULTS: Record<AllowedKey, string> = {
   christmas_greeting_text: "Season’s greetings from Vitu Movies",
   whatsapp_group_invite_url: "https://chat.whatsapp.com/Htym7w93Tg952UDspnoA6G",
   [WHATSAPP_MOVIE_ANNOUNCEMENT_GROUPS_KEY]: "",
+  [WHATSAPP_MOVIE_ANNOUNCEMENT_CHANNELS_KEY]: "",
   whatsapp_channel_invite_url: "https://whatsapp.com/channel/0029Vb8lj1yLSmbhFPiwIV44",
   whatsapp_help_line: "",
   movie_category_themes: "{}",
@@ -97,11 +100,20 @@ function isValidMovieAnnouncementGroups(value: string): boolean {
   return links.length <= 20 && links.every((link) => isValidWhatsAppInviteUrl(link, "group"));
 }
 
+function isValidMovieAnnouncementChannels(value: string): boolean {
+  if (value.length > 8_000) return false;
+  const links = value.split(/\r?\n/).map((link) => link.trim()).filter(Boolean);
+  return links.length <= 20 && links.every((link) => isValidWhatsAppInviteUrl(link, "channel"));
+}
+
 async function readSettings(includePrivateGroups: boolean): Promise<Record<string, string>> {
   const rows = await db.select().from(siteSettingsTable);
   const map: Record<string, string> = { ...DEFAULTS };
   for (const row of rows) {
-    if (!includePrivateGroups && row.key === WHATSAPP_MOVIE_ANNOUNCEMENT_GROUPS_KEY) continue;
+    if (!includePrivateGroups && [
+      WHATSAPP_MOVIE_ANNOUNCEMENT_GROUPS_KEY,
+      WHATSAPP_MOVIE_ANNOUNCEMENT_CHANNELS_KEY,
+    ].includes(row.key)) continue;
     map[row.key] = row.value;
   }
   return map;
@@ -150,6 +162,11 @@ router.put("/", requireAdmin, async (req, res) => {
   if (announcementGroups !== undefined
     && (typeof announcementGroups !== "string" || !isValidMovieAnnouncementGroups(announcementGroups))) {
     return res.status(400).json({ error: "Enter up to 20 valid WhatsApp group invite links, one per line." });
+  }
+  const announcementChannels = updates[WHATSAPP_MOVIE_ANNOUNCEMENT_CHANNELS_KEY];
+  if (announcementChannels !== undefined
+    && (typeof announcementChannels !== "string" || !isValidMovieAnnouncementChannels(announcementChannels))) {
+    return res.status(400).json({ error: "Enter up to 20 valid WhatsApp channel links, one per line." });
   }
   const helpLine = updates.whatsapp_help_line;
   if (helpLine !== undefined

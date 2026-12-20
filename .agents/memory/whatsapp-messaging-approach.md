@@ -20,3 +20,9 @@ Movie announcement messages should stay short and link to the movie's Open Graph
 **Why:** The user wants movie requests to be private and specifically does not want the connected WhatsApp number's chat to open.
 
 **How to apply:** Keep the movie preview link first in announcement text, then include a separate link to the Vitu request form. Keep submissions account-linked in the admin inbox.
+
+Movie announcement posts should attach the same poster image used by the Open Graph page, and may target configured channels only when the connected account is an admin or owner.
+
+**Why:** The user reported that text-only group posts did not show the movie poster and requested announcements on a channel managed by the connected account.
+
+**How to apply:** Attach the actual movie poster as WhatsApp media with the short caption and share link; resolve channel invite links and verify the connected account role before sending.

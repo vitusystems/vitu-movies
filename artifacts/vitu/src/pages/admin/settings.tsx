@@ -28,6 +28,7 @@ type Settings = {
   christmas_greeting_text: string;
   whatsapp_group_invite_url: string;
   whatsapp_movie_announcement_group_urls: string;
+  whatsapp_movie_announcement_channel_urls: string;
   whatsapp_channel_invite_url: string;
   whatsapp_help_line: string;
 };
@@ -46,6 +47,7 @@ const EMPTY: Settings = {
   christmas_greeting_text: "Season’s greetings from Vitu Movies",
   whatsapp_group_invite_url: "https://chat.whatsapp.com/Htym7w93Tg952UDspnoA6G",
   whatsapp_movie_announcement_group_urls: "",
+  whatsapp_movie_announcement_channel_urls: "",
   whatsapp_channel_invite_url: "https://whatsapp.com/channel/0029Vb8lj1yLSmbhFPiwIV44",
   whatsapp_help_line: "",
 };
@@ -229,7 +231,21 @@ export default function AdminSettings() {
           <div>
             <h2 className="text-xl font-semibold">WhatsApp community, payment help, and movie announcements</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Set the links sent with receipts and payment-failure help messages. Add movie announcement groups and a help-line number.
+              Set the links sent with receipts and payment-failure help messages. Add movie announcement groups or channels and a help-line number.
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="whatsapp-movie-announcement-channels">Movie announcement channels</Label>
+            <Textarea
+              id="whatsapp-movie-announcement-channels"
+              value={settings.whatsapp_movie_announcement_channel_urls}
+              onChange={(event) => update("whatsapp_movie_announcement_channel_urls", event.target.value)}
+              placeholder={"https://whatsapp.com/channel/channel-id"}
+              rows={3}
+              data-testid="input-whatsapp-movie-announcement-channels"
+            />
+            <p className="text-xs text-muted-foreground">
+              Paste one public channel link per line, up to 20. The connected Vitu phone must be an admin or owner of each channel.
             </p>
           </div>
           <div className="space-y-1.5">
@@ -269,7 +285,9 @@ export default function AdminSettings() {
                 placeholder="https://whatsapp.com/channel/..."
                 data-testid="input-whatsapp-channel-invite"
               />
-              <p className="text-xs text-muted-foreground">Paste the public channel link from WhatsApp.</p>
+              <p className="text-xs text-muted-foreground">
+                This public channel link is also used for movie announcements when the connected phone is an admin or owner.
+              </p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="whatsapp-help-line">Help-line phone number</Label>
