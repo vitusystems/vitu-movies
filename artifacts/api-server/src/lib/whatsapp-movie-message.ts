@@ -11,8 +11,6 @@ export type WhatsAppMovieAnnouncement = {
   isSeries: boolean;
 };
 
-const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.movies.vitusystems";
-
 function clean(value: string | null | undefined, maxLength: number): string {
   return (value ?? "")
     .replace(/[\u0000-\u001f\u007f]+/g, " ")
@@ -25,29 +23,13 @@ export function buildWhatsAppMovieAnnouncement(
   movie: WhatsAppMovieAnnouncement,
   siteOrigin = "https://movies.vitusystems.com",
 ): string {
-  const movieUrl = new URL(`/movie/${movie.id}`, siteOrigin).toString();
-  const details = [
-    clean(movie.genre, 100),
-    movie.year ? String(movie.year) : "",
-    clean(movie.rating, 12),
-    clean(movie.duration, 32),
-    movie.isSeries ? "Series" : "Movie",
-    movie.isFree ? "Free to watch" : "Subscription required",
-  ].filter(Boolean);
-  const description = clean(movie.description, 500);
+  const shareToken = `v1_${Buffer.from(String(movie.id), "utf8").toString("base64url")}`;
+  const movieUrl = new URL(`/api/movies/share/${shareToken}`, siteOrigin).toString();
+  const requestUrl = new URL("/request-movie", siteOrigin).toString();
 
   return [
-    "*🎬 NOW AVAILABLE ON VITU MOVIES*",
-    "",
-    `*${clean(movie.title, 180)}*`,
-    details.join(" • "),
-    movie.actors ? `Cast: ${clean(movie.actors, 240)}` : "",
-    description ? `\n${description}` : "",
-    "",
-    "Available on the Vitu Movies app and website.",
-    "Watch on the website:",
-    movieUrl,
-    "",
-    `Open or install the Android app: ${PLAY_STORE_URL}`,
-  ].filter(Boolean).join("\n");
+    `🎬 *${clean(movie.title, 180)}* is now on Vitu Movies.`,
+    `Watch: ${movieUrl}`,
+    `Suggest a movie privately: ${requestUrl}`,
+  ].join("\n");
 }

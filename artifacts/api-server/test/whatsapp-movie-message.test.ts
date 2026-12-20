@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildWhatsAppMovieAnnouncement } from "../src/lib/whatsapp-movie-message";
 
-test("movie availability message includes app, website, and useful movie metadata", () => {
+test("movie availability message is short and links to the movie Open Graph page", () => {
   const message = buildWhatsAppMovieAnnouncement({
     id: 42,
     title: "The Vitu Story",
@@ -16,16 +16,14 @@ test("movie availability message includes app, website, and useful movie metadat
     isSeries: false,
   });
 
-  assert.match(message, /NOW AVAILABLE ON VITU MOVIES/);
-  assert.match(message, /The Vitu Story/);
-  assert.match(message, /Drama • 2026 • PG • 1h 45m • Movie • Free to watch/);
-  assert.match(message, /Available on the Vitu Movies app and website/);
-  assert.match(message, /Watch on the website/);
-  assert.match(message, /https:\/\/movies\.vitusystems\.com\/movie\/42/);
-  assert.match(message, /https:\/\/play\.google\.com\/store\/apps\/details\?id=com\.movies\.vitusystems/);
+  assert.match(message, /🎬 \*The Vitu Story\* is now on Vitu Movies\./);
+  assert.match(message, /Watch:/);
+  assert.match(message, /https:\/\/movies\.vitusystems\.com\/api\/movies\/share\/v1_NDI/);
+  assert.match(message, /Suggest a movie privately: https:\/\/movies\.vitusystems\.com\/request-movie/);
+  assert.doesNotMatch(message, /A Ugandan drama|Drama • 2026|Google Play/);
 });
 
-test("movie availability message keeps metadata on safe single lines", () => {
+test("movie availability message sanitizes the title and keeps the link on one line", () => {
   const message = buildWhatsAppMovieAnnouncement({
     id: 9,
     title: "Series\n*fake admin notice*",
@@ -39,7 +37,8 @@ test("movie availability message keeps metadata on safe single lines", () => {
     isSeries: true,
   });
 
-  assert.match(message, /\*Series \*fake admin notice\*\*/);
-  assert.match(message, /First line Second line/);
-  assert.match(message, /Series • Subscription required/);
+  assert.match(message, /🎬 \*Series \*fake admin notice\*\* is now on Vitu Movies\./);
+  assert.match(message, /Watch: https:\/\/movies\.vitusystems\.com\/api\/movies\/share\/v1_OQ/);
+  assert.match(message, /Suggest a movie privately: https:\/\/movies\.vitusystems\.com\/request-movie/);
+  assert.doesNotMatch(message, /First line Second line/);
 });

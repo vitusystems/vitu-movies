@@ -14,3 +14,9 @@ For movie announcements, production remains on Autoscale by the user's choice. T
 **Why:** The user chose to keep Autoscale after being told it cannot guarantee a continuously running WhatsApp socket.
 
 **How to apply:** Preserve Autoscale unless the user asks to change it. Make announcement delivery resilient to disconnections, and explain that connection persistence does not guarantee continuous availability.
+
+Movie announcement messages should stay short and link to the movie's Open Graph share page so WhatsApp shows its poster and description. The request action should open a private Vitu form that saves to the admin Help Requests inbox, not start a WhatsApp chat or expose a reply in the group.
+
+**Why:** The user wants movie requests to be private and specifically does not want the connected WhatsApp number's chat to open.
+
+**How to apply:** Keep the movie preview link first in announcement text, then include a separate link to the Vitu request form. Keep submissions account-linked in the admin inbox.

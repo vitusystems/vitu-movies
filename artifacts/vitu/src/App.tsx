@@ -42,6 +42,7 @@ const VjWithdrawals = lazy(() => import("@/pages/vj/withdrawals"));
 const LegalPage = lazy(() => import("@/pages/legal"));
 const SignUpPage = lazy(() => import("@/pages/sign-up"));
 const HelpPage = lazy(() => import("@/pages/help"));
+const RequestMoviePage = lazy(() => import("@/pages/request-movie"));
 const AdminHelpRequests = lazy(() => import("@/pages/admin/help-requests"));
 const AdminMostSearched = lazy(() => import("@/pages/admin/most-searched"));
 const DeveloperApiPage = lazy(() => import("@/pages/developer-api"));
@@ -365,6 +366,7 @@ function Router() {
       <Route path="/privacy">{() => <LegalPage which="privacy" />}</Route>
       <Route path="/refund">{() => <LegalPage which="refund" />}</Route>
       <Route path="/help" component={HelpPage} />
+      <Route path="/request-movie" component={RequestMoviePage} />
 
       <Route path="/admin">{() => <AdminTabErrorBoundary><AdminLogin /></AdminTabErrorBoundary>}</Route>
       <Route path="/admin/dashboard">{() => <AdminTabErrorBoundary><AdminDashboard /></AdminTabErrorBoundary>}</Route>
