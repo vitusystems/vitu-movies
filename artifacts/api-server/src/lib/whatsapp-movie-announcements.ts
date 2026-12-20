@@ -90,13 +90,13 @@ export async function sendWhatsAppMovieAnnouncement(
     return;
   }
 
-  const message = buildWhatsAppMovieAnnouncement(movie);
   const imageUrl = publicMovieImageUrl(movie.imageUrl);
   const sentTargetIds = new Set<string>();
   let sentCount = 0;
 
   const sendAnnouncement = async (targetId: string, targetType: "group" | "channel") => {
     if (sentTargetIds.has(targetId)) return;
+    const message = buildWhatsAppMovieAnnouncement(movie, undefined, targetType);
     const content = imageUrl
       ? { image: { url: imageUrl }, caption: message }
       : { text: message };
