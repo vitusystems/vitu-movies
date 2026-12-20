@@ -36,6 +36,7 @@ import { getAnalytics, type Range } from "../lib/analytics";
 import { issueAdminToken, revokeAdminToken, requireAdmin } from "../lib/admin-auth";
 import { randomUUID, timingSafeEqual } from "crypto";
 import { normalizeMovieSearchText } from "../lib/movie-search-normalization";
+import { formatAdminUser } from "../lib/admin-user-response";
 import {
   disconnectWhatsAppConnection,
   getWhatsAppConnectionStatus,
@@ -535,25 +536,6 @@ router.put("/users/:id/moderation", async (req, res) => {
   if (!user) return res.status(404).json({ error: "User not found" });
   return res.json(SetUserModerationResponse.parse(formatAdminUser(user)));
 });
-
-function formatAdminUser(user: typeof usersTable.$inferSelect) {
-  return {
-    id: user.id,
-    phone: user.phone ?? null,
-    name: user.name,
-    email: user.email ?? null,
-    avatarUrl: user.avatarUrl ?? null,
-    isSubscribed: user.isSubscribed,
-    subscriptionPlan: user.subscriptionPlan ?? null,
-    subscriptionExpiresAt: user.subscriptionExpiresAt ? user.subscriptionExpiresAt.toISOString() : null,
-    moderationStatus: user.moderationStatus,
-    moderationReason: user.moderationReason ?? null,
-    moderationUpdatedAt: user.moderationUpdatedAt ? user.moderationUpdatedAt.toISOString() : null,
-    canEnforceModeration: Boolean(user.clerkUserId),
-    createdAt: user.createdAt.toISOString(),
-    lastSeenAt: user.lastSeenAt ? user.lastSeenAt.toISOString() : null,
-  };
-}
 
 router.get("/referrals", async (_req, res) => {
   // Top referrers (by count) plus aggregate totals
