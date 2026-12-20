@@ -22,6 +22,7 @@ import { canDownloadWithPlan, canEarnVjWatchHours, isSubscriptionActive } from "
 import { requireAdmin } from "../lib/admin-auth";
 import { isValidStoredVideoKey, keyFromPublicUrl, presignDownloadUrl, presignPlaybackUrl } from "../lib/wasabi";
 import { imageUrlForClient } from "../lib/media-url";
+import { movieDescriptionPreview } from "../lib/movie-description-preview";
 import { queueStreamingPlayback, streamingJobFor } from "../lib/streaming-playback";
 import {
   InvalidMovieVideoSourceError,
@@ -85,7 +86,7 @@ router.get("/share/:token", async (req, res) => {
   }
   const absolutePosterUrl = poster?.toString() ?? "";
   const title = escapeHtml(movie.title);
-  const description = escapeHtml(movie.description);
+  const description = escapeHtml(movieDescriptionPreview(movie.description));
   const image = escapeHtml(absolutePosterUrl);
   const safeAppUrl = escapeHtml(appUrl);
 

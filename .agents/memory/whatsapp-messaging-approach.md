@@ -21,8 +21,8 @@ Movie announcement messages should stay short and link to the movie's Open Graph
 
 **How to apply:** Keep the movie preview link first in announcement text, then include a separate link to the Vitu request form. Keep submissions account-linked in the admin inbox.
 
-Movie announcement posts should attach the same poster image used by the Open Graph page, and may target configured channels only when the connected account is an admin or owner.
+Movie announcement posts should use the movie share page's Open Graph preview, not a standalone image attachment, so the poster and shortened description open the movie in Vitu. Keep the request link separate and may target channels only when the connected account is an admin or owner.
 
-**Why:** The user reported that text-only group posts did not show the movie poster and requested announcements on a channel managed by the connected account.
+**Why:** The user wants the full poster and a two-line-style description preview to be clickable through to the movie, with a separate movie-request action.
 
-**How to apply:** Attach the actual movie poster as WhatsApp media with the short caption and share link; resolve channel invite links and verify the connected account role before sending.
+**How to apply:** Send the movie share URL first so Baileys builds a link preview from the page's Open Graph title, description, and image; keep “REQUEST A MOVIE” as a separate link. Preserve the full poster aspect ratio and resolve channel invite links only after verifying the sender is an admin or owner.

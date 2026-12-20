@@ -26,6 +26,7 @@ await build({
     "admin-disbursement-ledger.test": path.resolve(artifactDir, "test/admin-disbursement-ledger.test.ts"),
     "clear-copy-movies.test": path.resolve(artifactDir, "test/clear-copy-movies.test.ts"),
     "whatsapp-movie-message.test": path.resolve(artifactDir, "test/whatsapp-movie-message.test.ts"),
+    "movie-description-preview.test": path.resolve(artifactDir, "test/movie-description-preview.test.ts"),
     "mp4-playback.test": path.resolve(artifactDir, "test/mp4-playback.test.ts"),
     "mp4-runner-shutdown.test": path.resolve(artifactDir, "test/mp4-runner-shutdown.test.ts"),
     "mp4-management.test": path.resolve(artifactDir, "test/mp4-management.test.ts"),

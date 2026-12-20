@@ -3,12 +3,10 @@ import { db, moviesTable, siteSettingsTable } from "@workspace/db";
 import { getWhatsAppSocket } from "./whatsapp-session";
 import { logger } from "./logger";
 import { buildWhatsAppMovieAnnouncement } from "./whatsapp-movie-message";
-import { isValidImageKey, keyFromPublicUrl } from "./wasabi";
 
 const ANNOUNCEMENT_GROUPS_KEY = "whatsapp_movie_announcement_group_urls";
 const ANNOUNCEMENT_CHANNELS_KEY = "whatsapp_movie_announcement_channel_urls";
 const PRIMARY_CHANNEL_KEY = "whatsapp_channel_invite_url";
-const PUBLIC_SITE_ORIGIN = "https://movies.vitusystems.com";
 
 function inviteCode(inviteUrl: string): string | null {
   try {
@@ -32,21 +30,6 @@ function channelInviteCode(inviteUrl: string): string | null {
     if (segments.length !== 2 || segments[0] !== "channel") return null;
     const code = segments[1];
     return /^[a-zA-Z0-9_-]+$/.test(code) ? code : null;
-  } catch {
-    return null;
-  }
-}
-
-function publicMovieImageUrl(imageUrl: string): string | null {
-  const key = keyFromPublicUrl(imageUrl);
-  if (key && isValidImageKey(key)) {
-    const proxyUrl = new URL("/api/media/image", PUBLIC_SITE_ORIGIN);
-    proxyUrl.searchParams.set("key", key);
-    return proxyUrl.toString();
-  }
-  try {
-    const url = new URL(imageUrl);
-    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null;
   } catch {
     return null;
   }
@@ -90,17 +73,13 @@ export async function sendWhatsAppMovieAnnouncement(
     return;
   }
 
-  const imageUrl = publicMovieImageUrl(movie.imageUrl);
   const sentTargetIds = new Set<string>();
   let sentCount = 0;
 
   const sendAnnouncement = async (targetId: string, targetType: "group" | "channel") => {
     if (sentTargetIds.has(targetId)) return;
     const message = buildWhatsAppMovieAnnouncement(movie, undefined, targetType);
-    const content = imageUrl
-      ? { image: { url: imageUrl }, caption: message }
-      : { text: message };
-    await wa.sendMessage(targetId, content);
+    await wa.sendMessage(targetId, { text: message });
     sentTargetIds.add(targetId);
     sentCount += 1;
     logger.info({ movieId: movie.id, targetType }, "WhatsApp movie announcement sent");

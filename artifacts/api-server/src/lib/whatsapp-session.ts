@@ -200,6 +200,7 @@ export async function startWhatsAppConnection(): Promise<void> {
       printQRInTerminal: false,
       markOnlineOnConnect: false,
       syncFullHistory: false,
+      generateHighQualityLinkPreview: true,
     });
     socket = nextSocket;
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildWhatsAppMovieAnnouncement } from "../src/lib/whatsapp-movie-message";
 
-test("movie availability message highlights its description and separates watch and request links", () => {
+test("movie availability message links the preview and clearly labels the request action", () => {
   const message = buildWhatsAppMovieAnnouncement({
     id: 42,
     title: "The Vitu Story",
@@ -17,16 +17,14 @@ test("movie availability message highlights its description and separates watch 
   });
 
   assert.match(message, /👥 \*VITU GROUP PREMIERE\*/);
-  assert.match(message, /🎬 \*The Vitu Story\*/);
-  assert.match(message, /\*A Ugandan drama about a family\.\*/);
-  assert.match(message, /▶️ \*WATCH MOVIE\*\nhttps:\/\/movies\.vitusystems\.com\/api\/movies\/share\/v1_NDI/);
-  assert.match(message, /━━━━━━━━━━━━━━\n💬 \*REQUEST PRIVATELY\*/);
   assert.match(message, /https:\/\/movies\.vitusystems\.com\/api\/movies\/share\/v1_NDI/);
+  assert.match(message, /━━━━━━━━━━━━━━\n💬 \*REQUEST A MOVIE\*/);
   assert.match(message, /https:\/\/movies\.vitusystems\.com\/request-movie/);
-  assert.doesNotMatch(message, /Drama • 2026|Google Play/);
+  assert.ok(message.indexOf("/api/movies/share/") < message.indexOf("/request-movie"));
+  assert.doesNotMatch(message, /A Ugandan drama|Drama • 2026|Google Play/);
 });
 
-test("movie availability message sanitizes text, keeps links on separate lines, and styles channel posts", () => {
+test("movie availability message styles channel posts separately", () => {
   const message = buildWhatsAppMovieAnnouncement({
     id: 9,
     title: "Series\n*fake admin notice*",
@@ -41,27 +39,6 @@ test("movie availability message sanitizes text, keeps links on separate lines, 
   }, undefined, "channel");
 
   assert.match(message, /📢 \*VITU CHANNEL PREMIERE\*/);
-  assert.match(message, /🎬 \*Series \*fake admin notice\*\*/);
-  assert.match(message, /\*First line Second line\*/);
-  assert.match(message, /▶️ \*WATCH MOVIE\*\nhttps:\/\/movies\.vitusystems\.com\/api\/movies\/share\/v1_OQ/);
-  assert.match(message, /💬 \*REQUEST PRIVATELY\*\nhttps:\/\/movies\.vitusystems\.com\/request-movie/);
-});
-
-test("movie availability message truncates long descriptions", () => {
-  const description = "A".repeat(300);
-  const message = buildWhatsAppMovieAnnouncement({
-    id: 5,
-    title: "A Movie",
-    description,
-    genre: "Drama",
-    year: 2026,
-    rating: "PG",
-    duration: "1h",
-    actors: null,
-    isFree: false,
-    isSeries: false,
-  });
-
-  assert.match(message, new RegExp(`\\*${"A".repeat(220)}\\*`));
-  assert.doesNotMatch(message, new RegExp("A".repeat(221)));
+  assert.match(message, /https:\/\/movies\.vitusystems\.com\/api\/movies\/share\/v1_OQ/);
+  assert.match(message, /💬 \*REQUEST A MOVIE\*\nhttps:\/\/movies\.vitusystems\.com\/request-movie/);
 });
