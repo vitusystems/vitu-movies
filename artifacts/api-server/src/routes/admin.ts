@@ -37,6 +37,7 @@ import { issueAdminToken, revokeAdminToken, requireAdmin } from "../lib/admin-au
 import { randomUUID, timingSafeEqual } from "crypto";
 import { normalizeMovieSearchText } from "../lib/movie-search-normalization";
 import { formatAdminUser } from "../lib/admin-user-response";
+import { syncMissingClerkUserEmail } from "../lib/clerk-user-email";
 import {
   disconnectWhatsAppConnection,
   getWhatsAppConnectionStatus,
@@ -362,7 +363,8 @@ router.get("/analytics", async (req, res) => {
 
 router.get("/users", async (_req, res) => {
   const users = await db.select().from(usersTable).orderBy(usersTable.createdAt);
-  return res.json(users.map(formatAdminUser));
+  const usersWithSyncedEmails = await Promise.all(users.map(syncMissingClerkUserEmail));
+  return res.json(usersWithSyncedEmails.map(formatAdminUser));
 });
 
 function clerkErrorStatus(error: unknown): number | undefined {

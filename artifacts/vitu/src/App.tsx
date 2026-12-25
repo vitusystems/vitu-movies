@@ -213,12 +213,10 @@ function UserSyncOnSignIn() {
         syncedRef.current = user.id;
         syncingRef.current = null;
         window.setTimeout(() => {
-          const email = user.emailAddresses?.[0]?.emailAddress ?? undefined;
           const name = user.fullName || user.firstName || "Vitu User";
           const avatarUrl = user.imageUrl ?? undefined;
           const updates: Record<string, string> = {};
           if (name) updates.name = name;
-          if (email) updates.email = email;
           if (avatarUrl) updates.avatarUrl = avatarUrl;
 
           void fetch(`${basePath}/api/users/me`, {

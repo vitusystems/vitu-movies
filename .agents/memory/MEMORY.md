@@ -1,4 +1,5 @@
 - [Clerk mobile authentication](clerk-mobile-auth.md) — native sessions use Clerk token cache plus bearer API auth, then sync through the existing user bridge.
+- [Clerk email synchronization](clerk-email-sync.md) — hydrate missing local emails from Clerk server-side; do not rely only on the browser's delayed best-effort sync.
 - [Moderation identity boundary](moderation-identity-boundary.md) — only Clerk-linked user records can be enforced by the shared gate; VJ and legacy records need a separate auth check.
 - [MarzPay subscription activation](marzpay-webhooks.md) — preserve strict callback checks while accepting a verified success after Vitu locally expires a request.
 - [Drizzle analytics grouping](analytics-grouping.md) — repeated bound date-bucket intervals can produce non-equivalent GROUP BY expressions in PostgreSQL.

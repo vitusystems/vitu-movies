@@ -6,6 +6,7 @@ import { and, desc, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
 import { CreateUserBody, GetMyDownloadHistoryResponse, GetUserSubscriptionParams, GrantUserSubscriptionParams, GrantUserSubscriptionBody, HeartbeatAnonymousPresenceBody } from "@workspace/api-zod";
 import { requireAdmin } from "../lib/admin-auth";
 import { touchDeviceSession } from "../lib/device-sessions";
+import { syncMissingClerkUserEmail } from "../lib/clerk-user-email";
 import { deviceLimitForUser, downloadLimitForUser, getPlanDurationDays, normalizePlanDuration, isSubscriptionActive, subscriptionPeriodStartedAt } from "../lib/subscription-entitlements";
 import { sendPushToUser } from "../lib/push-helpers";
 
@@ -64,10 +65,12 @@ router.post("/", async (req, res) => {
     const existing = await db.select().from(usersTable).where(eq(usersTable.clerkUserId, clerkUserId)).limit(1);
     if (existing[0]) {
       const updated = await db.update(usersTable).set({ phone, name }).where(eq(usersTable.clerkUserId, clerkUserId)).returning();
-      return res.json(formatUser(updated[0]));
+      const synced = await syncMissingClerkUserEmail(updated[0]);
+      return res.json(formatUser(synced));
     }
     const [user] = await db.insert(usersTable).values({ clerkUserId, phone, name }).returning();
-    return res.json(formatUser(user));
+    const synced = await syncMissingClerkUserEmail(user);
+    return res.json(formatUser(synced));
   }
 
   if (phone) {
@@ -123,6 +126,8 @@ router.get("/me", async (req, res) => {
       .returning();
     user = updated;
   }
+
+  user = await syncMissingClerkUserEmail(user);
 
   if (user.moderationStatus === "suspended" || user.moderationStatus === "banned") {
     return res.json(formatUser(user));
