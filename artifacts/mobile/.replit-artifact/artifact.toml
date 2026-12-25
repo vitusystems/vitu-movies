@@ -22,8 +22,11 @@ run = "pnpm --filter @workspace/mobile run dev"
 build = [ "pnpm", "--filter", "@workspace/mobile", "run", "build" ]
 
 [services.production.run]
-args = [ "pnpm", "--filter", "@workspace/mobile", "run", "serve" ]
-env = { PORT = "18115", BASE_PATH = "/mobile/" }
+args = [ "node", "--enable-source-maps", "artifacts/mobile/server/serve.js" ]
+
+[services.production.run.env]
+PORT = "18115"
+BASE_PATH = "/mobile/"
 
 [services.env]
 PORT = "18115"
