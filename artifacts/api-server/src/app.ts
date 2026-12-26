@@ -58,5 +58,12 @@ app.use(express.urlencoded({ extended: true }));
 
 app.use("/api", enforceAccountAccess);
 app.use("/api", router);
+import path from "node:path";
+const webDir = path.resolve(process.cwd(), "../vitu/dist/public");
+app.use(express.static(webDir));
+app.use((req, res, next) => {
+  if (req.method !== "GET" || req.path.startsWith("/api")) return next();
+  res.sendFile(path.join(webDir, "index.html"));
+});
 
 export default app;
